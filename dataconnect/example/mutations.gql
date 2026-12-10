@@ -1,0 +1,677 @@
+# Foundational Vaniga Valagam Data Connect Mutations (Server / Admin Only)
+
+mutation CreateBusiness(
+  $name: String!
+  $slug: String!
+  $email: String!
+  $currency: String = "INR"
+) @auth(level: NO_ACCESS) {
+  business_insert(
+    data: {
+      name: $name
+      slug: $slug
+      email: $email
+      currency: $currency
+    }
+  )
+}
+
+mutation CreateBranch(
+  $businessId: UUID!
+  $name: String!
+  $code: String!
+  $phone: String
+  $email: String
+  $addressLine1: String!
+  $city: String!
+  $state: String!
+  $postalCode: String!
+  $country: String!
+  $timezone: String!
+  $operatingHours: String
+  $isActive: Boolean = true
+) @auth(level: NO_ACCESS) {
+  branch_insert(
+    data: {
+      businessId: $businessId
+      name: $name
+      code: $code
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      timezone: $timezone
+      operatingHours: $operatingHours
+      isActive: $isActive
+    }
+  )
+}
+
+mutation UpdateBranch(
+  $id: UUID!
+  $name: String!
+  $code: String!
+  $phone: String
+  $email: String
+  $addressLine1: String!
+  $city: String!
+  $state: String!
+  $postalCode: String!
+  $country: String!
+  $timezone: String!
+  $operatingHours: String
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  branch_update(
+    id: $id
+    data: {
+      name: $name
+      code: $code
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      timezone: $timezone
+      operatingHours: $operatingHours
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation CreateUserProfile(
+  $authUid: String!
+  $email: String
+  $phone: String
+  $fullName: String!
+) @auth(level: NO_ACCESS) {
+  userProfile_insert(
+    data: {
+      authUid: $authUid
+      email: $email
+      phone: $phone
+      fullName: $fullName
+    }
+  )
+}
+
+mutation CreateRole(
+  $businessId: UUID
+  $code: String!
+  $name: String!
+  $isSystem: Boolean = false
+) @auth(level: NO_ACCESS) {
+  role_insert(
+    data: {
+      businessId: $businessId
+      code: $code
+      name: $name
+      isSystem: $isSystem
+    }
+  )
+}
+
+mutation CreateBusinessMembership(
+  $businessId: UUID!
+  $userId: UUID!
+  $branchId: UUID
+) @auth(level: NO_ACCESS) {
+  businessMembership_insert(
+    data: {
+      businessId: $businessId
+      userId: $userId
+      branchId: $branchId
+    }
+  )
+}
+
+mutation CreateUserRole(
+  $businessId: UUID!
+  $membershipId: UUID!
+  $userId: UUID!
+  $roleId: UUID!
+  $branchId: UUID
+) @auth(level: NO_ACCESS) {
+  userRole_insert(
+    data: {
+      businessId: $businessId
+      membershipId: $membershipId
+      userId: $userId
+      roleId: $roleId
+      branchId: $branchId
+    }
+  )
+}
+
+mutation UpdateUserLastLogin($id: UUID!, $lastLoginAt: Timestamp!) @auth(level: NO_ACCESS) {
+  userProfile_update(
+    id: $id
+    data: { lastLoginAt: $lastLoginAt }
+  )
+}
+
+mutation RegisterBusinessOwner(
+  $businessId: UUID!
+  $businessName: String!
+  $businessSlug: String!
+  $businessEmail: String!
+  $businessPhone: String
+  $businessType: String
+  $currency: String!
+  $taxIdentifier: String
+  $branchId: UUID!
+  $branchName: String!
+  $branchCode: String!
+  $addressLine1: String!
+  $city: String!
+  $state: String!
+  $postalCode: String!
+  $country: String!
+  $timezone: String!
+  $userId: UUID!
+  $authUid: String!
+  $ownerEmail: String!
+  $ownerPhone: String
+  $ownerFullName: String!
+  $roleId: UUID!
+  $membershipId: UUID!
+  $planCode: String!
+  $billingCycle: String!
+  $subscriptionStatus: String!
+  $maxBranches: Int!
+  $maxUsers: Int!
+) @auth(level: NO_ACCESS) @transaction {
+  business_insert(
+    data: {
+      id: $businessId
+      name: $businessName
+      slug: $businessSlug
+      businessType: $businessType
+      email: $businessEmail
+      phone: $businessPhone
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      timezone: $timezone
+      currency: $currency
+      taxIdentifier: $taxIdentifier
+    }
+  )
+  branch_insert(
+    data: {
+      id: $branchId
+      businessId: $businessId
+      name: $branchName
+      code: $branchCode
+      phone: $businessPhone
+      email: $businessEmail
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      timezone: $timezone
+    }
+  )
+  userProfile_insert(
+    data: {
+      id: $userId
+      authUid: $authUid
+      email: $ownerEmail
+      phone: $ownerPhone
+      fullName: $ownerFullName
+      isPlatformAdmin: false
+      isActive: true
+    }
+  )
+  role_insert(
+    data: {
+      id: $roleId
+      businessId: $businessId
+      code: "BUSINESS_OWNER"
+      name: "Business Owner"
+      description: "Full tenant ownership across all branches"
+      isSystem: false
+    }
+  )
+  businessMembership_insert(
+    data: {
+      id: $membershipId
+      businessId: $businessId
+      userId: $userId
+      branchId: $branchId
+      status: "ACTIVE"
+      isActive: true
+    }
+  )
+  userRole_insert(
+    data: {
+      businessId: $businessId
+      membershipId: $membershipId
+      userId: $userId
+      roleId: $roleId
+      branchId: $branchId
+    }
+  )
+  businessSubscription_insert(
+    data: {
+      businessId: $businessId
+      planCode: $planCode
+      billingCycle: $billingCycle
+      status: $subscriptionStatus
+      maxBranches: $maxBranches
+      maxUsers: $maxUsers
+    }
+  )
+}
+
+mutation UpdateBusinessProfile(
+  $id: UUID!
+  $name: String!
+  $businessType: String
+  $description: String
+  $logoUrl: String
+  $email: String!
+  $phone: String
+  $addressLine1: String
+  $city: String
+  $state: String
+  $postalCode: String
+  $country: String!
+  $timezone: String!
+  $currency: String!
+  $taxIdentifier: String
+  $taxRate: Float
+  $operatingHours: String
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  business_update(
+    id: $id
+    data: {
+      name: $name
+      businessType: $businessType
+      description: $description
+      logoUrl: $logoUrl
+      email: $email
+      phone: $phone
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      timezone: $timezone
+      currency: $currency
+      taxIdentifier: $taxIdentifier
+      taxRate: $taxRate
+      operatingHours: $operatingHours
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+
+mutation CreateCustomer(
+  $businessId: UUID!
+  $branchId: UUID
+  $fullName: String!
+  $phone: String!
+  $email: String
+  $addressLine1: String
+  $city: String
+  $state: String
+  $postalCode: String
+  $segment: String!
+  $loyaltyTier: String!
+  $loyaltyPoints: Int!
+  $notes: String
+  $isActive: Boolean!
+) @auth(level: NO_ACCESS) {
+  customer_insert(
+    data: {
+      businessId: $businessId
+      branchId: $branchId
+      fullName: $fullName
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      segment: $segment
+      loyaltyTier: $loyaltyTier
+      loyaltyPoints: $loyaltyPoints
+      notes: $notes
+      isActive: $isActive
+    }
+  )
+}
+
+mutation UpdateCustomer(
+  $id: UUID!
+  $branchId: UUID
+  $fullName: String!
+  $phone: String!
+  $email: String
+  $addressLine1: String
+  $city: String
+  $state: String
+  $postalCode: String
+  $segment: String!
+  $loyaltyTier: String!
+  $loyaltyPoints: Int!
+  $notes: String
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  customer_update(
+    id: $id
+    data: {
+      branchId: $branchId
+      fullName: $fullName
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      segment: $segment
+      loyaltyTier: $loyaltyTier
+      loyaltyPoints: $loyaltyPoints
+      notes: $notes
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+
+mutation CreateProductCategory(
+  $businessId: UUID!
+  $name: String!
+  $description: String
+  $isActive: Boolean!
+) @auth(level: NO_ACCESS) {
+  productCategory_insert(
+    data: {
+      businessId: $businessId
+      name: $name
+      description: $description
+      isActive: $isActive
+    }
+  )
+}
+
+mutation UpdateProductCategory(
+  $id: UUID!
+  $name: String!
+  $description: String
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  productCategory_update(
+    id: $id
+    data: {
+      name: $name
+      description: $description
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation CreateProduct(
+  $businessId: UUID!
+  $branchId: UUID
+  $categoryId: UUID
+  $name: String!
+  $sku: String!
+  $barcode: String
+  $description: String
+  $brand: String
+  $unit: String!
+  $productType: String!
+  $costPrice: Float!
+  $sellingPrice: Float!
+  $taxRate: Float
+  $taxInclusive: Boolean!
+  $hsnCode: String
+  $taxClassification: String!
+  $imageUrl: String
+  $variantsJson: String
+  $isActive: Boolean!
+) @auth(level: NO_ACCESS) {
+  product_insert(
+    data: {
+      businessId: $businessId
+      branchId: $branchId
+      categoryId: $categoryId
+      name: $name
+      sku: $sku
+      barcode: $barcode
+      description: $description
+      brand: $brand
+      unit: $unit
+      productType: $productType
+      costPrice: $costPrice
+      sellingPrice: $sellingPrice
+      taxRate: $taxRate
+      taxInclusive: $taxInclusive
+      hsnCode: $hsnCode
+      taxClassification: $taxClassification
+      imageUrl: $imageUrl
+      variantsJson: $variantsJson
+      isActive: $isActive
+    }
+  )
+}
+
+mutation UpdateProduct(
+  $id: UUID!
+  $branchId: UUID
+  $categoryId: UUID
+  $name: String!
+  $sku: String!
+  $barcode: String
+  $description: String
+  $brand: String
+  $unit: String!
+  $productType: String!
+  $costPrice: Float!
+  $sellingPrice: Float!
+  $taxRate: Float
+  $taxInclusive: Boolean!
+  $hsnCode: String
+  $taxClassification: String!
+  $imageUrl: String
+  $variantsJson: String
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  product_update(
+    id: $id
+    data: {
+      branchId: $branchId
+      categoryId: $categoryId
+      name: $name
+      sku: $sku
+      barcode: $barcode
+      description: $description
+      brand: $brand
+      unit: $unit
+      productType: $productType
+      costPrice: $costPrice
+      sellingPrice: $sellingPrice
+      taxRate: $taxRate
+      taxInclusive: $taxInclusive
+      hsnCode: $hsnCode
+      taxClassification: $taxClassification
+      imageUrl: $imageUrl
+      variantsJson: $variantsJson
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+
+mutation CreateSupplier(
+  $businessId: UUID!
+  $branchId: UUID
+  $companyName: String!
+  $contactPerson: String
+  $phone: String!
+  $email: String
+  $addressLine1: String
+  $city: String
+  $state: String
+  $postalCode: String
+  $country: String
+  $taxIdentifier: String
+  $notes: String
+  $isActive: Boolean!
+) @auth(level: NO_ACCESS) {
+  supplier_insert(
+    data: {
+      businessId: $businessId
+      branchId: $branchId
+      companyName: $companyName
+      contactPerson: $contactPerson
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      taxIdentifier: $taxIdentifier
+      notes: $notes
+      isActive: $isActive
+    }
+  )
+}
+
+mutation UpdateSupplier(
+  $id: UUID!
+  $branchId: UUID
+  $companyName: String!
+  $contactPerson: String
+  $phone: String!
+  $email: String
+  $addressLine1: String
+  $city: String
+  $state: String
+  $postalCode: String
+  $country: String
+  $taxIdentifier: String
+  $notes: String
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  supplier_update(
+    id: $id
+    data: {
+      branchId: $branchId
+      companyName: $companyName
+      contactPerson: $contactPerson
+      phone: $phone
+      email: $email
+      addressLine1: $addressLine1
+      city: $city
+      state: $state
+      postalCode: $postalCode
+      country: $country
+      taxIdentifier: $taxIdentifier
+      notes: $notes
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+
+mutation CreateGstRegistration(
+  $businessId: UUID!
+  $gstin: String!
+  $legalName: String!
+  $registrationType: String!
+  $state: String!
+  $addressLine1: String!
+  $city: String
+  $postalCode: String
+  $isDefault: Boolean!
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  gstRegistration_insert(
+    data: {
+      businessId: $businessId
+      gstin: $gstin
+      legalName: $legalName
+      registrationType: $registrationType
+      state: $state
+      addressLine1: $addressLine1
+      city: $city
+      postalCode: $postalCode
+      isDefault: $isDefault
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation UpdateGstRegistration(
+  $id: UUID!
+  $gstin: String!
+  $legalName: String!
+  $registrationType: String!
+  $state: String!
+  $addressLine1: String!
+  $city: String
+  $postalCode: String
+  $isDefault: Boolean!
+  $isActive: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  gstRegistration_update(
+    id: $id
+    data: {
+      gstin: $gstin
+      legalName: $legalName
+      registrationType: $registrationType
+      state: $state
+      addressLine1: $addressLine1
+      city: $city
+      postalCode: $postalCode
+      isDefault: $isDefault
+      isActive: $isActive
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation DeleteGstRegistration($id: UUID!) @auth(level: NO_ACCESS) {
+  gstRegistration_delete(id: $id)
+}
+
+mutation DismissPlatformAnnouncement(
+  $announcementId: UUID!
+  $userId: UUID!
+  $businessId: UUID!
+) @auth(level: NO_ACCESS) {
+  announcementDismissal_insert(
+    data: {
+      announcementId: $announcementId
+      userId: $userId
+      businessId: $businessId
+    }
+  )
+}

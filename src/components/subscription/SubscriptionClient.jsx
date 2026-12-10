@@ -1,0 +1,737 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { formatPlanName } from "@/lib/subscription/formatPlanName";
+import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { Badge } from "@/components/ui/Badge";
+import { CardSkeleton, Spinner, TableSkeleton } from "@/components/ui/LoadingState";
+import { SubscriptionInvoiceView } from "@/components/subscription/SubscriptionInvoiceView";
+
+const STATUS_BADGE = {
+  ACTIVE: "bg-emerald-100 text-emerald-700",
+  TRIAL: "bg-amber-100 text-amber-800",
+  PENDING: "bg-indigo-100 text-indigo-700",
+  EXPIRED: "bg-slate-100 text-slate-700",
+  CANCELLED: "bg-rose-100 text-rose-700",
+  VERIFIED: "bg-emerald-100 text-emerald-700",
+  FAILED: "bg-rose-100 text-rose-700",
+};
+
+export function SubscriptionClient() {
+  const router = useRouter();
+  const { refreshSession } = useAuth();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  useSyncedFlash(error, feedback);
+  const [billingCycle, setBillingCycle] = useState("MONTHLY");
+  const [submitting, setSubmitting] = useState(false);
+  const [orderPlan, setOrderPlan] = useState(null);
+  const [orderAction, setOrderAction] = useState("CHANGE_PLAN");
+  const [mockSession, setMockSession] = useState(null);
+  const [invoiceDoc, setInvoiceDoc] = useState(null);
+  const [invoiceLoadingId, setInvoiceLoadingId] = useState(null);
+
+  const loadSubscription = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/v1/subscription", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Failed to load subscription.");
+      }
+      setData(json.data);
+    } catch (err) {
+      setError(err.message || "Failed to load subscription.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSubscription();
+  }, [loadSubscription]);
+
+  async function handleConfirmOrder(plan) {
+    if (!plan || submitting) return;
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await fetch("/api/v1/subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: orderAction,
+          planCode: plan.code,
+          billingCycle,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Unable to initiate subscription upgrade.");
+      }
+
+      if (json.data.activated) {
+        setOrderPlan(null);
+        setFeedback(`Subscription activated on ${formatPlanName(plan.code, plan.name)} (${billingCycle}).`);
+        if (json.data.overview) {
+          setData((prev) => ({ ...json.data.overview, permissions: prev?.permissions }));
+        } else {
+          await loadSubscription();
+        }
+        await refreshSession();
+        router.refresh();
+        return;
+      }
+
+      if (
+        json.data.requiresPayment &&
+        json.data.provider === "MOCK_SANDBOX" &&
+        json.data.paymentId
+      ) {
+        setOrderPlan(null);
+        setMockSession({
+          paymentId: json.data.paymentId,
+          orderId: json.data.orderId,
+          amount: json.data.amount,
+          currency: json.data.currency || "INR",
+          planCode: json.data.planCode || plan.code,
+          planName: json.data.planName || plan.name,
+          billingCycle: json.data.billingCycle || billingCycle,
+        });
+        return;
+      }
+
+      throw new Error(
+        json.data?.message ||
+          "Online payment checkout is currently unavailable until a payment gateway is integrated."
+      );
+    } catch (err) {
+      setError(err.message || "Unable to update subscription.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleMockOutcome(outcome) {
+    if (!mockSession || submitting) return;
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await fetch("/api/v1/subscription/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          outcome,
+          paymentId: mockSession.paymentId,
+          providerOrderId: mockSession.orderId,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Unable to process simulated payment.");
+      }
+
+      const targetLabel = formatPlanName(mockSession.planCode, mockSession.planName);
+      setMockSession(null);
+
+      if (json.data?.verified) {
+        setFeedback(
+          `[TEST / SIMULATED] Payment verified & ${targetLabel} (${mockSession.billingCycle}) activated.${
+            json.data.invoiceNumber ? ` Invoice: ${json.data.invoiceNumber}` : ""
+          }`
+        );
+        if (json.data.overview) {
+          setData((prev) => ({ ...json.data.overview, permissions: prev?.permissions }));
+        } else {
+          await loadSubscription();
+        }
+        await refreshSession();
+        router.refresh();
+      } else {
+        setError(
+          outcome === "CANCELLED"
+            ? "[TEST / SIMULATED] Payment cancelled. Subscription was not activated."
+            : "[TEST / SIMULATED] Simulated payment failed. Subscription was not activated."
+        );
+        if (json.data?.overview) {
+          setData((prev) => ({ ...json.data.overview, permissions: prev?.permissions }));
+        } else {
+          await loadSubscription();
+        }
+      }
+    } catch (err) {
+      setError(err.message || "Unable to verify simulated payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleOpenInvoice(paymentId) {
+    if (!paymentId || invoiceLoadingId) return;
+    setInvoiceLoadingId(paymentId);
+    setError("");
+    try {
+      const res = await fetch(`/api/v1/subscription/invoices/${paymentId}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Unable to load invoice.");
+      }
+      setInvoiceDoc(json.data);
+    } catch (err) {
+      setError(err.message || "Unable to load invoice.");
+    } finally {
+      setInvoiceLoadingId(null);
+    }
+  }
+
+  async function handleCancelSubscription() {
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await fetch("/api/v1/subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "CANCEL" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Unable to cancel subscription.");
+      }
+      setFeedback("Subscription cancelled.");
+      await loadSubscription();
+    } catch (err) {
+      setError(err.message || "Unable to cancel subscription.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <CardSkeleton count={3} columnsClass="grid gap-4 md:grid-cols-3" />
+        <TableSkeleton rows={4} columns={4} />
+      </div>
+    );
+  }
+
+  const current = data?.currentSubscription;
+  const plans = data?.plans || [];
+  const history = data?.history || [];
+  const payments = data?.payments || [];
+  const usage = data?.usage || {};
+  const canManage = Boolean(data?.permissions?.canManage);
+
+  return (
+    <div className="space-y-6">
+      {/* Current Subscription Overview */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Current Subscription
+            </span>
+            <h2 className="mt-1 text-2xl font-bold text-slate-900">
+              {current ? formatPlanName(current.planCode) : "No Active Subscription"}
+            </h2>
+            {current ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Billing Cycle: {current.billingCycle} &bull; Started:{" "}
+                {new Date(current.startsAt || current.createdAt).toLocaleDateString()}
+                {current.endsAt
+                  ? ` • Renews / Expires: ${new Date(current.endsAt).toLocaleDateString()}`
+                  : ""}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {current ? (
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  STATUS_BADGE[current.status] || "bg-slate-100 text-slate-700"
+                }`}
+              >
+                {current.status}
+              </span>
+            ) : null}
+            {canManage &&
+            current &&
+            ["ACTIVE", "TRIAL"].includes(current.status) ? (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleCancelSubscription}
+                className="rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+              >
+                Cancel Plan
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">Branch Quota</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">
+              {usage.usedBranches ?? 0} /{" "}
+              {usage.maxBranches === null || usage.maxBranches >= 999999
+                ? "Unlimited"
+                : usage.maxBranches}{" "}
+              branches
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">User Quota</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">
+              {usage.usedUsers ?? 0} /{" "}
+              {usage.maxUsers === null || usage.maxUsers >= 999999
+                ? "Unlimited"
+                : usage.maxUsers}{" "}
+              active users
+            </div>
+          </div>
+          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+            <div className="text-xs font-semibold text-slate-500">Customer Quota</div>
+            <div className="mt-1 text-lg font-bold text-slate-900">
+              {usage.usedCustomers ?? 0} /{" "}
+              {usage.maxCustomers === null || usage.maxCustomers >= 999999
+                ? "Unlimited"
+                : usage.maxCustomers}{" "}
+              customers
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Configured Plans Comparison */}
+      {plans.length > 0 ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Available Plans
+              </h2>
+              {!data?.paymentProvider?.configured ? (
+                <p className="text-xs text-amber-700">
+                  No online payment provider is currently configured; paid plan upgrades are recorded as PENDING until verified.
+                </p>
+              ) : null}
+            </div>
+            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setBillingCycle("MONTHLY")}
+                className={`rounded-lg px-3 py-1.5 ${
+                  billingCycle === "MONTHLY"
+                    ? "bg-brand-600 text-white"
+                    : "text-slate-600"
+                }`}
+              >
+                Monthly
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle("ANNUAL")}
+                className={`rounded-lg px-3 py-1.5 ${
+                  billingCycle === "ANNUAL"
+                    ? "bg-brand-600 text-white"
+                    : "text-slate-600"
+                }`}
+              >
+                Annual
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            {plans.map((plan) => {
+              const price =
+                billingCycle === "ANNUAL"
+                  ? plan.annualPrice > plan.monthlyPrice * 2
+                    ? plan.annualPrice
+                    : plan.annualPrice * 12
+                  : plan.monthlyPrice;
+              const isCurrent =
+                current?.planCode === plan.code &&
+                ["ACTIVE", "TRIAL"].includes(current?.effectiveStatus || current?.status) &&
+                current?.billingCycle === billingCycle;
+              return (
+                <div
+                  key={plan.code}
+                  className={`flex flex-col justify-between rounded-2xl border p-5 shadow-sm ${
+                    isCurrent
+                      ? "border-brand-600 bg-brand-50/30"
+                      : "border-slate-200 bg-white"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-lg font-bold text-slate-900">{formatPlanName(plan.code, plan.name)}</h3>
+                      {isCurrent ? (
+                        <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          Current
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">{plan.tagline}</p>
+                    <div className="mt-4 text-2xl font-extrabold text-slate-900">
+                      ₹{price}
+                      <span className="text-xs font-medium text-slate-500">
+                        {" "}
+                        / {billingCycle === "ANNUAL" ? "year" : `${plan.validityDays || 30} days`}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs font-semibold text-brand-700">
+                      {plan.limits}
+                    </div>
+                    <ul className="mt-4 space-y-1.5 text-xs text-slate-700">
+                      {plan.features.map((f) => (
+                        <li key={f}>&bull; {f}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {canManage ? (
+                    <button
+                      type="button"
+                      disabled={submitting || (isCurrent && Number(price) <= 0)}
+                      onClick={() => {
+                        setOrderAction(isCurrent ? "RENEW" : "CHANGE_PLAN");
+                        setOrderPlan(plan);
+                      }}
+                      className="mt-5 w-full rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      {isCurrent
+                        ? Number(price) > 0
+                          ? `Renew ${formatPlanName(plan.code, plan.name)}`
+                          : "Active Plan"
+                        : `Select ${formatPlanName(plan.code, plan.name)}`}
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Subscription History & Billing History */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-200 px-5 py-4">
+            <h3 className="text-base font-semibold text-slate-900">
+              Subscription History
+            </h3>
+          </div>
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+            <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Plan</th>
+                <th className="px-4 py-3">Cycle</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Created</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {history.map((h) => (
+                <tr key={h.id}>
+                  <td className="px-4 py-3 font-semibold text-slate-900">{formatPlanName(h.planCode)}</td>
+                  <td className="px-4 py-3 text-slate-600">{h.billingCycle}</td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-semibold ${
+                        STATUS_BADGE[h.status] || "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {h.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-slate-500">
+                    {new Date(h.createdAt).toLocaleDateString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="border-b border-slate-200 px-5 py-4">
+            <h3 className="text-base font-semibold text-slate-900">
+              Billing &amp; Payment History
+            </h3>
+          </div>
+          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+            <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Plan</th>
+                <th className="px-4 py-3">Amount</th>
+                <th className="px-4 py-3">Provider</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Date</th>
+                <th className="px-4 py-3 text-right">Invoice</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                    No billing transactions recorded yet.
+                  </td>
+                </tr>
+              ) : (
+                payments.map((p) => {
+                  const isMock = String(p.provider || "").toUpperCase().startsWith("MOCK");
+                  return (
+                    <tr key={p.id}>
+                      <td className="px-4 py-3 font-semibold text-slate-900">
+                        {formatPlanName(p.planCode)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">
+                        ₹{Number(p.amount || 0).toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        <span>{p.provider}</span>
+                        {isMock ? (
+                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                            TEST
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${
+                            STATUS_BADGE[p.status] || "bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {new Date(p.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {String(p.status || "").toUpperCase() === "VERIFIED" ? (
+                          <button
+                            type="button"
+                            disabled={invoiceLoadingId === p.id}
+                            onClick={() => handleOpenInvoice(p.id)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-50"
+                          >
+                            {invoiceLoadingId === p.id ? <Spinner size="xs" /> : null}
+                            {invoiceLoadingId === p.id ? "Loading..." : "Invoice / PDF"}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {/* Order Summary Modal */}
+      {orderPlan ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          onClick={() => !submitting && setOrderPlan(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-ink">Subscription Order Summary</h3>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Review your selected plan details before confirming.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setOrderPlan(null)}
+                className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-ink-muted"
+              >
+                Close
+              </button>
+            </div>
+
+            {(() => {
+              const orderAmount =
+                billingCycle === "ANNUAL"
+                  ? orderPlan.annualPrice > orderPlan.monthlyPrice * 2
+                    ? Number(orderPlan.annualPrice)
+                    : Number(orderPlan.annualPrice) * 12
+                  : Number(orderPlan.monthlyPrice);
+              const validityDays =
+                billingCycle === "ANNUAL"
+                  ? Math.max(365, Number(orderPlan.validityDays || 30) * 12)
+                  : Number(orderPlan.validityDays || 30);
+              const needsPayment = orderAmount > 0;
+              const providerReady = Boolean(data?.paymentProvider?.configured);
+
+              return (
+                <div className="mt-4 space-y-4 text-xs">
+                  <div className="rounded-xl border border-border bg-surface-muted/40 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-ink">
+                        {formatPlanName(orderPlan.code, orderPlan.name)}
+                      </span>
+                      <span className="text-base font-extrabold text-brand-700">
+                        ₹{orderAmount.toFixed(2)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-ink-muted">
+                      Billing Cycle: {billingCycle} • Validity: {validityDays} days
+                    </p>
+                    <p className="mt-1 font-semibold text-ink">{orderPlan.limits}</p>
+                  </div>
+
+                  {orderPlan.features?.length ? (
+                    <div>
+                      <p className="font-bold text-ink-muted">Included Features</p>
+                      <ul className="mt-1.5 space-y-1 text-ink">
+                        {orderPlan.features.map((f) => (
+                          <li key={f}>&bull; {f}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {needsPayment && !providerReady ? (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                      <p className="font-bold">Online Checkout Unavailable</p>
+                      <p className="mt-0.5">
+                        Online payment checkout is currently unavailable until a payment gateway is integrated. Paid plans cannot be self-activated online; contact the Super Admin to assign or renew a plan.
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div className="flex justify-end gap-2 border-t border-border pt-4">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => setOrderPlan(null)}
+                      className="rounded-xl border border-border px-4 py-2 font-semibold text-ink-muted"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submitting || (needsPayment && !providerReady)}
+                      onClick={() => handleConfirmOrder(orderPlan)}
+                      className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      {submitting
+                        ? "Processing..."
+                        : needsPayment
+                        ? `Pay ₹${orderAmount.toFixed(2)} & Activate`
+                        : "Activate Plan"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Dev Mock Payment Simulator Modal */}
+      {mockSession ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Simulated Payment Checkout"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-surface p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <Badge tone="warning">TEST / SIMULATED CHECKOUT</Badge>
+                <h3 className="mt-2 text-lg font-extrabold text-ink">
+                  Development Payment Simulator
+                </h3>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  No real money is charged. Choose an outcome to test server-side activation.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface-muted/50 p-4 text-xs">
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Plan</span>
+                <span className="font-bold text-ink">
+                  {formatPlanName(mockSession.planCode, mockSession.planName)} ({mockSession.billingCycle})
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Amount</span>
+                <span className="font-extrabold text-brand-700">
+                  ₹{Number(mockSession.amount || 0).toFixed(2)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Mock Order ID</span>
+                <span className="font-mono text-[11px] text-ink">{mockSession.orderId}</span>
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-2.5">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleMockOutcome("SUCCESS")}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {submitting ? <Spinner size="xs" /> : null}
+                Simulate Payment Success
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleMockOutcome("FAILED")}
+                className="w-full rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                Simulate Payment Failed
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleMockOutcome("CANCELLED")}
+                className="w-full rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-surface-subtle disabled:opacity-50"
+              >
+                Cancel Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* A4 Printable / Downloadable Subscription Invoice */}
+      <SubscriptionInvoiceView
+        invoiceDoc={invoiceDoc}
+        pdfHref={
+          invoiceDoc
+            ? `/api/v1/subscription/invoices/${invoiceDoc.transactionId}?format=pdf`
+            : null
+        }
+        onClose={() => setInvoiceDoc(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,467 @@
+# Foundational Vaniga Valagam Data Connect Queries
+
+query GetBusinessBySlug($slug: String!) @auth(level: PUBLIC) {
+  businesses(where: { slug: { eq: $slug } }, limit: 1) {
+    id
+    name
+    slug
+    isActive
+    createdAt
+  }
+}
+
+query ListBranchesByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  branches(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    code
+    name
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    country
+    timezone
+    operatingHours
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query GetBranchById($id: UUID!) @auth(level: NO_ACCESS) {
+  branch(id: $id) {
+    id
+    businessId
+    code
+    name
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    country
+    timezone
+    operatingHours
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query GetBranchByCode($businessId: UUID!, $code: String!) @auth(level: NO_ACCESS) {
+  branches(
+    where: {
+      _and: [
+        { businessId: { eq: $businessId } },
+        { code: { eq: $code } }
+      ]
+    }
+    limit: 1
+  ) {
+    id
+    businessId
+    code
+  }
+}
+
+query ListMembershipsByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  businessMemberships(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    userId
+    branchId
+    status
+    isActive
+    user {
+      id
+      fullName
+      email
+    }
+  }
+}
+
+query GetUserProfileByAuthUid($authUid: String!) @auth(level: NO_ACCESS) {
+  userProfiles(where: { authUid: { eq: $authUid } }, limit: 1) {
+    id
+    authUid
+    email
+    phone
+    fullName
+    isPlatformAdmin
+    isActive
+    lastLoginAt
+  }
+}
+
+query GetUserProfileByPhone($phone: String!) @auth(level: NO_ACCESS) {
+  userProfiles(where: { phone: { eq: $phone } }, limit: 1) {
+    id
+    authUid
+    email
+    phone
+    fullName
+    isPlatformAdmin
+    isActive
+  }
+}
+
+query ListMembershipsByUser($userId: UUID!) @auth(level: NO_ACCESS) {
+  businessMemberships(where: { userId: { eq: $userId } }) {
+    id
+    businessId
+    userId
+    branchId
+    status
+    isActive
+    business {
+      id
+      name
+      slug
+      isActive
+    }
+    branch {
+      id
+      code
+      name
+      isActive
+    }
+  }
+}
+
+query ListUserRolesByMembership($membershipId: UUID!) @auth(level: NO_ACCESS) {
+  userRoles(where: { membershipId: { eq: $membershipId } }) {
+    id
+    businessId
+    membershipId
+    userId
+    roleId
+    branchId
+    role {
+      id
+      code
+      name
+    }
+    branch {
+      id
+      code
+      name
+      isActive
+    }
+  }
+}
+
+query GetSubscriptionByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  businessSubscriptions(where: { businessId: { eq: $businessId } }, limit: 1) {
+    id
+    businessId
+    planCode
+    billingCycle
+    status
+    maxBranches
+    maxUsers
+  }
+}
+
+query GetBusinessDetails($id: UUID!) @auth(level: NO_ACCESS) {
+  business(id: $id) {
+    id
+    name
+    slug
+    businessType
+    description
+    logoUrl
+    email
+    phone
+    addressLine1
+    city
+    state
+    postalCode
+    country
+    timezone
+    currency
+    taxIdentifier
+    taxRate
+    operatingHours
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+
+query ListCustomersByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  customers(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    branchId
+    fullName
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    segment
+    loyaltyTier
+    loyaltyPoints
+    totalOrders
+    totalSpent
+    lastPurchaseAt
+    notes
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query GetCustomerById($id: UUID!) @auth(level: NO_ACCESS) {
+  customer(id: $id) {
+    id
+    businessId
+    branchId
+    fullName
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    segment
+    loyaltyTier
+    loyaltyPoints
+    totalOrders
+    totalSpent
+    lastPurchaseAt
+    notes
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+
+query ListProductCategoriesByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  productCategories(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    name
+    description
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query ListProductsByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  products(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    branchId
+    categoryId
+    name
+    sku
+    barcode
+    description
+    brand
+    unit
+    productType
+    costPrice
+    sellingPrice
+    taxRate
+    taxInclusive
+    hsnCode
+    taxClassification
+    imageUrl
+    variantsJson
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query GetProductById($id: UUID!) @auth(level: NO_ACCESS) {
+  product(id: $id) {
+    id
+    businessId
+    branchId
+    categoryId
+    name
+    sku
+    barcode
+    description
+    brand
+    unit
+    productType
+    costPrice
+    sellingPrice
+    taxRate
+    taxInclusive
+    hsnCode
+    taxClassification
+    imageUrl
+    variantsJson
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+
+query ListSuppliersByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  suppliers(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    branchId
+    companyName
+    contactPerson
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    country
+    taxIdentifier
+    outstandingAmount
+    totalPurchases
+    totalPurchasedAmount
+    notes
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query GetSupplierById($id: UUID!) @auth(level: NO_ACCESS) {
+  supplier(id: $id) {
+    id
+    businessId
+    branchId
+    companyName
+    contactPerson
+    phone
+    email
+    addressLine1
+    city
+    state
+    postalCode
+    country
+    taxIdentifier
+    outstandingAmount
+    totalPurchases
+    totalPurchasedAmount
+    notes
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+
+query ListGstRegistrationsByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  gstRegistrations(where: { businessId: { eq: $businessId } }) {
+    id
+    businessId
+    gstin
+    legalName
+    registrationType
+    state
+    addressLine1
+    city
+    postalCode
+    isDefault
+    isActive
+    createdAt
+    updatedAt
+  }
+}
+
+query ListSupportTickets @auth(level: NO_ACCESS) {
+  supportTickets {
+    id
+    ticketNumber
+    businessId
+    createdByUserId
+    subject
+    description
+    category
+    priority
+    status
+    attachmentUrl
+    lastMessageAt
+    createdAt
+    updatedAt
+  }
+}
+
+query ListSupportTicketsByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  supportTickets(where: { businessId: { eq: $businessId } }) {
+    id
+    ticketNumber
+    businessId
+    createdByUserId
+    subject
+    description
+    category
+    priority
+    status
+    attachmentUrl
+    lastMessageAt
+    createdAt
+    updatedAt
+  }
+}
+
+query ListSupportTicketMessages($ticketId: UUID!) @auth(level: NO_ACCESS) {
+  supportTicketMessages(where: { ticketId: { eq: $ticketId } }) {
+    id
+    ticketId
+    businessId
+    senderUserId
+    senderRole
+    message
+    isInternalNote
+    attachmentUrl
+    createdAt
+  }
+}
+
+query ListPlatformAnnouncements @auth(level: NO_ACCESS) {
+  platformAnnouncements {
+    id
+    title
+    message
+    announcementType
+    targetAudience
+    targetBusinessIdsJson
+    targetPlanCode
+    isDismissible
+    status
+    startsAt
+    endsAt
+    createdByUserId
+    createdAt
+    updatedAt
+  }
+}
+
+query ListAnnouncementDismissalsForUser($businessId: UUID!, $userId: UUID!) @auth(level: NO_ACCESS) {
+  announcementDismissals(
+    where: {
+      _and: [
+        { businessId: { eq: $businessId } },
+        { userId: { eq: $userId } }
+      ]
+    }
+  ) {
+    id
+    announcementId
+    userId
+    businessId
+    dismissedAt
+  }
+}

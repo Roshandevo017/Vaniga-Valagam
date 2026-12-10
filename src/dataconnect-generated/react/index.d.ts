@@ -1,0 +1,144 @@
+import { CreateBusinessData, CreateBusinessVariables, CreateBranchData, CreateBranchVariables, UpdateBranchData, UpdateBranchVariables, CreateUserProfileData, CreateUserProfileVariables, CreateRoleData, CreateRoleVariables, CreateBusinessMembershipData, CreateBusinessMembershipVariables, CreateUserRoleData, CreateUserRoleVariables, UpdateUserLastLoginData, UpdateUserLastLoginVariables, RegisterBusinessOwnerData, RegisterBusinessOwnerVariables, UpdateBusinessProfileData, UpdateBusinessProfileVariables, CreateCustomerData, CreateCustomerVariables, UpdateCustomerData, UpdateCustomerVariables, CreateProductCategoryData, CreateProductCategoryVariables, UpdateProductCategoryData, UpdateProductCategoryVariables, CreateProductData, CreateProductVariables, UpdateProductData, UpdateProductVariables, CreateSupplierData, CreateSupplierVariables, UpdateSupplierData, UpdateSupplierVariables, CreateGstRegistrationData, CreateGstRegistrationVariables, UpdateGstRegistrationData, UpdateGstRegistrationVariables, DeleteGstRegistrationData, DeleteGstRegistrationVariables, DismissPlatformAnnouncementData, DismissPlatformAnnouncementVariables, GetBusinessBySlugData, GetBusinessBySlugVariables, ListBranchesByBusinessData, ListBranchesByBusinessVariables, GetBranchByIdData, GetBranchByIdVariables, GetBranchByCodeData, GetBranchByCodeVariables, ListMembershipsByBusinessData, ListMembershipsByBusinessVariables, GetUserProfileByAuthUidData, GetUserProfileByAuthUidVariables, GetUserProfileByPhoneData, GetUserProfileByPhoneVariables, ListMembershipsByUserData, ListMembershipsByUserVariables, ListUserRolesByMembershipData, ListUserRolesByMembershipVariables, GetSubscriptionByBusinessData, GetSubscriptionByBusinessVariables, GetBusinessDetailsData, GetBusinessDetailsVariables, ListCustomersByBusinessData, ListCustomersByBusinessVariables, GetCustomerByIdData, GetCustomerByIdVariables, ListProductCategoriesByBusinessData, ListProductCategoriesByBusinessVariables, ListProductsByBusinessData, ListProductsByBusinessVariables, GetProductByIdData, GetProductByIdVariables, ListSuppliersByBusinessData, ListSuppliersByBusinessVariables, GetSupplierByIdData, GetSupplierByIdVariables, ListGstRegistrationsByBusinessData, ListGstRegistrationsByBusinessVariables, ListSupportTicketsData, ListSupportTicketsByBusinessData, ListSupportTicketsByBusinessVariables, ListSupportTicketMessagesData, ListSupportTicketMessagesVariables, ListPlatformAnnouncementsData, ListAnnouncementDismissalsForUserData, ListAnnouncementDismissalsForUserVariables } from '../';
+import { UseDataConnectQueryResult, useDataConnectQueryOptions, UseDataConnectMutationResult, useDataConnectMutationOptions} from '@tanstack-query-firebase/react/data-connect';
+import { UseQueryResult, UseMutationResult} from '@tanstack/react-query';
+import { DataConnect } from 'firebase/data-connect';
+import { FirebaseError } from 'firebase/app';
+
+
+export function useCreateBusiness(options?: useDataConnectMutationOptions<CreateBusinessData, FirebaseError, CreateBusinessVariables>): UseDataConnectMutationResult<CreateBusinessData, CreateBusinessVariables>;
+export function useCreateBusiness(dc: DataConnect, options?: useDataConnectMutationOptions<CreateBusinessData, FirebaseError, CreateBusinessVariables>): UseDataConnectMutationResult<CreateBusinessData, CreateBusinessVariables>;
+
+export function useCreateBranch(options?: useDataConnectMutationOptions<CreateBranchData, FirebaseError, CreateBranchVariables>): UseDataConnectMutationResult<CreateBranchData, CreateBranchVariables>;
+export function useCreateBranch(dc: DataConnect, options?: useDataConnectMutationOptions<CreateBranchData, FirebaseError, CreateBranchVariables>): UseDataConnectMutationResult<CreateBranchData, CreateBranchVariables>;
+
+export function useUpdateBranch(options?: useDataConnectMutationOptions<UpdateBranchData, FirebaseError, UpdateBranchVariables>): UseDataConnectMutationResult<UpdateBranchData, UpdateBranchVariables>;
+export function useUpdateBranch(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateBranchData, FirebaseError, UpdateBranchVariables>): UseDataConnectMutationResult<UpdateBranchData, UpdateBranchVariables>;
+
+export function useCreateUserProfile(options?: useDataConnectMutationOptions<CreateUserProfileData, FirebaseError, CreateUserProfileVariables>): UseDataConnectMutationResult<CreateUserProfileData, CreateUserProfileVariables>;
+export function useCreateUserProfile(dc: DataConnect, options?: useDataConnectMutationOptions<CreateUserProfileData, FirebaseError, CreateUserProfileVariables>): UseDataConnectMutationResult<CreateUserProfileData, CreateUserProfileVariables>;
+
+export function useCreateRole(options?: useDataConnectMutationOptions<CreateRoleData, FirebaseError, CreateRoleVariables>): UseDataConnectMutationResult<CreateRoleData, CreateRoleVariables>;
+export function useCreateRole(dc: DataConnect, options?: useDataConnectMutationOptions<CreateRoleData, FirebaseError, CreateRoleVariables>): UseDataConnectMutationResult<CreateRoleData, CreateRoleVariables>;
+
+export function useCreateBusinessMembership(options?: useDataConnectMutationOptions<CreateBusinessMembershipData, FirebaseError, CreateBusinessMembershipVariables>): UseDataConnectMutationResult<CreateBusinessMembershipData, CreateBusinessMembershipVariables>;
+export function useCreateBusinessMembership(dc: DataConnect, options?: useDataConnectMutationOptions<CreateBusinessMembershipData, FirebaseError, CreateBusinessMembershipVariables>): UseDataConnectMutationResult<CreateBusinessMembershipData, CreateBusinessMembershipVariables>;
+
+export function useCreateUserRole(options?: useDataConnectMutationOptions<CreateUserRoleData, FirebaseError, CreateUserRoleVariables>): UseDataConnectMutationResult<CreateUserRoleData, CreateUserRoleVariables>;
+export function useCreateUserRole(dc: DataConnect, options?: useDataConnectMutationOptions<CreateUserRoleData, FirebaseError, CreateUserRoleVariables>): UseDataConnectMutationResult<CreateUserRoleData, CreateUserRoleVariables>;
+
+export function useUpdateUserLastLogin(options?: useDataConnectMutationOptions<UpdateUserLastLoginData, FirebaseError, UpdateUserLastLoginVariables>): UseDataConnectMutationResult<UpdateUserLastLoginData, UpdateUserLastLoginVariables>;
+export function useUpdateUserLastLogin(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateUserLastLoginData, FirebaseError, UpdateUserLastLoginVariables>): UseDataConnectMutationResult<UpdateUserLastLoginData, UpdateUserLastLoginVariables>;
+
+export function useRegisterBusinessOwner(options?: useDataConnectMutationOptions<RegisterBusinessOwnerData, FirebaseError, RegisterBusinessOwnerVariables>): UseDataConnectMutationResult<RegisterBusinessOwnerData, RegisterBusinessOwnerVariables>;
+export function useRegisterBusinessOwner(dc: DataConnect, options?: useDataConnectMutationOptions<RegisterBusinessOwnerData, FirebaseError, RegisterBusinessOwnerVariables>): UseDataConnectMutationResult<RegisterBusinessOwnerData, RegisterBusinessOwnerVariables>;
+
+export function useUpdateBusinessProfile(options?: useDataConnectMutationOptions<UpdateBusinessProfileData, FirebaseError, UpdateBusinessProfileVariables>): UseDataConnectMutationResult<UpdateBusinessProfileData, UpdateBusinessProfileVariables>;
+export function useUpdateBusinessProfile(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateBusinessProfileData, FirebaseError, UpdateBusinessProfileVariables>): UseDataConnectMutationResult<UpdateBusinessProfileData, UpdateBusinessProfileVariables>;
+
+export function useCreateCustomer(options?: useDataConnectMutationOptions<CreateCustomerData, FirebaseError, CreateCustomerVariables>): UseDataConnectMutationResult<CreateCustomerData, CreateCustomerVariables>;
+export function useCreateCustomer(dc: DataConnect, options?: useDataConnectMutationOptions<CreateCustomerData, FirebaseError, CreateCustomerVariables>): UseDataConnectMutationResult<CreateCustomerData, CreateCustomerVariables>;
+
+export function useUpdateCustomer(options?: useDataConnectMutationOptions<UpdateCustomerData, FirebaseError, UpdateCustomerVariables>): UseDataConnectMutationResult<UpdateCustomerData, UpdateCustomerVariables>;
+export function useUpdateCustomer(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateCustomerData, FirebaseError, UpdateCustomerVariables>): UseDataConnectMutationResult<UpdateCustomerData, UpdateCustomerVariables>;
+
+export function useCreateProductCategory(options?: useDataConnectMutationOptions<CreateProductCategoryData, FirebaseError, CreateProductCategoryVariables>): UseDataConnectMutationResult<CreateProductCategoryData, CreateProductCategoryVariables>;
+export function useCreateProductCategory(dc: DataConnect, options?: useDataConnectMutationOptions<CreateProductCategoryData, FirebaseError, CreateProductCategoryVariables>): UseDataConnectMutationResult<CreateProductCategoryData, CreateProductCategoryVariables>;
+
+export function useUpdateProductCategory(options?: useDataConnectMutationOptions<UpdateProductCategoryData, FirebaseError, UpdateProductCategoryVariables>): UseDataConnectMutationResult<UpdateProductCategoryData, UpdateProductCategoryVariables>;
+export function useUpdateProductCategory(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateProductCategoryData, FirebaseError, UpdateProductCategoryVariables>): UseDataConnectMutationResult<UpdateProductCategoryData, UpdateProductCategoryVariables>;
+
+export function useCreateProduct(options?: useDataConnectMutationOptions<CreateProductData, FirebaseError, CreateProductVariables>): UseDataConnectMutationResult<CreateProductData, CreateProductVariables>;
+export function useCreateProduct(dc: DataConnect, options?: useDataConnectMutationOptions<CreateProductData, FirebaseError, CreateProductVariables>): UseDataConnectMutationResult<CreateProductData, CreateProductVariables>;
+
+export function useUpdateProduct(options?: useDataConnectMutationOptions<UpdateProductData, FirebaseError, UpdateProductVariables>): UseDataConnectMutationResult<UpdateProductData, UpdateProductVariables>;
+export function useUpdateProduct(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateProductData, FirebaseError, UpdateProductVariables>): UseDataConnectMutationResult<UpdateProductData, UpdateProductVariables>;
+
+export function useCreateSupplier(options?: useDataConnectMutationOptions<CreateSupplierData, FirebaseError, CreateSupplierVariables>): UseDataConnectMutationResult<CreateSupplierData, CreateSupplierVariables>;
+export function useCreateSupplier(dc: DataConnect, options?: useDataConnectMutationOptions<CreateSupplierData, FirebaseError, CreateSupplierVariables>): UseDataConnectMutationResult<CreateSupplierData, CreateSupplierVariables>;
+
+export function useUpdateSupplier(options?: useDataConnectMutationOptions<UpdateSupplierData, FirebaseError, UpdateSupplierVariables>): UseDataConnectMutationResult<UpdateSupplierData, UpdateSupplierVariables>;
+export function useUpdateSupplier(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateSupplierData, FirebaseError, UpdateSupplierVariables>): UseDataConnectMutationResult<UpdateSupplierData, UpdateSupplierVariables>;
+
+export function useCreateGstRegistration(options?: useDataConnectMutationOptions<CreateGstRegistrationData, FirebaseError, CreateGstRegistrationVariables>): UseDataConnectMutationResult<CreateGstRegistrationData, CreateGstRegistrationVariables>;
+export function useCreateGstRegistration(dc: DataConnect, options?: useDataConnectMutationOptions<CreateGstRegistrationData, FirebaseError, CreateGstRegistrationVariables>): UseDataConnectMutationResult<CreateGstRegistrationData, CreateGstRegistrationVariables>;
+
+export function useUpdateGstRegistration(options?: useDataConnectMutationOptions<UpdateGstRegistrationData, FirebaseError, UpdateGstRegistrationVariables>): UseDataConnectMutationResult<UpdateGstRegistrationData, UpdateGstRegistrationVariables>;
+export function useUpdateGstRegistration(dc: DataConnect, options?: useDataConnectMutationOptions<UpdateGstRegistrationData, FirebaseError, UpdateGstRegistrationVariables>): UseDataConnectMutationResult<UpdateGstRegistrationData, UpdateGstRegistrationVariables>;
+
+export function useDeleteGstRegistration(options?: useDataConnectMutationOptions<DeleteGstRegistrationData, FirebaseError, DeleteGstRegistrationVariables>): UseDataConnectMutationResult<DeleteGstRegistrationData, DeleteGstRegistrationVariables>;
+export function useDeleteGstRegistration(dc: DataConnect, options?: useDataConnectMutationOptions<DeleteGstRegistrationData, FirebaseError, DeleteGstRegistrationVariables>): UseDataConnectMutationResult<DeleteGstRegistrationData, DeleteGstRegistrationVariables>;
+
+export function useDismissPlatformAnnouncement(options?: useDataConnectMutationOptions<DismissPlatformAnnouncementData, FirebaseError, DismissPlatformAnnouncementVariables>): UseDataConnectMutationResult<DismissPlatformAnnouncementData, DismissPlatformAnnouncementVariables>;
+export function useDismissPlatformAnnouncement(dc: DataConnect, options?: useDataConnectMutationOptions<DismissPlatformAnnouncementData, FirebaseError, DismissPlatformAnnouncementVariables>): UseDataConnectMutationResult<DismissPlatformAnnouncementData, DismissPlatformAnnouncementVariables>;
+
+export function useGetBusinessBySlug(vars: GetBusinessBySlugVariables, options?: useDataConnectQueryOptions<GetBusinessBySlugData>): UseDataConnectQueryResult<GetBusinessBySlugData, GetBusinessBySlugVariables>;
+export function useGetBusinessBySlug(dc: DataConnect, vars: GetBusinessBySlugVariables, options?: useDataConnectQueryOptions<GetBusinessBySlugData>): UseDataConnectQueryResult<GetBusinessBySlugData, GetBusinessBySlugVariables>;
+
+export function useListBranchesByBusiness(vars: ListBranchesByBusinessVariables, options?: useDataConnectQueryOptions<ListBranchesByBusinessData>): UseDataConnectQueryResult<ListBranchesByBusinessData, ListBranchesByBusinessVariables>;
+export function useListBranchesByBusiness(dc: DataConnect, vars: ListBranchesByBusinessVariables, options?: useDataConnectQueryOptions<ListBranchesByBusinessData>): UseDataConnectQueryResult<ListBranchesByBusinessData, ListBranchesByBusinessVariables>;
+
+export function useGetBranchById(vars: GetBranchByIdVariables, options?: useDataConnectQueryOptions<GetBranchByIdData>): UseDataConnectQueryResult<GetBranchByIdData, GetBranchByIdVariables>;
+export function useGetBranchById(dc: DataConnect, vars: GetBranchByIdVariables, options?: useDataConnectQueryOptions<GetBranchByIdData>): UseDataConnectQueryResult<GetBranchByIdData, GetBranchByIdVariables>;
+
+export function useGetBranchByCode(vars: GetBranchByCodeVariables, options?: useDataConnectQueryOptions<GetBranchByCodeData>): UseDataConnectQueryResult<GetBranchByCodeData, GetBranchByCodeVariables>;
+export function useGetBranchByCode(dc: DataConnect, vars: GetBranchByCodeVariables, options?: useDataConnectQueryOptions<GetBranchByCodeData>): UseDataConnectQueryResult<GetBranchByCodeData, GetBranchByCodeVariables>;
+
+export function useListMembershipsByBusiness(vars: ListMembershipsByBusinessVariables, options?: useDataConnectQueryOptions<ListMembershipsByBusinessData>): UseDataConnectQueryResult<ListMembershipsByBusinessData, ListMembershipsByBusinessVariables>;
+export function useListMembershipsByBusiness(dc: DataConnect, vars: ListMembershipsByBusinessVariables, options?: useDataConnectQueryOptions<ListMembershipsByBusinessData>): UseDataConnectQueryResult<ListMembershipsByBusinessData, ListMembershipsByBusinessVariables>;
+
+export function useGetUserProfileByAuthUid(vars: GetUserProfileByAuthUidVariables, options?: useDataConnectQueryOptions<GetUserProfileByAuthUidData>): UseDataConnectQueryResult<GetUserProfileByAuthUidData, GetUserProfileByAuthUidVariables>;
+export function useGetUserProfileByAuthUid(dc: DataConnect, vars: GetUserProfileByAuthUidVariables, options?: useDataConnectQueryOptions<GetUserProfileByAuthUidData>): UseDataConnectQueryResult<GetUserProfileByAuthUidData, GetUserProfileByAuthUidVariables>;
+
+export function useGetUserProfileByPhone(vars: GetUserProfileByPhoneVariables, options?: useDataConnectQueryOptions<GetUserProfileByPhoneData>): UseDataConnectQueryResult<GetUserProfileByPhoneData, GetUserProfileByPhoneVariables>;
+export function useGetUserProfileByPhone(dc: DataConnect, vars: GetUserProfileByPhoneVariables, options?: useDataConnectQueryOptions<GetUserProfileByPhoneData>): UseDataConnectQueryResult<GetUserProfileByPhoneData, GetUserProfileByPhoneVariables>;
+
+export function useListMembershipsByUser(vars: ListMembershipsByUserVariables, options?: useDataConnectQueryOptions<ListMembershipsByUserData>): UseDataConnectQueryResult<ListMembershipsByUserData, ListMembershipsByUserVariables>;
+export function useListMembershipsByUser(dc: DataConnect, vars: ListMembershipsByUserVariables, options?: useDataConnectQueryOptions<ListMembershipsByUserData>): UseDataConnectQueryResult<ListMembershipsByUserData, ListMembershipsByUserVariables>;
+
+export function useListUserRolesByMembership(vars: ListUserRolesByMembershipVariables, options?: useDataConnectQueryOptions<ListUserRolesByMembershipData>): UseDataConnectQueryResult<ListUserRolesByMembershipData, ListUserRolesByMembershipVariables>;
+export function useListUserRolesByMembership(dc: DataConnect, vars: ListUserRolesByMembershipVariables, options?: useDataConnectQueryOptions<ListUserRolesByMembershipData>): UseDataConnectQueryResult<ListUserRolesByMembershipData, ListUserRolesByMembershipVariables>;
+
+export function useGetSubscriptionByBusiness(vars: GetSubscriptionByBusinessVariables, options?: useDataConnectQueryOptions<GetSubscriptionByBusinessData>): UseDataConnectQueryResult<GetSubscriptionByBusinessData, GetSubscriptionByBusinessVariables>;
+export function useGetSubscriptionByBusiness(dc: DataConnect, vars: GetSubscriptionByBusinessVariables, options?: useDataConnectQueryOptions<GetSubscriptionByBusinessData>): UseDataConnectQueryResult<GetSubscriptionByBusinessData, GetSubscriptionByBusinessVariables>;
+
+export function useGetBusinessDetails(vars: GetBusinessDetailsVariables, options?: useDataConnectQueryOptions<GetBusinessDetailsData>): UseDataConnectQueryResult<GetBusinessDetailsData, GetBusinessDetailsVariables>;
+export function useGetBusinessDetails(dc: DataConnect, vars: GetBusinessDetailsVariables, options?: useDataConnectQueryOptions<GetBusinessDetailsData>): UseDataConnectQueryResult<GetBusinessDetailsData, GetBusinessDetailsVariables>;
+
+export function useListCustomersByBusiness(vars: ListCustomersByBusinessVariables, options?: useDataConnectQueryOptions<ListCustomersByBusinessData>): UseDataConnectQueryResult<ListCustomersByBusinessData, ListCustomersByBusinessVariables>;
+export function useListCustomersByBusiness(dc: DataConnect, vars: ListCustomersByBusinessVariables, options?: useDataConnectQueryOptions<ListCustomersByBusinessData>): UseDataConnectQueryResult<ListCustomersByBusinessData, ListCustomersByBusinessVariables>;
+
+export function useGetCustomerById(vars: GetCustomerByIdVariables, options?: useDataConnectQueryOptions<GetCustomerByIdData>): UseDataConnectQueryResult<GetCustomerByIdData, GetCustomerByIdVariables>;
+export function useGetCustomerById(dc: DataConnect, vars: GetCustomerByIdVariables, options?: useDataConnectQueryOptions<GetCustomerByIdData>): UseDataConnectQueryResult<GetCustomerByIdData, GetCustomerByIdVariables>;
+
+export function useListProductCategoriesByBusiness(vars: ListProductCategoriesByBusinessVariables, options?: useDataConnectQueryOptions<ListProductCategoriesByBusinessData>): UseDataConnectQueryResult<ListProductCategoriesByBusinessData, ListProductCategoriesByBusinessVariables>;
+export function useListProductCategoriesByBusiness(dc: DataConnect, vars: ListProductCategoriesByBusinessVariables, options?: useDataConnectQueryOptions<ListProductCategoriesByBusinessData>): UseDataConnectQueryResult<ListProductCategoriesByBusinessData, ListProductCategoriesByBusinessVariables>;
+
+export function useListProductsByBusiness(vars: ListProductsByBusinessVariables, options?: useDataConnectQueryOptions<ListProductsByBusinessData>): UseDataConnectQueryResult<ListProductsByBusinessData, ListProductsByBusinessVariables>;
+export function useListProductsByBusiness(dc: DataConnect, vars: ListProductsByBusinessVariables, options?: useDataConnectQueryOptions<ListProductsByBusinessData>): UseDataConnectQueryResult<ListProductsByBusinessData, ListProductsByBusinessVariables>;
+
+export function useGetProductById(vars: GetProductByIdVariables, options?: useDataConnectQueryOptions<GetProductByIdData>): UseDataConnectQueryResult<GetProductByIdData, GetProductByIdVariables>;
+export function useGetProductById(dc: DataConnect, vars: GetProductByIdVariables, options?: useDataConnectQueryOptions<GetProductByIdData>): UseDataConnectQueryResult<GetProductByIdData, GetProductByIdVariables>;
+
+export function useListSuppliersByBusiness(vars: ListSuppliersByBusinessVariables, options?: useDataConnectQueryOptions<ListSuppliersByBusinessData>): UseDataConnectQueryResult<ListSuppliersByBusinessData, ListSuppliersByBusinessVariables>;
+export function useListSuppliersByBusiness(dc: DataConnect, vars: ListSuppliersByBusinessVariables, options?: useDataConnectQueryOptions<ListSuppliersByBusinessData>): UseDataConnectQueryResult<ListSuppliersByBusinessData, ListSuppliersByBusinessVariables>;
+
+export function useGetSupplierById(vars: GetSupplierByIdVariables, options?: useDataConnectQueryOptions<GetSupplierByIdData>): UseDataConnectQueryResult<GetSupplierByIdData, GetSupplierByIdVariables>;
+export function useGetSupplierById(dc: DataConnect, vars: GetSupplierByIdVariables, options?: useDataConnectQueryOptions<GetSupplierByIdData>): UseDataConnectQueryResult<GetSupplierByIdData, GetSupplierByIdVariables>;
+
+export function useListGstRegistrationsByBusiness(vars: ListGstRegistrationsByBusinessVariables, options?: useDataConnectQueryOptions<ListGstRegistrationsByBusinessData>): UseDataConnectQueryResult<ListGstRegistrationsByBusinessData, ListGstRegistrationsByBusinessVariables>;
+export function useListGstRegistrationsByBusiness(dc: DataConnect, vars: ListGstRegistrationsByBusinessVariables, options?: useDataConnectQueryOptions<ListGstRegistrationsByBusinessData>): UseDataConnectQueryResult<ListGstRegistrationsByBusinessData, ListGstRegistrationsByBusinessVariables>;
+
+export function useListSupportTickets(options?: useDataConnectQueryOptions<ListSupportTicketsData>): UseDataConnectQueryResult<ListSupportTicketsData, undefined>;
+export function useListSupportTickets(dc: DataConnect, options?: useDataConnectQueryOptions<ListSupportTicketsData>): UseDataConnectQueryResult<ListSupportTicketsData, undefined>;
+
+export function useListSupportTicketsByBusiness(vars: ListSupportTicketsByBusinessVariables, options?: useDataConnectQueryOptions<ListSupportTicketsByBusinessData>): UseDataConnectQueryResult<ListSupportTicketsByBusinessData, ListSupportTicketsByBusinessVariables>;
+export function useListSupportTicketsByBusiness(dc: DataConnect, vars: ListSupportTicketsByBusinessVariables, options?: useDataConnectQueryOptions<ListSupportTicketsByBusinessData>): UseDataConnectQueryResult<ListSupportTicketsByBusinessData, ListSupportTicketsByBusinessVariables>;
+
+export function useListSupportTicketMessages(vars: ListSupportTicketMessagesVariables, options?: useDataConnectQueryOptions<ListSupportTicketMessagesData>): UseDataConnectQueryResult<ListSupportTicketMessagesData, ListSupportTicketMessagesVariables>;
+export function useListSupportTicketMessages(dc: DataConnect, vars: ListSupportTicketMessagesVariables, options?: useDataConnectQueryOptions<ListSupportTicketMessagesData>): UseDataConnectQueryResult<ListSupportTicketMessagesData, ListSupportTicketMessagesVariables>;
+
+export function useListPlatformAnnouncements(options?: useDataConnectQueryOptions<ListPlatformAnnouncementsData>): UseDataConnectQueryResult<ListPlatformAnnouncementsData, undefined>;
+export function useListPlatformAnnouncements(dc: DataConnect, options?: useDataConnectQueryOptions<ListPlatformAnnouncementsData>): UseDataConnectQueryResult<ListPlatformAnnouncementsData, undefined>;
+
+export function useListAnnouncementDismissalsForUser(vars: ListAnnouncementDismissalsForUserVariables, options?: useDataConnectQueryOptions<ListAnnouncementDismissalsForUserData>): UseDataConnectQueryResult<ListAnnouncementDismissalsForUserData, ListAnnouncementDismissalsForUserVariables>;
+export function useListAnnouncementDismissalsForUser(dc: DataConnect, vars: ListAnnouncementDismissalsForUserVariables, options?: useDataConnectQueryOptions<ListAnnouncementDismissalsForUserData>): UseDataConnectQueryResult<ListAnnouncementDismissalsForUserData, ListAnnouncementDismissalsForUserVariables>;

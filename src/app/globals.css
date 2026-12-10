@@ -1,0 +1,670 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Typography */
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Canva-Inspired Creative Palette */
+  --color-brand-50: #f5f0ff;
+  --color-brand-100: #ebe0ff;
+  --color-brand-200: #d6c2ff;
+  --color-brand-500: #8b3dff;
+  --color-brand-600: #7d2ae8;
+  --color-brand-700: #631ec2;
+  --color-brand-900: #3b0f7a;
+
+  --color-aqua-50: #ecfeff;
+  --color-aqua-100: #cffafe;
+  --color-aqua-500: #00c4cc;
+  --color-aqua-600: #0891b2;
+
+  --color-coral-50: #fff1f2;
+  --color-coral-100: #ffe4e6;
+  --color-coral-500: #ff5c77;
+  --color-coral-600: #e11d48;
+
+  /* Semantic Surface & Ink Tokens */
+  --color-surface: #ffffff;
+  --color-surface-muted: #fafafc;
+  --color-surface-subtle: #f1f3f7;
+  --color-border: #e5e7eb;
+  --color-border-strong: #d1d5db;
+
+  --color-ink: #0e1318;
+  --color-ink-muted: #4b5563;
+  --color-ink-subtle: #6b7280;
+
+  /* Status Colors */
+  --color-success-50: #ecfdf5;
+  --color-success-600: #059669;
+  --color-warning-50: #fffbeb;
+  --color-warning-600: #d97706;
+
+  /* Rounded Geometry & Elevation */
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+
+  --shadow-card: 0 2px 10px -2px rgb(14 19 24 / 0.05), 0 1px 3px 0 rgb(14 19 24 / 0.04);
+  --shadow-elevated: 0 20px 44px -12px rgb(125 42 232 / 0.14), 0 8px 20px -6px rgb(14 19 24 / 0.08);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Malayalam-specific compact typography & glyph clearance */
+html[lang="ml"] {
+  font-size: 14.5px;
+}
+html[lang="ml"] body {
+  font-family: var(--font-malayalam), var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.55;
+}
+html[lang="ml"] h1,
+html[lang="ml"] h2,
+html[lang="ml"] h3 {
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+html[lang="ml"] button,
+html[lang="ml"] a,
+html[lang="ml"] th,
+html[lang="ml"] td {
+  line-height: 1.4;
+}
+
+::selection {
+  background-color: var(--color-brand-100);
+  color: var(--color-brand-900);
+}
+
+/* Signature Canva-Inspired Gradient Utilities */
+.bg-canva-gradient {
+  background: linear-gradient(135deg, #00c4cc 0%, #5b3df5 52%, #7d2ae8 100%);
+}
+
+.bg-canva-warm {
+  background: linear-gradient(135deg, #7d2ae8 0%, #c026d3 55%, #ff5c77 100%);
+}
+
+.text-canva-gradient {
+  background: linear-gradient(110deg, #00a8b5 0%, #5b3df5 48%, #7d2ae8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Minimal Sidebar Scrollbar */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d6c2ff transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: #e5e7eb;
+  border-radius: 9999px;
+}
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: #d6c2ff;
+}
+
+/* Global Dark Mode Semantic Theme Tokens (True Neutral Dark — No Blue Tint) */
+.dark {
+  color-scheme: dark;
+
+  --color-surface: #0a0a0b;
+  --color-surface-muted: #121214;
+  --color-surface-subtle: #1a1a1d;
+  --color-border: #27272a;
+  --color-border-strong: #3f3f46;
+
+  --color-ink: #fafafa;
+  --color-ink-muted: #d4d4d8;
+  --color-ink-subtle: #a1a1aa;
+
+  --color-brand-50: rgba(139, 61, 255, 0.16);
+  --color-brand-100: rgba(139, 61, 255, 0.28);
+  --color-brand-200: rgba(139, 61, 255, 0.42);
+  --color-brand-700: #c4b5fd;
+  --color-brand-900: #ede9fe;
+
+  --color-aqua-50: rgba(0, 196, 204, 0.14);
+  --color-aqua-100: rgba(0, 196, 204, 0.24);
+  --color-coral-50: rgba(255, 92, 119, 0.14);
+  --color-coral-100: rgba(255, 92, 119, 0.24);
+
+  --color-success-50: rgba(16, 185, 129, 0.16);
+  --color-success-600: #34d399;
+  --color-success-700: #6ee7b7;
+  --color-warning-50: rgba(245, 158, 11, 0.16);
+  --color-warning-600: #fbbf24;
+  --color-warning-700: #fcd34d;
+  --color-danger-50: rgba(239, 68, 68, 0.16);
+  --color-danger-600: #f87171;
+  --color-danger-700: #fca5a5;
+
+  --shadow-card: 0 2px 12px -2px rgb(0 0 0 / 0.55), 0 1px 3px 0 rgb(0 0 0 / 0.4);
+  --shadow-elevated: 0 20px 44px -12px rgb(0 0 0 / 0.75), 0 8px 20px -6px rgb(0 0 0 / 0.55);
+}
+
+/* Theme-aware overrides for legacy hardcoded light utilities in Dark Mode */
+.dark .bg-white {
+  background-color: #121214;
+}
+.dark .bg-slate-50,
+.dark .bg-gray-50 {
+  background-color: #161618;
+}
+.dark .bg-slate-100,
+.dark .bg-gray-100 {
+  background-color: #1f1f23;
+}
+.dark .bg-slate-200,
+.dark .bg-gray-200 {
+  background-color: #27272a;
+}
+.dark .text-slate-900,
+.dark .text-gray-900,
+.dark .text-black {
+  color: #fafafa;
+}
+.dark .text-slate-800,
+.dark .text-gray-800 {
+  color: #e4e4e7;
+}
+.dark .text-slate-700,
+.dark .text-gray-700,
+.dark .text-slate-600,
+.dark .text-gray-600 {
+  color: #d4d4d8;
+}
+.dark .text-slate-500,
+.dark .text-gray-500 {
+  color: #a1a1aa;
+}
+.dark .text-slate-400,
+.dark .text-gray-400 {
+  color: #a1a1aa;
+}
+.dark .border-slate-200,
+.dark .border-gray-200 {
+  border-color: #27272a;
+}
+.dark .border-slate-300,
+.dark .border-gray-300 {
+  border-color: #3f3f46;
+}
+.dark .bg-emerald-50 {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+.dark .bg-amber-50 {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+.dark .bg-red-50 {
+  background-color: rgba(239, 68, 68, 0.14);
+}
+.dark .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.14);
+}
+.dark .text-emerald-700,
+.dark .text-emerald-800,
+.dark .text-emerald-950 {
+  color: #6ee7b7;
+}
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900,
+.dark .text-amber-950 {
+  color: #fcd34d;
+}
+.dark .text-red-700,
+.dark .text-red-800,
+.dark .text-red-950 {
+  color: #fca5a5;
+}
+.dark .text-sky-900,
+.dark .text-sky-950 {
+  color: #7dd3fc;
+}
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #141416;
+  color: #fafafa;
+  border-color: #3f3f46;
+}
+.dark select option {
+  background-color: #141416;
+  color: #fafafa;
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #71717a;
+}
+.dark .sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: #3f3f46;
+}
+
+/* Global Flash Notification Glass Card, Ring Draw-On, Bloom & Motion */
+@keyframes vv-flash-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes vv-flash-exit {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0) scale(0.96);
+  }
+}
+
+@keyframes vv-flash-progress {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes vv-flash-ring-draw {
+  0% {
+    stroke-dashoffset: 88;
+    opacity: 0.35;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes vv-flash-bloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  55% {
+    opacity: 0.9;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+}
+
+@keyframes vv-flash-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+@keyframes vv-skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes vv-flash-crossfade {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.vv-flash-glass {
+  background-color: rgb(255 255 255 / 0.84);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow:
+    0 18px 40px -12px rgb(14 19 24 / 0.14),
+    0 4px 14px -4px rgb(14 19 24 / 0.08),
+    inset 0 1px 0 rgb(255 255 255 / 0.85);
+}
+
+.dark .vv-flash-glass {
+  background-color: rgb(20 20 23 / 0.82);
+  box-shadow:
+    0 20px 44px -12px rgb(0 0 0 / 0.72),
+    0 6px 18px -6px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+.vv-flash-glass-paused {
+  box-shadow:
+    0 24px 48px -12px rgb(125 42 232 / 0.22),
+    0 10px 24px -6px rgb(14 19 24 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.9);
+}
+
+.dark .vv-flash-glass-paused {
+  box-shadow:
+    0 24px 52px -12px rgb(0 0 0 / 0.85),
+    0 10px 26px -6px rgb(139 61 255 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.vv-flash-enter {
+  animation: vv-flash-enter 360ms cubic-bezier(0.22, 1.25, 0.36, 1) forwards;
+}
+
+.vv-flash-exit {
+  animation: vv-flash-exit 200ms ease-in forwards;
+  pointer-events: none;
+}
+
+.vv-flash-ring {
+  stroke-dasharray: 88;
+  stroke-dashoffset: 0;
+  animation: vv-flash-ring-draw 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vv-flash-bloom {
+  animation: vv-flash-bloom 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vv-flash-progress-bar {
+  transform-origin: left center;
+  animation-name: vv-flash-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.vv-flash-shimmer {
+  animation: vv-flash-shimmer 1.6s ease-in-out infinite;
+}
+
+.vv-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+
+.vv-skeleton::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  animation: vv-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.dark .vv-skeleton::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.09), transparent);
+}
+
+.vv-flash-crossfade {
+  animation: vv-flash-crossfade 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes vv-flash-enter-reduced {
+    0% { opacity: 0; }
+    100% { opacity: 1; }
+  }
+  @keyframes vv-flash-exit-reduced {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .vv-flash-enter {
+    animation: vv-flash-enter-reduced 150ms ease-out forwards;
+  }
+  .vv-flash-exit {
+    animation: vv-flash-exit-reduced 150ms ease-in forwards;
+  }
+  .vv-flash-ring {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .vv-flash-bloom {
+    animation: none;
+    opacity: 0.5;
+  }
+  .vv-flash-progress-bar {
+    display: none;
+    animation: none;
+  }
+  .vv-flash-shimmer,
+  .vv-flash-crossfade {
+    animation: none;
+  }
+  .vv-skeleton::after {
+    animation: none;
+  }
+}
+
+/* Prevent scroll chaining & preserve touch momentum inside drawers and modals */
+[role="dialog"] .overflow-y-auto,
+.max-h-\[90vh\].overflow-y-auto {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* A4 Print Layout for Invoice Sheets */
+@media print {
+  @page {
+    size: A4;
+    margin: 9mm;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .vv-invoice-modal-backdrop,
+  .vv-invoice-modal-backdrop * {
+    visibility: visible !important;
+  }
+  .vv-invoice-modal-backdrop {
+    position: static !important;
+    background: #ffffff !important;
+  }
+  .vv-invoice-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  .print\:hidden {
+    display: none !important;
+  }
+
+  body:has(> .vv-pos-invoice-backdrop) > *:not(.vv-pos-invoice-backdrop) {
+    display: none !important;
+  }
+
+  html,
+  body {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .vv-pos-invoice-backdrop,
+  .vv-pos-invoice-backdrop * {
+    visibility: visible !important;
+    animation: none !important;
+    transition: none !important;
+    text-shadow: none !important;
+  }
+
+  .vv-pos-invoice-backdrop {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+  }
+
+  .vv-pos-invoice-modal-shell {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  .vv-pos-invoice-scroll-body {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .vv-pos-invoice-sheet {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: #111827 !important;
+    font-family: Arial, sans-serif !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+  }
+
+  .vv-pos-invoice-header {
+    gap: 8px !important;
+    padding-bottom: 5px !important;
+  }
+
+  .vv-pos-invoice-address-grid {
+    gap: 6px !important;
+    margin-top: 6px !important;
+  }
+
+  .vv-pos-invoice-address-grid > div {
+    padding: 5px !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .vv-pos-invoice-items {
+    margin-top: 6px !important;
+    overflow: visible !important;
+  }
+
+  .vv-pos-invoice-table {
+    width: 100% !important;
+    table-layout: fixed !important;
+    font-size: 9px !important;
+    line-height: 1.15 !important;
+  }
+
+  .vv-pos-invoice-table th,
+  .vv-pos-invoice-table td {
+    padding: 2px 3px !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  .vv-pos-invoice-table th:nth-child(1),
+  .vv-pos-invoice-table td:nth-child(1) { width: 27%; }
+  .vv-pos-invoice-table th:nth-child(2),
+  .vv-pos-invoice-table td:nth-child(2) { width: 8%; }
+  .vv-pos-invoice-table th:nth-child(3),
+  .vv-pos-invoice-table td:nth-child(3) { width: 5%; }
+  .vv-pos-invoice-table th:nth-child(4),
+  .vv-pos-invoice-table td:nth-child(4) { width: 11%; }
+  .vv-pos-invoice-table th:nth-child(5),
+  .vv-pos-invoice-table td:nth-child(5) { width: 13%; }
+  .vv-pos-invoice-table th:nth-child(6),
+  .vv-pos-invoice-table td:nth-child(6) { width: 8%; }
+  .vv-pos-invoice-table th:nth-child(7),
+  .vv-pos-invoice-table td:nth-child(7) { width: 13%; }
+  .vv-pos-invoice-table th:nth-child(8),
+  .vv-pos-invoice-table td:nth-child(8) { width: 15%; }
+
+  .vv-pos-invoice-table thead {
+    display: table-header-group !important;
+  }
+
+  .vv-pos-invoice-item-row,
+  .vv-pos-invoice-totals,
+  .vv-pos-invoice-sheet footer {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .vv-pos-invoice-totals {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 6px !important;
+    margin-top: 6px !important;
+  }
+
+  .vv-pos-invoice-totals > * {
+    padding: 5px !important;
+    border-radius: 0 !important;
+  }
+
+  .vv-pos-invoice-sheet footer {
+    margin-top: 6px !important;
+    padding-top: 4px !important;
+  }
+}

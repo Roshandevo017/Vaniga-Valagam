@@ -1,0 +1,2127 @@
+import crypto from "node:crypto";
+import { PRICING_TIERS } from "@/data/landing";
+import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
+import { PLAN_QUOTAS } from "@/lib/auth/register";
+import {
+  APP_MODULES,
+  hasPermission,
+  ROLE_DEFAULT_PERMISSIONS,
+  ROLE_LABELS,
+  USER_ROLES,
+} from "@/lib/auth/rbac";
+import { isValidUuid } from "@/lib/branch/service";
+import { getAdminAuth } from "@/lib/firebase/admin";
+import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import { calculateBillingSummary } from "@/lib/admin/billing";
+
+export const BUSINESS_STATUSES = ["ACTIVE", "SUSPENDED", "BLOCKED", "ARCHIVED"];
+export const SUBSCRIPTION_STATUSES = [
+  "TRIAL",
+  "ACTIVE",
+  "PENDING",
+  "EXPIRED",
+  "CANCELLED",
+];
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+const Q_PLATFORM_ALL = `
+  query GetPlatformAllData {
+    businesses {
+      id
+      name
+      slug
+      businessType
+      email
+      phone
+      addressLine1
+      city
+      state
+      postalCode
+      country
+      taxIdentifier
+      logoUrl
+      status
+      statusReason
+      isActive
+      createdAt
+      updatedAt
+    }
+    branches {
+      id
+      businessId
+      name
+      code
+      city
+      isActive
+    }
+    userProfiles {
+      id
+      authUid
+      fullName
+      email
+      phone
+      isSuperAdmin
+      isPlatformAdmin
+      isActive
+      lastLoginAt
+      createdAt
+    }
+    businessMemberships {
+      id
+      businessId
+      userId
+      branchId
+      status
+      isActive
+      createdAt
+      business {
+        id
+        name
+        slug
+        status
+        isActive
+      }
+      user {
+        id
+        fullName
+        email
+        phone
+        isActive
+        isSuperAdmin
+      }
+    }
+    userRoles {
+      membershipId
+      businessId
+      userId
+      role {
+        id
+        code
+        name
+      }
+    }
+    customers {
+      id
+      businessId
+      isActive
+    }
+    businessSubscriptions {
+      id
+      businessId
+      planCode
+      billingCycle
+      status
+      maxBranches
+      maxUsers
+      startsAt
+      endsAt
+      trialEndsAt
+      cancelledAt
+      createdAt
+      updatedAt
+      business {
+        id
+        name
+        slug
+        status
+        isActive
+      }
+    }
+    subscriptionPayments {
+      id
+      businessId
+      subscriptionId
+      actorUserId
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      business {
+        id
+        name
+      }
+      actor {
+        id
+        fullName
+        email
+      }
+    }
+    subscriptionPlans {
+      id
+      code
+      name
+      tagline
+      price
+      annualPrice
+      validityDays
+      maxBranches
+      maxEmployees
+      maxCustomers
+      featuresJson
+      isActive
+      createdAt
+      updatedAt
+    }
+    roleModulePermissions {
+      id
+      roleCode
+      roleName
+      description
+      isSystem
+      moduleCode
+      isVisible
+      canView
+      canCreate
+      canEdit
+      canDelete
+      updatedAt
+    }
+    platformAuditLogs {
+      id
+      actorUserId
+      action
+      targetType
+      targetId
+      businessName
+      reason
+      result
+      summary
+      metadataJson
+      createdAt
+      actor {
+        id
+        fullName
+        email
+      }
+    }
+  }
+`;
+
+const Q_PLATFORM_BUSINESS_DETAIL = `
+  query GetPlatformBusinessDetail($id: UUID!) {
+    business(id: $id) {
+      id
+      name
+      slug
+      businessType
+      description
+      logoUrl
+      email
+      phone
+      addressLine1
+      city
+      state
+      postalCode
+      country
+      timezone
+      currency
+      taxIdentifier
+      status
+      statusReason
+      isActive
+      createdAt
+      updatedAt
+    }
+    branches(where: { businessId: { eq: $id } }) {
+      id
+      name
+      code
+      addressLine1
+      city
+      state
+      phone
+      email
+      isActive
+      createdAt
+    }
+    businessSubscriptions(where: { businessId: { eq: $id } }) {
+      id
+      planCode
+      billingCycle
+      status
+      maxBranches
+      maxUsers
+      startsAt
+      endsAt
+      trialEndsAt
+      cancelledAt
+      createdAt
+      updatedAt
+    }
+    subscriptionPayments(where: { businessId: { eq: $id } }) {
+      id
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      actor {
+        fullName
+        email
+      }
+    }
+    customers(where: { businessId: { eq: $id } }) {
+      id
+      fullName
+      phone
+      email
+      segment
+      loyaltyPoints
+      totalOrders
+      totalSpent
+      isActive
+      createdAt
+    }
+    businessMemberships(where: { businessId: { eq: $id } }) {
+      id
+      userId
+      branchId
+      status
+      isActive
+      createdAt
+      user {
+        id
+        fullName
+        email
+        phone
+        isActive
+        isSuperAdmin
+        lastLoginAt
+      }
+    }
+    userRoles(where: { businessId: { eq: $id } }) {
+      membershipId
+      role {
+        code
+        name
+      }
+    }
+  }
+`;
+
+const M_INSERT_PLATFORM_AUDIT = `
+  mutation InsertPlatformAuditLog(
+    $actorUserId: UUID
+    $action: String!
+    $targetType: String!
+    $targetId: UUID
+    $businessName: String
+    $reason: String
+    $result: String!
+    $summary: String!
+    $metadataJson: String
+  ) {
+    platformAuditLog_insert(
+      data: {
+        actorUserId: $actorUserId
+        action: $action
+        targetType: $targetType
+        targetId: $targetId
+        businessName: $businessName
+        reason: $reason
+        result: $result
+        summary: $summary
+        metadataJson: $metadataJson
+      }
+    )
+  }
+`;
+
+const M_UPDATE_BUSINESS = `
+  mutation AdminUpdateBusiness(
+    $id: UUID!
+    $name: String!
+    $email: String!
+    $phone: String
+    $addressLine1: String
+    $city: String
+    $state: String
+    $postalCode: String
+    $taxIdentifier: String
+    $logoUrl: String
+    $status: String!
+    $statusReason: String
+    $isActive: Boolean!
+    $updatedAt: Timestamp!
+  ) {
+    business_update(
+      id: $id
+      data: {
+        name: $name
+        email: $email
+        phone: $phone
+        addressLine1: $addressLine1
+        city: $city
+        state: $state
+        postalCode: $postalCode
+        taxIdentifier: $taxIdentifier
+        logoUrl: $logoUrl
+        status: $status
+        statusReason: $statusReason
+        isActive: $isActive
+        updatedAt: $updatedAt
+      }
+    )
+  }
+`;
+
+const M_INSERT_BUSINESS_FULL = `
+  mutation AdminCreateBusinessFull(
+    $businessId: UUID!
+    $name: String!
+    $slug: String!
+    $email: String!
+    $phone: String
+    $addressLine1: String!
+    $city: String!
+    $state: String!
+    $postalCode: String!
+    $taxIdentifier: String
+    $logoUrl: String
+    $branchId: UUID!
+    $branchCode: String!
+    $userId: UUID!
+    $authUid: String!
+    $ownerName: String!
+    $roleId: UUID!
+    $membershipId: UUID!
+    $planCode: String!
+    $maxBranches: Int!
+    $maxUsers: Int!
+    $endsAt: Timestamp!
+  ) {
+    business_insert(
+      data: {
+        id: $businessId
+        name: $name
+        slug: $slug
+        businessType: "General Retail Store"
+        email: $email
+        phone: $phone
+        addressLine1: $addressLine1
+        city: $city
+        state: $state
+        postalCode: $postalCode
+        country: "IN"
+        timezone: "Asia/Kolkata"
+        currency: "INR"
+        taxIdentifier: $taxIdentifier
+        logoUrl: $logoUrl
+        status: "ACTIVE"
+        isActive: true
+      }
+    )
+    branch_insert(
+      data: {
+        id: $branchId
+        businessId: $businessId
+        name: "Main Branch"
+        code: $branchCode
+        phone: $phone
+        email: $email
+        addressLine1: $addressLine1
+        city: $city
+        state: $state
+        postalCode: $postalCode
+        country: "IN"
+        timezone: "Asia/Kolkata"
+      }
+    )
+    userProfile_insert(
+      data: {
+        id: $userId
+        authUid: $authUid
+        email: $email
+        phone: $phone
+        fullName: $ownerName
+        isSuperAdmin: false
+        isPlatformAdmin: false
+        isActive: true
+      }
+    )
+    role_insert(
+      data: {
+        id: $roleId
+        businessId: $businessId
+        code: "BUSINESS_OWNER"
+        name: "Business Owner"
+        description: "Full tenant ownership across all branches"
+        isSystem: false
+      }
+    )
+    businessMembership_insert(
+      data: {
+        id: $membershipId
+        businessId: $businessId
+        userId: $userId
+        branchId: $branchId
+        status: "ACTIVE"
+        isActive: true
+      }
+    )
+    userRole_insert(
+      data: {
+        businessId: $businessId
+        membershipId: $membershipId
+        userId: $userId
+        roleId: $roleId
+        branchId: $branchId
+      }
+    )
+    businessSubscription_insert(
+      data: {
+        businessId: $businessId
+        planCode: $planCode
+        billingCycle: "MONTHLY"
+        status: "ACTIVE"
+        maxBranches: $maxBranches
+        maxUsers: $maxUsers
+        endsAt: $endsAt
+      }
+    )
+  }
+`;
+
+export function assertSuperAdminSession(session) {
+  if (!session?.authenticated) {
+    return {
+      ok: false,
+      status: 401,
+      code: "UNAUTHORIZED",
+      message: "Authentication required.",
+    };
+  }
+  if (session.impersonation?.active) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      message: "Exit business inspection mode to access Super Admin controls.",
+    };
+  }
+  if (
+    !session.user?.isSuperAdmin ||
+    session.user?.role !== USER_ROLES.SUPER_ADMIN ||
+    !hasPermission(session.user?.permissions, "platform:manage")
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      message: "Super Admin authorization is required.",
+    };
+  }
+  return { ok: true };
+}
+
+export async function recordPlatformAudit({
+  actorUserId,
+  action,
+  targetType,
+  targetId = null,
+  businessName = null,
+  reason = null,
+  result = "SUCCESS",
+  summary,
+  metadata = null,
+}) {
+  try {
+    await executeAdminGraphql(M_INSERT_PLATFORM_AUDIT, {
+      actorUserId: actorUserId || null,
+      action: String(action).slice(0, 60),
+      targetType: String(targetType).slice(0, 40),
+      targetId: targetId || null,
+      businessName: businessName ? String(businessName).slice(0, 150) : null,
+      reason: reason ? String(reason).slice(0, 255) : null,
+      result: String(result || "SUCCESS").slice(0, 20),
+      summary: String(summary).slice(0, 255),
+      metadataJson: metadata ? JSON.stringify(metadata) : null,
+    });
+  } catch (err) {
+    console.error("recordPlatformAudit error:", err);
+  }
+}
+
+async function ensureDefaultPlansExist(existingPlans) {
+  if (Array.isArray(existingPlans) && existingPlans.length > 0) {
+    return existingPlans;
+  }
+  const tierMap = new Map(PRICING_TIERS.map((t) => [String(t.id).toUpperCase(), t]));
+  for (const [code, quota] of Object.entries(PLAN_QUOTAS)) {
+    const tier = tierMap.get(code) || {};
+    await executeAdminGraphql(
+      `
+      mutation SeedDefaultPlan(
+        $code: String!
+        $name: String!
+        $tagline: String
+        $price: Float!
+        $annualPrice: Float!
+        $validityDays: Int!
+        $maxBranches: Int!
+        $maxEmployees: Int!
+        $maxCustomers: Int!
+        $featuresJson: String
+      ) {
+        subscriptionPlan_insert(
+          data: {
+            code: $code
+            name: $name
+            tagline: $tagline
+            price: $price
+            annualPrice: $annualPrice
+            validityDays: $validityDays
+            maxBranches: $maxBranches
+            maxEmployees: $maxEmployees
+            maxCustomers: $maxCustomers
+            featuresJson: $featuresJson
+            isActive: true
+          }
+        )
+      }
+      `,
+      {
+        code,
+        name: tier.name || code,
+        tagline: tier.tagline || "",
+        price: Number(tier.monthlyPrice ?? 0),
+        annualPrice: Number(tier.annualPrice ?? 0),
+        validityDays: 30,
+        maxBranches: quota.maxBranches,
+        maxEmployees: quota.maxUsers,
+        maxCustomers: code === "FREE" ? 500 : code === "BASIC" ? 5000 : 50000,
+        featuresJson: JSON.stringify(tier.features || []),
+      }
+    );
+  }
+  const refreshed = await executeAdminGraphql(`query { subscriptionPlans { id code name tagline price annualPrice validityDays maxBranches maxEmployees maxCustomers featuresJson isActive createdAt updatedAt } }`, {});
+  return refreshed?.subscriptionPlans || [];
+}
+
+export async function getPlatformOverview() {
+  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const rawBusinesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
+  const businessById = new Map();
+  for (const b of rawBusinesses) {
+    if (!businessById.has(b.id)) businessById.set(b.id, b);
+  }
+  const businesses = Array.from(businessById.values());
+
+  const subscriptions = data?.businessSubscriptions || [];
+  const plans = data?.subscriptionPlans || [];
+  const payments = data?.subscriptionPayments || [];
+  const users = data?.userProfiles || [];
+  const branches = data?.branches || [];
+  const customers = data?.customers || [];
+  const auditLogs = (data?.platformAuditLogs || []).sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+
+  const planPriceMap = new Map(plans.map((p) => [String(p.code).toUpperCase(), Number(p.price ?? 0)]));
+  const isPaidPlan = (planCode) => {
+    const code = String(planCode || "").toUpperCase();
+    if (!code || code === "FREE") return false;
+    if (planPriceMap.has(code)) return planPriceMap.get(code) > 0;
+    return true;
+  };
+
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+  const isActivePaidSub = (sub) => {
+    if (!sub || sub.status !== "ACTIVE") return false;
+    if (!isPaidPlan(sub.planCode)) return false;
+    if (sub.endsAt && new Date(sub.endsAt).getTime() < nowMs) return false;
+    return true;
+  };
+
+  const isActiveTrialSub = (sub) => {
+    if (!sub || sub.status !== "TRIAL") return false;
+    const expStr = sub.trialEndsAt || sub.endsAt;
+    if (expStr && new Date(expStr).getTime() < nowMs) return false;
+    return true;
+  };
+
+  // Sort newest subscriptions first, scoped to non-archived distinct businesses
+  const sortedSubs = [...subscriptions]
+    .filter((s) => businessById.has(s.businessId))
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
+  const activePaidBizIds = new Set();
+  const activePaidSubByBiz = new Map();
+  for (const sub of sortedSubs) {
+    if (isActivePaidSub(sub) && !activePaidBizIds.has(sub.businessId)) {
+      activePaidBizIds.add(sub.businessId);
+      activePaidSubByBiz.set(sub.businessId, sub);
+    }
+  }
+
+  // Trial Businesses must exclude businesses that already have an active paid subscription
+  const activeTrialBizIds = new Set();
+  const activeTrialSubByBiz = new Map();
+  for (const sub of sortedSubs) {
+    if (
+      !activePaidBizIds.has(sub.businessId) &&
+      isActiveTrialSub(sub) &&
+      !activeTrialBizIds.has(sub.businessId)
+    ) {
+      activeTrialBizIds.add(sub.businessId);
+      activeTrialSubByBiz.set(sub.businessId, sub);
+    }
+  }
+
+  let activeBusinesses = 0;
+  let suspendedBusinesses = 0;
+  let blockedBusinesses = 0;
+
+  for (const b of businesses) {
+    const st = b.status || (b.isActive ? "ACTIVE" : "SUSPENDED");
+    if (st === "SUSPENDED") suspendedBusinesses++;
+    else if (st === "BLOCKED") blockedBusinesses++;
+    else if (st === "ACTIVE" && b.isActive) activeBusinesses++;
+  }
+
+  const trialBusinesses = activeTrialBizIds.size;
+  const activeSubscriptions = activePaidBizIds.size;
+
+  // Synchronized with /admin/billing via shared calculateBillingSummary helper
+  const billingSummary = calculateBillingSummary(payments);
+  const totalRevenue = billingSummary.totalVerifiedRevenue;
+  const failedPayments = billingSummary.failedCount;
+
+  let expiringIn7Days = 0;
+  const subDistMap = {};
+
+  for (const sub of [...activePaidSubByBiz.values(), ...activeTrialSubByBiz.values()]) {
+    subDistMap[sub.planCode] = (subDistMap[sub.planCode] || 0) + 1;
+    const expStr = sub.endsAt || sub.trialEndsAt;
+    if (expStr) {
+      const expMs = new Date(expStr).getTime();
+      if (expMs >= nowMs && expMs - nowMs <= sevenDaysMs) {
+        expiringIn7Days++;
+      }
+    }
+  }
+
+  // Last 7 days registration trend (YYYY-MM-DD)
+  const regMap = {};
+  for (let offset = 6; offset >= 0; offset--) {
+    const d = new Date(nowMs - offset * 24 * 60 * 60 * 1000);
+    regMap[d.toISOString().slice(0, 10)] = 0;
+  }
+  for (const b of businesses) {
+    const day = String(b.createdAt).slice(0, 10);
+    if (Object.prototype.hasOwnProperty.call(regMap, day)) {
+      regMap[day] += 1;
+    }
+  }
+  const registrationTrends = Object.entries(regMap).map(([date, count]) => ({
+    date,
+    count,
+  }));
+
+  const paymentSummaryMap = {};
+  for (const p of payments) {
+    if (!paymentSummaryMap[p.status]) {
+      paymentSummaryMap[p.status] = { status: p.status, count: 0, amount: 0 };
+    }
+    paymentSummaryMap[p.status].count += 1;
+    paymentSummaryMap[p.status].amount += Number(p.amount || 0);
+  }
+
+  return {
+    summary: {
+      totalBusinesses: businesses.length,
+      activeBusinesses,
+      suspendedBusinesses,
+      blockedBusinesses,
+      trialBusinesses,
+      totalUsers: users.length,
+      totalCustomers: customers.length,
+      totalBranches: branches.length,
+      totalRevenue: Math.round(totalRevenue * 100) / 100,
+      activeSubscriptions,
+      expiringIn7Days,
+      failedPayments,
+    },
+    charts: {
+      registrationTrends,
+      statusDistribution: [
+        { label: "Active", count: activeBusinesses },
+        { label: "Suspended", count: suspendedBusinesses },
+        { label: "Blocked", count: blockedBusinesses },
+        { label: "Trial", count: trialBusinesses },
+      ],
+      subscriptionDistribution: Object.entries(subDistMap).map(([plan, count]) => ({
+        plan,
+        count,
+      })),
+      paymentSummary: Object.values(paymentSummaryMap),
+    },
+    recentActivity: auditLogs.slice(0, 10),
+  };
+}
+
+export async function listPlatformBusinesses({
+  search = "",
+  status = "ALL",
+  planCode = "ALL",
+  city = "ALL",
+  fromDate = "",
+  toDate = "",
+  page = 1,
+  pageSize = 20,
+} = {}) {
+  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const businesses = data?.businesses || [];
+  const subscriptions = data?.businessSubscriptions || [];
+  const memberships = data?.businessMemberships || [];
+  const userRoles = data?.userRoles || [];
+  const branches = data?.branches || [];
+  const customers = data?.customers || [];
+  const plans = await ensureDefaultPlansExist(data?.subscriptionPlans || []);
+  const planMap = new Map(plans.map((p) => [String(p.code).toUpperCase(), p]));
+
+  const subByBiz = new Map();
+  for (const sub of [...subscriptions].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  )) {
+    if (!subByBiz.has(sub.businessId)) subByBiz.set(sub.businessId, sub);
+  }
+
+  const ownerByBiz = new Map();
+  const ownerMembershipIds = new Set(
+    userRoles.filter((ur) => ur.role?.code === "BUSINESS_OWNER").map((ur) => ur.membershipId)
+  );
+  for (const m of memberships) {
+    if (ownerMembershipIds.has(m.id) && m.user) {
+      ownerByBiz.set(m.businessId, m.user.fullName);
+    }
+  }
+
+  const branchCountByBiz = new Map();
+  for (const br of branches) {
+    branchCountByBiz.set(br.businessId, (branchCountByBiz.get(br.businessId) || 0) + 1);
+  }
+
+  const customerCountByBiz = new Map();
+  for (const c of customers) {
+    customerCountByBiz.set(c.businessId, (customerCountByBiz.get(c.businessId) || 0) + 1);
+  }
+
+  const normalizeLimit = (val) => {
+    if (val === null || val === undefined) return null;
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0 || n >= 999999) return null;
+    return n;
+  };
+
+  const citiesSet = new Set();
+  let rows = businesses.map((b) => {
+    if (b.city) citiesSet.add(b.city);
+    const sub = subByBiz.get(b.id) || null;
+    const plan = sub ? planMap.get(String(sub.planCode).toUpperCase()) : null;
+    const computedStatus = b.status || (b.isActive ? "ACTIVE" : "SUSPENDED");
+    const rawBranchLimit = sub?.maxBranches ?? plan?.maxBranches ?? null;
+    const rawCustomerLimit = plan?.maxCustomers ?? null;
+    return {
+      ...b,
+      status: computedStatus,
+      ownerName: ownerByBiz.get(b.id) || "-",
+      branchCount: branchCountByBiz.get(b.id) || 0,
+      customerCount: customerCountByBiz.get(b.id) || 0,
+      branchLimit: normalizeLimit(rawBranchLimit),
+      customerLimit: normalizeLimit(rawCustomerLimit),
+      subscriptionId: sub?.id || null,
+      currentPlan: sub?.planCode || "NONE",
+      subscriptionStatus: sub?.status || "NONE",
+      subscriptionStart: sub?.startsAt || sub?.createdAt || null,
+      subscriptionExpiry: sub?.endsAt || sub?.trialEndsAt || null,
+      trialEndsAt: sub?.trialEndsAt || null,
+    };
+  });
+
+  const q = String(search || "").trim().toLowerCase();
+  if (q) {
+    rows = rows.filter((b) =>
+      [b.name, b.ownerName, b.email, b.phone, b.city, b.slug]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+
+  const st = String(status || "ALL").trim().toUpperCase();
+  if (st !== "ALL") {
+    if (st === "TRIAL") {
+      rows = rows.filter((b) => b.subscriptionStatus === "TRIAL");
+    } else {
+      rows = rows.filter((b) => b.status === st);
+    }
+  } else {
+    rows = rows.filter((b) => b.status !== "ARCHIVED");
+  }
+
+  const pCode = String(planCode || "ALL").trim().toUpperCase();
+  if (pCode !== "ALL") {
+    rows = rows.filter((b) => b.currentPlan === pCode);
+  }
+
+  if (city && city !== "ALL") {
+    rows = rows.filter((b) => String(b.city || "").toLowerCase() === city.toLowerCase());
+  }
+
+  if (fromDate) {
+    const fromMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
+    rows = rows.filter((b) => new Date(b.createdAt).getTime() >= fromMs);
+  }
+  if (toDate) {
+    const toMs = new Date(`${toDate}T23:59:59.999Z`).getTime();
+    rows = rows.filter((b) => new Date(b.createdAt).getTime() <= toMs);
+  }
+
+  rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const total = rows.length;
+  const pNum = Math.max(1, Number(page) || 1);
+  const pSize = Math.max(1, Math.min(100, Number(pageSize) || 20));
+  const paginated = rows.slice((pNum - 1) * pSize, pNum * pSize);
+
+  return {
+    businesses: paginated,
+    allMatching: rows,
+    total,
+    page: pNum,
+    pageSize: pSize,
+    cities: Array.from(citiesSet).sort(),
+    availablePlans: plans
+      .filter((p) => p.isActive)
+      .map((p) => ({
+        ...p,
+        features: (() => {
+          try {
+            return JSON.parse(p.featuresJson || "[]");
+          } catch {
+            return [];
+          }
+        })(),
+      }))
+      .sort((a, b) => Number(a.price) - Number(b.price)),
+  };
+}
+
+export async function createPlatformBusiness(session, body) {
+  const name = String(body?.name || "").trim();
+  const ownerName = String(body?.ownerName || "").trim();
+  const email = normalizeEmail(body?.email);
+  const phone = normalizePhone(body?.phone);
+  const addressLine1 = String(body?.addressLine1 || "").trim();
+  const city = String(body?.city || "").trim();
+  const state = String(body?.state || "").trim();
+  const postalCode = String(body?.postalCode || "").trim();
+  const taxIdentifier = body?.taxIdentifier ? String(body.taxIdentifier).trim().toUpperCase() : null;
+  const logoUrl = body?.logoUrl ? String(body.logoUrl).trim() : null;
+  const planCode = String(body?.planCode || "BASIC").trim().toUpperCase();
+
+  if (!name || !ownerName || !addressLine1 || !city || !state || !postalCode) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Business name, owner name, address, city, state, and PIN code are required.",
+    };
+  }
+  if (!isValidEmail(email)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid email is required." };
+  }
+  if (!isValidPhone(phone)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid phone number is required." };
+  }
+  if (taxIdentifier && !GSTIN_REGEX.test(taxIdentifier)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid 15-character GSTIN format." };
+  }
+
+  // Prevent duplicates
+  const existingData = await executeAdminGraphql(
+    `query CheckDup($email: String!, $phone: String!) {
+      businesses(where: { email: { eq: $email } }, limit: 1) { id }
+      byEmail: userProfiles(where: { email: { eq: $email } }, limit: 1) { id }
+      byPhone: userProfiles(where: { phone: { eq: $phone } }, limit: 1) { id }
+    }`,
+    { email, phone }
+  );
+  if (
+    existingData?.businesses?.length ||
+    existingData?.byEmail?.length ||
+    existingData?.byPhone?.length
+  ) {
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_RECORD",
+      message: "A business or user with this email or phone already exists.",
+    };
+  }
+
+  const adminAuth = getAdminAuth();
+  const tempPassword = `${crypto.randomBytes(12).toString("hex")}!Aa1`;
+  let fbUser;
+  try {
+    fbUser = await adminAuth.createUser({
+      email,
+      password: tempPassword,
+      displayName: ownerName,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 422,
+      code: "AUTH_ERROR",
+      message: err?.message || "Unable to provision Firebase Authentication owner account.",
+    };
+  }
+
+  const businessId = crypto.randomUUID();
+  const branchId = crypto.randomUUID();
+  const userId = crypto.randomUUID();
+  const roleId = crypto.randomUUID();
+  const membershipId = crypto.randomUUID();
+  const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "biz";
+  const slug = `${slugBase}-${crypto.randomBytes(3).toString("hex")}`;
+  const quota = PLAN_QUOTAS[planCode] || PLAN_QUOTAS.BASIC;
+  const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  try {
+    await executeAdminGraphql(M_INSERT_BUSINESS_FULL, {
+      businessId,
+      name,
+      slug,
+      email,
+      phone,
+      addressLine1,
+      city,
+      state,
+      postalCode,
+      taxIdentifier,
+      logoUrl,
+      branchId,
+      branchCode: "MAIN",
+      userId,
+      authUid: fbUser.uid,
+      ownerName,
+      roleId,
+      membershipId,
+      planCode: PLAN_QUOTAS[planCode] ? planCode : "BASIC",
+      maxBranches: quota.maxBranches,
+      maxUsers: quota.maxUsers,
+      endsAt,
+    });
+  } catch (err) {
+    await adminAuth.deleteUser(fbUser.uid).catch(() => null);
+    throw err;
+  }
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "BUSINESS_CREATED",
+    targetType: "BUSINESS",
+    targetId: businessId,
+    businessName: name,
+    summary: `Created business "${name}" with owner ${ownerName} (${email})`,
+  });
+
+  const detail = await getPlatformBusinessDetail(businessId);
+  return { ok: true, detail };
+}
+
+export async function getPlatformBusinessDetail(businessId) {
+  if (!isValidUuid(businessId)) return null;
+  const data = await executeAdminGraphql(Q_PLATFORM_BUSINESS_DETAIL, { id: businessId });
+  if (!data?.business) return null;
+
+  const roleMap = new Map();
+  for (const ur of data.userRoles || []) {
+    if (!roleMap.has(ur.membershipId)) roleMap.set(ur.membershipId, []);
+    if (ur.role?.code) roleMap.get(ur.membershipId).push(ur.role.code);
+  }
+
+  const members = (data.businessMemberships || []).map((m) => ({
+    ...m,
+    roles: roleMap.get(m.id) || [],
+  }));
+
+  const auditData = await executeAdminGraphql(
+    `query GetBizAudits($targetId: UUID!) {
+      platformAuditLogs(where: { targetId: { eq: $targetId } }) {
+        id action summary reason result createdAt actor { fullName email }
+      }
+    }`,
+    { targetId: businessId }
+  );
+
+  const sortedSubs = [...(data.businessSubscriptions || [])].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+  const currentSub = sortedSubs[0] || null;
+  const ownerMember = members.find((m) => m.roles.includes("BUSINESS_OWNER"));
+  const plansData = await executeAdminGraphql(
+    `query { subscriptionPlans { code maxBranches maxCustomers } }`,
+    {}
+  );
+  const matchedPlan = (plansData?.subscriptionPlans || []).find(
+    (p) => p.code === currentSub?.planCode
+  );
+  const normalizeLimit = (val) => {
+    if (val === null || val === undefined) return null;
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0 || n >= 999999) return null;
+    return n;
+  };
+
+  return {
+    business: {
+      ...data.business,
+      ownerName: ownerMember?.user?.fullName || "-",
+      status: data.business.status || (data.business.isActive ? "ACTIVE" : "SUSPENDED"),
+    },
+    branches: data.branches || [],
+    employees: members,
+    customers: data.customers || [],
+    subscriptions: sortedSubs,
+    payments: [...(data.subscriptionPayments || [])].sort((a, b) =>
+      String(b.createdAt).localeCompare(String(a.createdAt))
+    ),
+    activityLogs: [...(auditData?.platformAuditLogs || [])].sort((a, b) =>
+      String(b.createdAt).localeCompare(String(a.createdAt))
+    ),
+    usage: {
+      branchesCount: (data.branches || []).length,
+      maxBranches: normalizeLimit(currentSub?.maxBranches ?? matchedPlan?.maxBranches),
+      customersCount: (data.customers || []).length,
+      maxCustomers: normalizeLimit(matchedPlan?.maxCustomers),
+      currentSubscription: currentSub,
+    },
+  };
+}
+
+export async function updatePlatformBusiness(session, businessId, body) {
+  if (!isValidUuid(businessId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid businessId." };
+  }
+  const existing = await getPlatformBusinessDetail(businessId);
+  if (!existing) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Business not found." };
+  }
+
+  const biz = existing.business;
+  const nextStatus = body?.status
+    ? String(body.status).trim().toUpperCase()
+    : typeof body?.isActive === "boolean"
+    ? body.isActive
+      ? "ACTIVE"
+      : "SUSPENDED"
+    : biz.status;
+
+  if (!BUSINESS_STATUSES.includes(nextStatus)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid business status." };
+  }
+
+  const reason = body?.reason ? String(body.reason).trim().slice(0, 255) : null;
+  if (["SUSPENDED", "BLOCKED"].includes(nextStatus) && nextStatus !== biz.status && !reason) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "A reason is required when suspending or blocking a business.",
+    };
+  }
+
+  const name = body?.name !== undefined ? String(body.name).trim() : biz.name;
+  const email = body?.email !== undefined ? normalizeEmail(body.email) : biz.email;
+  const phone = body?.phone !== undefined ? normalizePhone(body.phone) : biz.phone;
+  const taxIdentifier =
+    body?.taxIdentifier !== undefined
+      ? body.taxIdentifier
+        ? String(body.taxIdentifier).trim().toUpperCase()
+        : null
+      : biz.taxIdentifier;
+
+  if (!name || !isValidEmail(email)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid business name and email are required." };
+  }
+  if (taxIdentifier && !GSTIN_REGEX.test(taxIdentifier)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid GSTIN format." };
+  }
+
+  const isActive = nextStatus === "ACTIVE";
+  await executeAdminGraphql(M_UPDATE_BUSINESS, {
+    id: businessId,
+    name,
+    email,
+    phone: phone || null,
+    addressLine1: body?.addressLine1 !== undefined ? String(body.addressLine1).trim() : biz.addressLine1,
+    city: body?.city !== undefined ? String(body.city).trim() : biz.city,
+    state: body?.state !== undefined ? String(body.state).trim() : biz.state,
+    postalCode: body?.postalCode !== undefined ? String(body.postalCode).trim() : biz.postalCode,
+    taxIdentifier,
+    logoUrl: body?.logoUrl !== undefined ? body.logoUrl || null : biz.logoUrl,
+    status: nextStatus,
+    statusReason: reason || biz.statusReason || null,
+    isActive,
+    updatedAt: new Date().toISOString(),
+  });
+
+  const action =
+    nextStatus !== biz.status
+      ? nextStatus === "ACTIVE"
+        ? "BUSINESS_ACTIVATED"
+        : nextStatus === "SUSPENDED"
+        ? "BUSINESS_SUSPENDED"
+        : nextStatus === "BLOCKED"
+        ? "BUSINESS_BLOCKED"
+        : "BUSINESS_ARCHIVED"
+      : "BUSINESS_EDITED";
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action,
+    targetType: "BUSINESS",
+    targetId: businessId,
+    businessName: name,
+    reason,
+    summary: `${action.replace(/_/g, " ")} for "${name}"`,
+  });
+
+  return { ok: true, detail: await getPlatformBusinessDetail(businessId) };
+}
+
+export async function archivePlatformBusiness(session, businessId, reason = null) {
+  return updatePlatformBusiness(session, businessId, {
+    status: "ARCHIVED",
+    reason: reason || "Archived by Super Admin",
+  });
+}
+
+// --- Plans & Subscriptions ---
+
+export async function listPlatformPlans() {
+  const data = await executeAdminGraphql(
+    `query { subscriptionPlans { id code name tagline price annualPrice validityDays maxBranches maxEmployees maxCustomers featuresJson isActive createdAt updatedAt } }`,
+    {}
+  );
+  const plans = await ensureDefaultPlansExist(data?.subscriptionPlans || []);
+  return plans
+    .map((p) => ({
+      ...p,
+      features: (() => {
+        try {
+          return JSON.parse(p.featuresJson || "[]");
+        } catch {
+          return [];
+        }
+      })(),
+    }))
+    .sort((a, b) => Number(a.price) - Number(b.price));
+}
+
+export async function createPlatformPlan(session, body) {
+  const code = String(body?.code || body?.name || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]+/g, "_");
+  const name = String(body?.name || "").trim();
+  const price = Number(body?.price ?? 0);
+  const annualPrice = Number(body?.annualPrice ?? price);
+  const validityDays = Number(body?.validityDays ?? 30);
+  const maxBranches = Number(body?.maxBranches ?? 1);
+  const maxEmployees = Number(body?.maxEmployees ?? 2);
+  const maxCustomers = Number(body?.maxCustomers ?? 500);
+
+  if (!code || !name || price < 0 || !Number.isInteger(validityDays) || validityDays < 1) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid plan name, code, price, and validity days are required." };
+  }
+  if (maxBranches < 1 || maxEmployees < 1 || maxCustomers < 1) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Plan limits must be at least 1." };
+  }
+
+  const dup = await executeAdminGraphql(
+    `query CheckPlanCode($code: String!) { subscriptionPlans(where: { code: { eq: $code } }, limit: 1) { id } }`,
+    { code }
+  );
+  if (dup?.subscriptionPlans?.length) {
+    return { ok: false, status: 409, code: "DUPLICATE_PLAN", message: `Plan code ${code} already exists.` };
+  }
+
+  const features = Array.isArray(body?.features)
+    ? body.features
+    : String(body?.features || "")
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  const res = await executeAdminGraphql(
+    `mutation InsertPlan(
+      $code: String! $name: String! $tagline: String $price: Float! $annualPrice: Float!
+      $validityDays: Int! $maxBranches: Int! $maxEmployees: Int! $maxCustomers: Int! $featuresJson: String
+    ) {
+      subscriptionPlan_insert(data: {
+        code: $code name: $name tagline: $tagline price: $price annualPrice: $annualPrice
+        validityDays: $validityDays maxBranches: $maxBranches maxEmployees: $maxEmployees
+        maxCustomers: $maxCustomers featuresJson: $featuresJson isActive: true
+      })
+    }`,
+    {
+      code,
+      name,
+      tagline: body?.tagline ? String(body.tagline).trim() : "",
+      price,
+      annualPrice,
+      validityDays,
+      maxBranches,
+      maxEmployees,
+      maxCustomers,
+      featuresJson: JSON.stringify(features),
+    }
+  );
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "PLAN_CREATED",
+    targetType: "PLAN",
+    targetId: res?.subscriptionPlan_insert?.id || null,
+    summary: `Created plan ${name} (${code}) at ₹${price}`,
+  });
+
+  return { ok: true, plans: await listPlatformPlans() };
+}
+
+export async function updatePlatformPlan(session, planId, body) {
+  if (!isValidUuid(planId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid planId." };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetPlan($id: UUID!) { subscriptionPlan(id: $id) { id code name tagline price annualPrice validityDays maxBranches maxEmployees maxCustomers featuresJson isActive } }`,
+    { id: planId }
+  );
+  const existing = existingData?.subscriptionPlan;
+  if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
+
+  const price = body?.price !== undefined ? Number(body.price) : existing.price;
+  const priceChanged = price !== Number(existing.price);
+  const features =
+    body?.features !== undefined
+      ? Array.isArray(body.features)
+        ? body.features
+        : String(body.features).split("\n").map((s) => s.trim()).filter(Boolean)
+      : JSON.parse(existing.featuresJson || "[]");
+
+  await executeAdminGraphql(
+    `mutation UpdatePlan(
+      $id: UUID! $name: String! $tagline: String $price: Float! $annualPrice: Float!
+      $validityDays: Int! $maxBranches: Int! $maxEmployees: Int! $maxCustomers: Int!
+      $featuresJson: String $isActive: Boolean! $updatedAt: Timestamp!
+    ) {
+      subscriptionPlan_update(id: $id, data: {
+        name: $name tagline: $tagline price: $price annualPrice: $annualPrice
+        validityDays: $validityDays maxBranches: $maxBranches maxEmployees: $maxEmployees
+        maxCustomers: $maxCustomers featuresJson: $featuresJson isActive: $isActive updatedAt: $updatedAt
+      })
+    }`,
+    {
+      id: planId,
+      name: body?.name ? String(body.name).trim() : existing.name,
+      tagline: body?.tagline !== undefined ? String(body.tagline).trim() : existing.tagline,
+      price,
+      annualPrice: body?.annualPrice !== undefined ? Number(body.annualPrice) : existing.annualPrice,
+      validityDays: body?.validityDays !== undefined ? Number(body.validityDays) : existing.validityDays,
+      maxBranches: body?.maxBranches !== undefined ? Number(body.maxBranches) : existing.maxBranches,
+      maxEmployees: body?.maxEmployees !== undefined ? Number(body.maxEmployees) : existing.maxEmployees,
+      maxCustomers: body?.maxCustomers !== undefined ? Number(body.maxCustomers) : existing.maxCustomers,
+      featuresJson: JSON.stringify(features),
+      isActive: typeof body?.isActive === "boolean" ? body.isActive : existing.isActive,
+      updatedAt: new Date().toISOString(),
+    }
+  );
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: priceChanged ? "PLAN_PRICE_CHANGED" : "PLAN_EDITED",
+    targetType: "PLAN",
+    targetId: planId,
+    summary: `${priceChanged ? "Changed price" : "Updated plan"} for ${existing.name} (${existing.code})`,
+  });
+
+  return { ok: true, plans: await listPlatformPlans() };
+}
+
+export async function deleteOrArchivePlatformPlan(session, planId) {
+  if (!isValidUuid(planId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid planId." };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetPlan($id: UUID!) { subscriptionPlan(id: $id) { id code name } }`,
+    { id: planId }
+  );
+  const existing = existingData?.subscriptionPlan;
+  if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
+
+  const refs = await executeAdminGraphql(
+    `query RefSubs($code: String!) { businessSubscriptions(where: { planCode: { eq: $code } }, limit: 1) { id } }`,
+    { code: existing.code }
+  );
+  if (refs?.businessSubscriptions?.length) {
+    // Archive safely instead of deleting referenced plan
+    await executeAdminGraphql(
+      `mutation ArchivePlan($id: UUID!, $updatedAt: Timestamp!) { subscriptionPlan_update(id: $id, data: { isActive: false, updatedAt: $updatedAt }) }`,
+      { id: planId, updatedAt: new Date().toISOString() }
+    );
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "PLAN_ARCHIVED",
+      targetType: "PLAN",
+      targetId: planId,
+      summary: `Archived referenced plan ${existing.name} (${existing.code})`,
+    });
+    return { ok: true, archived: true, plans: await listPlatformPlans() };
+  }
+
+  await executeAdminGraphql(`mutation DelPlan($id: UUID!) { subscriptionPlan_delete(id: $id) }`, { id: planId });
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "PLAN_DELETED",
+    targetType: "PLAN",
+    targetId: planId,
+    summary: `Deleted unused plan ${existing.name} (${existing.code})`,
+  });
+  return { ok: true, archived: false, plans: await listPlatformPlans() };
+}
+
+export async function listPlatformSubscriptionsAndBilling({
+  search = "",
+  status = "ALL",
+  planCode = "ALL",
+} = {}) {
+  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const plans = await ensureDefaultPlansExist(data?.subscriptionPlans || []);
+  let subs = [...(data?.businessSubscriptions || [])].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+  const payments = [...(data?.subscriptionPayments || [])].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+
+  // Expiry alerts (from latest active/trial subscription per business)
+  const latestByBiz = new Map();
+  for (const s of subs) {
+    if (!latestByBiz.has(s.businessId)) latestByBiz.set(s.businessId, s);
+  }
+  const nowMs = Date.now();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const expiryAlerts = { expiringIn7Days: [], expiringIn3Days: [], expired: [] };
+
+  for (const s of latestByBiz.values()) {
+    const expStr = s.endsAt || s.trialEndsAt;
+    if (!expStr) continue;
+    const diff = new Date(expStr).getTime() - nowMs;
+    if (s.status === "EXPIRED" || diff < 0) {
+      expiryAlerts.expired.push(s);
+    } else if (diff <= 3 * dayMs) {
+      expiryAlerts.expiringIn3Days.push(s);
+    } else if (diff <= 7 * dayMs) {
+      expiryAlerts.expiringIn7Days.push(s);
+    }
+  }
+
+  const q = String(search || "").trim().toLowerCase();
+  if (q) {
+    subs = subs.filter((s) =>
+      [s.business?.name, s.planCode, s.status].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+  if (status !== "ALL") subs = subs.filter((s) => s.status === status);
+  if (planCode !== "ALL") subs = subs.filter((s) => s.planCode === planCode);
+
+  return {
+    subscriptions: subs,
+    payments,
+    plans: plans.map((p) => ({
+      ...p,
+      features: (() => {
+        try {
+          return JSON.parse(p.featuresJson || "[]");
+        } catch {
+          return [];
+        }
+      })(),
+    })),
+    expiryAlerts,
+  };
+}
+
+export async function assignOrUpdateSubscription(session, body) {
+  const action = String(body?.action || "ASSIGN_PLAN").trim().toUpperCase();
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  if (action === "EXTEND_TRIAL") {
+    const subscriptionId = String(body?.subscriptionId || "").trim();
+    const extendDays = Number(body?.extendDays || 7);
+    if (!isValidUuid(subscriptionId) || !Number.isInteger(extendDays) || extendDays < 1) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid subscriptionId and positive extendDays are required." };
+    }
+    const existingData = await executeAdminGraphql(
+      `query GetTrialSub($id: UUID!) { businessSubscription(id: $id) { id businessId planCode status endsAt trialEndsAt business { name } } }`,
+      { id: subscriptionId }
+    );
+    const sub = existingData?.businessSubscription;
+    if (!sub) return { ok: false, status: 404, code: "NOT_FOUND", message: "Subscription not found." };
+    if (sub.status !== "TRIAL") {
+      return {
+        ok: false,
+        status: 422,
+        code: "TRIAL_NOT_ELIGIBLE",
+        message: "Only businesses on a TRIAL subscription are eligible for a trial extension.",
+      };
+    }
+
+    const previousExpiry = sub.trialEndsAt || sub.endsAt || null;
+    const baseTime =
+      previousExpiry && new Date(previousExpiry).getTime() > Date.now()
+        ? new Date(previousExpiry).getTime()
+        : Date.now();
+    const newExpiry = new Date(baseTime + extendDays * 24 * 60 * 60 * 1000).toISOString();
+
+    await executeAdminGraphql(
+      `mutation ExtendTrialSub($id: UUID!, $endsAt: Timestamp!, $trialEndsAt: Timestamp!, $updatedAt: Timestamp!) {
+        businessSubscription_update(id: $id, data: { endsAt: $endsAt, trialEndsAt: $trialEndsAt, updatedAt: $updatedAt })
+      }`,
+      { id: subscriptionId, endsAt: newExpiry, trialEndsAt: newExpiry, updatedAt: nowIso }
+    );
+
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "TRIAL_EXTENDED",
+      targetType: "SUBSCRIPTION",
+      targetId: subscriptionId,
+      businessName: sub.business?.name || null,
+      summary: `Extended trial by ${extendDays} days for "${sub.business?.name || sub.businessId}"`,
+      metadata: {
+        extensionDays: extendDays,
+        previousExpiry,
+        newExpiry,
+        extendedAt: nowIso,
+      },
+    });
+    return { ok: true, previousExpiry, newExpiry };
+  }
+
+  if (action === "EXTEND_EXPIRY") {
+    const subscriptionId = String(body?.subscriptionId || "").trim();
+    const extendDays = Number(body?.extendDays || 30);
+    if (!isValidUuid(subscriptionId) || !Number.isInteger(extendDays) || extendDays < 1) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid subscriptionId and positive extendDays are required." };
+    }
+    const existingData = await executeAdminGraphql(
+      `query GetSub($id: UUID!) { businessSubscription(id: $id) { id businessId planCode endsAt business { name } } }`,
+      { id: subscriptionId }
+    );
+    const sub = existingData?.businessSubscription;
+    if (!sub) return { ok: false, status: 404, code: "NOT_FOUND", message: "Subscription not found." };
+
+    const baseTime = sub.endsAt && new Date(sub.endsAt).getTime() > Date.now()
+      ? new Date(sub.endsAt).getTime()
+      : Date.now();
+    const newEndsAt = new Date(baseTime + extendDays * 24 * 60 * 60 * 1000).toISOString();
+
+    await executeAdminGraphql(
+      `mutation ExtendSub($id: UUID!, $endsAt: Timestamp!, $updatedAt: Timestamp!) {
+        businessSubscription_update(id: $id, data: { endsAt: $endsAt, status: "ACTIVE", updatedAt: $updatedAt })
+      }`,
+      { id: subscriptionId, endsAt: newEndsAt, updatedAt: nowIso }
+    );
+
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "SUBSCRIPTION_EXPIRY_EXTENDED",
+      targetType: "SUBSCRIPTION",
+      targetId: subscriptionId,
+      businessName: sub.business?.name || null,
+      summary: `Extended ${sub.planCode} expiry by ${extendDays} days for "${sub.business?.name || sub.businessId}"`,
+    });
+    return { ok: true };
+  }
+
+  // ASSIGN_PLAN (maintains historical records by marking previous ACTIVE/TRIAL as EXPIRED and inserting new row)
+  const businessId = String(body?.businessId || "").trim();
+  const planCode = String(body?.planCode || "").trim().toUpperCase();
+  const status = String(body?.status || "ACTIVE").trim().toUpperCase();
+  const billingCycle = String(body?.billingCycle || "MONTHLY").trim().toUpperCase();
+
+  if (!isValidUuid(businessId) || !planCode || !SUBSCRIPTION_STATUSES.includes(status)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid businessId, planCode, and status are required." };
+  }
+
+  const bizRes = await executeAdminGraphql(
+    `query BizAndSubs($businessId: UUID!, $planCode: String!) {
+      business(id: $businessId) { id name }
+      businessSubscriptions(where: { businessId: { eq: $businessId } }) { id status }
+      subscriptionPlans(where: { code: { eq: $planCode } }, limit: 1) { code validityDays maxBranches maxEmployees }
+    }`,
+    { businessId, planCode }
+  );
+  if (!bizRes?.business) return { ok: false, status: 404, code: "NOT_FOUND", message: "Business not found." };
+
+  const plan = bizRes?.subscriptionPlans?.[0];
+  const quota = PLAN_QUOTAS[planCode] || { maxBranches: 3, maxUsers: 10 };
+  const maxBranches = Number(body?.maxBranches ?? plan?.maxBranches ?? quota.maxBranches);
+  const maxUsers = Number(body?.maxUsers ?? plan?.maxEmployees ?? quota.maxUsers);
+  const validityDays = Number(body?.validityDays ?? plan?.validityDays ?? 30);
+
+  for (const prev of bizRes.businessSubscriptions || []) {
+    if (prev.status === "ACTIVE" || prev.status === "TRIAL") {
+      await executeAdminGraphql(
+        `mutation ExpireOldSub($id: UUID!, $endsAt: Timestamp!, $updatedAt: Timestamp!) {
+          businessSubscription_update(id: $id, data: { status: "EXPIRED", endsAt: $endsAt, updatedAt: $updatedAt })
+        }`,
+        { id: prev.id, endsAt: nowIso, updatedAt: nowIso }
+      );
+    }
+  }
+
+  const endsAt = new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000).toISOString();
+  await executeAdminGraphql(
+    `mutation AssignNewSub(
+      $businessId: UUID! $planCode: String! $billingCycle: String! $status: String!
+      $maxBranches: Int! $maxUsers: Int! $startsAt: Timestamp! $endsAt: Timestamp!
+    ) {
+      businessSubscription_insert(data: {
+        businessId: $businessId planCode: $planCode billingCycle: $billingCycle status: $status
+        maxBranches: $maxBranches maxUsers: $maxUsers startsAt: $startsAt endsAt: $endsAt
+      })
+    }`,
+    { businessId, planCode, billingCycle, status, maxBranches, maxUsers, startsAt: nowIso, endsAt }
+  );
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "SUBSCRIPTION_CHANGED",
+    targetType: "BUSINESS",
+    targetId: businessId,
+    businessName: bizRes.business.name,
+    summary: `Assigned plan ${planCode} (${status}) to "${bizRes.business.name}"`,
+  });
+
+  return { ok: true };
+}
+
+// --- User Management & Firebase Auth Security ---
+
+export async function listPlatformUsers({
+  search = "",
+  businessId = "ALL",
+  roleCode = "ALL",
+  status = "ALL",
+  page = 1,
+  pageSize = 20,
+} = {}) {
+  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const users = data?.userProfiles || [];
+  const memberships = data?.businessMemberships || [];
+  const userRoles = data?.userRoles || [];
+  const businesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
+
+  const rolesByMembership = new Map();
+  for (const ur of userRoles) {
+    if (!rolesByMembership.has(ur.membershipId)) rolesByMembership.set(ur.membershipId, []);
+    if (ur.role?.code) rolesByMembership.get(ur.membershipId).push(ur.role.code);
+  }
+
+  const memByUser = new Map();
+  for (const m of memberships) {
+    if (!memByUser.has(m.userId)) memByUser.set(m.userId, []);
+    memByUser.get(m.userId).push({
+      id: m.id,
+      businessId: m.businessId,
+      businessName: m.business?.name || "Unknown",
+      roles: rolesByMembership.get(m.id) || [],
+    });
+  }
+
+  let rows = users.map((u) => {
+    const bizList = memByUser.get(u.id) || [];
+    const isSuper = Boolean(u.isSuperAdmin || u.isPlatformAdmin);
+    const primaryRole = isSuper
+      ? "SUPER_ADMIN"
+      : bizList[0]?.roles?.[0] || "BUSINESS_USER";
+    return {
+      id: u.id,
+      authUid: u.authUid,
+      fullName: u.fullName,
+      email: u.email,
+      phone: u.phone,
+      isSuperAdmin: isSuper,
+      isActive: Boolean(u.isActive),
+      primaryRole,
+      businesses: bizList,
+      createdAt: u.createdAt,
+      lastLoginAt: u.lastLoginAt,
+    };
+  });
+
+  const q = String(search || "").trim().toLowerCase();
+  if (q) {
+    rows = rows.filter((u) =>
+      [u.fullName, u.email, u.phone, ...u.businesses.map((b) => b.businessName)]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+  if (businessId !== "ALL") {
+    rows = rows.filter((u) => u.businesses.some((b) => b.businessId === businessId));
+  }
+  if (roleCode !== "ALL") {
+    rows = rows.filter((u) => u.primaryRole === roleCode || u.businesses.some((b) => b.roles.includes(roleCode)));
+  }
+  if (status === "ACTIVE") rows = rows.filter((u) => u.isActive);
+  else if (status === "INACTIVE") rows = rows.filter((u) => !u.isActive);
+
+  rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const total = rows.length;
+  const pNum = Math.max(1, Number(page) || 1);
+  const pSize = Math.max(1, Math.min(100, Number(pageSize) || 20));
+
+  return {
+    users: rows.slice((pNum - 1) * pSize, pNum * pSize),
+    allMatching: rows,
+    total,
+    page: pNum,
+    pageSize: pSize,
+    businesses: businesses.map((b) => ({ id: b.id, name: b.name })),
+  };
+}
+
+export async function createPlatformUser(session, body) {
+  const fullName = String(body?.fullName || "").trim();
+  const email = normalizeEmail(body?.email);
+  const phone = normalizePhone(body?.phone);
+  const businessId = body?.businessId ? String(body.businessId).trim() : null;
+  const roleCode = String(body?.roleCode || "EMPLOYEE").trim().toUpperCase();
+
+  if (!fullName || !isValidEmail(email) || !isValidPhone(phone)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid full name, email, and phone are required." };
+  }
+  if (roleCode === "SUPER_ADMIN") {
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "Cannot assign SUPER_ADMIN via user creation form." };
+  }
+
+  const dup = await executeAdminGraphql(
+    `query CheckDupUser($email: String!, $phone: String!) {
+      byEmail: userProfiles(where: { email: { eq: $email } }, limit: 1) { id }
+      byPhone: userProfiles(where: { phone: { eq: $phone } }, limit: 1) { id }
+    }`,
+    { email, phone }
+  );
+  if (dup?.byEmail?.length || dup?.byPhone?.length) {
+    return { ok: false, status: 409, code: "DUPLICATE_USER", message: "A user with this email or phone already exists." };
+  }
+
+  const adminAuth = getAdminAuth();
+  const tempPassword = `${crypto.randomBytes(12).toString("hex")}!Aa1`;
+  let fbUser;
+  try {
+    fbUser = await adminAuth.createUser({ email, password: tempPassword, displayName: fullName });
+  } catch (err) {
+    return { ok: false, status: 422, code: "AUTH_ERROR", message: err?.message || "Unable to create Firebase Auth user." };
+  }
+
+  const userId = crypto.randomUUID();
+  try {
+    await executeAdminGraphql(
+      `mutation InsertUserProf($id: UUID!, $authUid: String!, $email: String!, $phone: String!, $fullName: String!) {
+        userProfile_insert(data: { id: $id, authUid: $authUid, email: $email, phone: $phone, fullName: $fullName, isSuperAdmin: false, isPlatformAdmin: false, isActive: true })
+      }`,
+      { id: userId, authUid: fbUser.uid, email, phone, fullName }
+    );
+
+    if (businessId && isValidUuid(businessId)) {
+      const bizInfo = await executeAdminGraphql(
+        `query BizForUser($businessId: UUID!, $roleCode: String!) {
+          branches(where: { businessId: { eq: $businessId } }, limit: 1) { id }
+          roles(where: { _and: [{ businessId: { eq: $businessId } }, { code: { eq: $roleCode } }] }, limit: 1) { id }
+        }`,
+        { businessId, roleCode }
+      );
+      const branchId = bizInfo?.branches?.[0]?.id || null;
+      let roleId = bizInfo?.roles?.[0]?.id;
+      if (!roleId) {
+        roleId = crypto.randomUUID();
+        await executeAdminGraphql(
+          `mutation InsRole($id: UUID!, $businessId: UUID!, $code: String!, $name: String!) {
+            role_insert(data: { id: $id, businessId: $businessId, code: $code, name: $name, isSystem: false })
+          }`,
+          { id: roleId, businessId, code: roleCode, name: ROLE_LABELS[roleCode] || roleCode }
+        );
+      }
+      const membershipId = crypto.randomUUID();
+      await executeAdminGraphql(
+        `mutation InsMemRole($membershipId: UUID!, $businessId: UUID!, $userId: UUID!, $branchId: UUID, $roleId: UUID!) {
+          businessMembership_insert(data: { id: $membershipId, businessId: $businessId, userId: $userId, branchId: $branchId, status: "ACTIVE", isActive: true })
+          userRole_insert(data: { businessId: $businessId, membershipId: $membershipId, userId: $userId, roleId: $roleId, branchId: $branchId })
+        }`,
+        { membershipId, businessId, userId, branchId, roleId }
+      );
+    }
+  } catch (err) {
+    await adminAuth.deleteUser(fbUser.uid).catch(() => null);
+    throw err;
+  }
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "USER_CREATED",
+    targetType: "USER",
+    targetId: userId,
+    summary: `Created user "${fullName}" (${email})`,
+  });
+
+  return { ok: true, userId };
+}
+
+export async function updatePlatformUser(session, userId, body) {
+  if (!isValidUuid(userId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid userId." };
+  }
+  if (body?.isSuperAdmin !== undefined || body?.isPlatformAdmin !== undefined) {
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "Super Admin privilege cannot be modified here." };
+  }
+
+  const existingData = await executeAdminGraphql(
+    `query GetU($id: UUID!) { userProfile(id: $id) { id authUid fullName email phone isActive isSuperAdmin } }`,
+    { id: userId }
+  );
+  const existing = existingData?.userProfile;
+  if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "User not found." };
+
+  const isActive = typeof body?.isActive === "boolean" ? body.isActive : existing.isActive;
+  if (userId === session.user.id && !isActive) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "You cannot deactivate your own Super Admin account." };
+  }
+
+  const fullName = body?.fullName ? String(body.fullName).trim() : existing.fullName;
+  const phone = body?.phone !== undefined ? normalizePhone(body.phone) : existing.phone;
+
+  await executeAdminGraphql(
+    `mutation UpdU($id: UUID!, $fullName: String!, $phone: String, $isActive: Boolean!, $updatedAt: Timestamp!) {
+      userProfile_update(id: $id, data: { fullName: $fullName, phone: $phone, isActive: $isActive, updatedAt: $updatedAt })
+    }`,
+    { id: userId, fullName, phone: phone || null, isActive, updatedAt: new Date().toISOString() }
+  );
+
+  const action =
+    isActive !== existing.isActive
+      ? isActive
+        ? "USER_ACTIVATED"
+        : "USER_DEACTIVATED"
+      : "USER_EDITED";
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action,
+    targetType: "USER",
+    targetId: userId,
+    reason: body?.reason || null,
+    summary: `${action.replace(/_/g, " ")} for "${fullName}" (${existing.email})`,
+  });
+
+  return { ok: true };
+}
+
+export async function performUserSecurityAction(session, userId, action) {
+  if (!isValidUuid(userId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid userId." };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetU($id: UUID!) { userProfile(id: $id) { id authUid fullName email isSuperAdmin } }`,
+    { id: userId }
+  );
+  const user = existingData?.userProfile;
+  if (!user) return { ok: false, status: 404, code: "NOT_FOUND", message: "User not found." };
+
+  const adminAuth = getAdminAuth();
+  if (action === "RESET_PASSWORD") {
+    if (!user.email) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "User has no email address for password reset." };
+    }
+    const resetLink = await adminAuth.generatePasswordResetLink(user.email);
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "PASSWORD_RESET_INITIATED",
+      targetType: "USER",
+      targetId: userId,
+      summary: `Initiated Firebase password reset for ${user.email}`,
+    });
+    return { ok: true, resetLinkGenerated: true, resetLink };
+  }
+
+  if (action === "FORCE_LOGOUT") {
+    await adminAuth.revokeRefreshTokens(user.authUid);
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "USER_FORCE_LOGOUT",
+      targetType: "USER",
+      targetId: userId,
+      summary: `Revoked Firebase refresh tokens (force logout) for ${user.email || user.fullName}`,
+    });
+    return { ok: true, revoked: true };
+  }
+
+  return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Unsupported security action." };
+}
+
+// --- Roles & Permissions Matrix ---
+
+export async function listPlatformRoles() {
+  const data = await executeAdminGraphql(
+    `query { roleModulePermissions { id roleCode roleName description isSystem moduleCode isVisible canView canCreate canEdit canDelete updatedAt } }`,
+    {}
+  );
+  const rows = data?.roleModulePermissions || [];
+  const byRole = new Map();
+
+  for (const r of rows) {
+    if (!byRole.has(r.roleCode)) {
+      byRole.set(r.roleCode, {
+        roleCode: r.roleCode,
+        roleName: r.roleName,
+        description: r.description || "",
+        isSystem: Boolean(r.isSystem),
+        modules: {},
+      });
+    }
+    byRole.get(r.roleCode).modules[r.moduleCode] = {
+      isVisible: Boolean(r.isVisible),
+      canView: Boolean(r.canView),
+      canCreate: Boolean(r.canCreate),
+      canEdit: Boolean(r.canEdit),
+      canDelete: Boolean(r.canDelete),
+    };
+  }
+
+  // Ensure standard roles are represented even before custom edits
+  const standardRoles = [
+    USER_ROLES.BUSINESS_OWNER,
+    USER_ROLES.BUSINESS_ADMIN,
+    USER_ROLES.BRANCH_MANAGER,
+    USER_ROLES.CASHIER,
+    USER_ROLES.SALES_STAFF,
+    USER_ROLES.EMPLOYEE,
+  ];
+  for (const roleCode of standardRoles) {
+    if (!byRole.has(roleCode)) {
+      const defaults = ROLE_DEFAULT_PERMISSIONS[roleCode] || [];
+      const modules = {};
+      for (const mod of APP_MODULES) {
+        if (mod.code === "SUPER_ADMIN") {
+          modules[mod.code] = { isVisible: false, canView: false, canCreate: false, canEdit: false, canDelete: false };
+          continue;
+        }
+        const canView = mod.viewPerms.length === 0 || mod.viewPerms.some((p) => defaults.includes(p));
+        const canCreate = mod.createPerms.some((p) => defaults.includes(p));
+        const canEdit = mod.editPerms.some((p) => defaults.includes(p));
+        const canDelete = mod.deletePerms.some((p) => defaults.includes(p));
+        modules[mod.code] = {
+          isVisible: canView,
+          canView,
+          canCreate,
+          canEdit,
+          canDelete,
+        };
+      }
+      byRole.set(roleCode, {
+        roleCode,
+        roleName: ROLE_LABELS[roleCode] || roleCode,
+        description: "Standard platform role",
+        isSystem: true,
+        modules,
+      });
+    }
+  }
+
+  return {
+    roles: Array.from(byRole.values()),
+    modules: APP_MODULES.map((m) => ({ code: m.code, label: m.label })),
+  };
+}
+
+export async function upsertPlatformRolePermissions(session, body) {
+  const roleCode = String(body?.roleCode || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]+/g, "_");
+  const roleName = String(body?.roleName || ROLE_LABELS[roleCode] || roleCode).trim();
+  const description = body?.description ? String(body.description).trim().slice(0, 255) : "";
+  const modules = body?.modules || {};
+
+  if (!roleCode || roleCode === "SUPER_ADMIN") {
+    return {
+      ok: false,
+      status: 403,
+      code: "FORBIDDEN",
+      message: "SUPER_ADMIN permissions cannot be modified or created as a business role.",
+    };
+  }
+
+  const existingData = await executeAdminGraphql(
+    `query GetRolePerms($roleCode: String!) {
+      roleModulePermissions(where: { roleCode: { eq: $roleCode } }) { id moduleCode }
+    }`,
+    { roleCode }
+  );
+  const existingMap = new Map(
+    (existingData?.roleModulePermissions || []).map((r) => [r.moduleCode, r.id])
+  );
+  const isSystem = Object.values(USER_ROLES).includes(roleCode);
+  const nowIso = new Date().toISOString();
+
+  for (const mod of APP_MODULES) {
+    const cfg = modules[mod.code] || {
+      isVisible: false,
+      canView: false,
+      canCreate: false,
+      canEdit: false,
+      canDelete: false,
+    };
+    // Prevent non-super-admin roles from ever granting SUPER_ADMIN module access
+    const safeCfg =
+      mod.code === "SUPER_ADMIN"
+        ? { isVisible: false, canView: false, canCreate: false, canEdit: false, canDelete: false }
+        : {
+            isVisible: Boolean(cfg.isVisible),
+            canView: Boolean(cfg.canView),
+            canCreate: Boolean(cfg.canCreate),
+            canEdit: Boolean(cfg.canEdit),
+            canDelete: Boolean(cfg.canDelete),
+          };
+
+    const existingId = existingMap.get(mod.code);
+    if (existingId) {
+      await executeAdminGraphql(
+        `mutation UpdRolePerm($id: UUID!, $roleName: String!, $description: String, $isVisible: Boolean!, $canView: Boolean!, $canCreate: Boolean!, $canEdit: Boolean!, $canDelete: Boolean!, $updatedAt: Timestamp!) {
+          roleModulePermission_update(id: $id, data: {
+            roleName: $roleName description: $description isVisible: $isVisible
+            canView: $canView canCreate: $canCreate canEdit: $canEdit canDelete: $canDelete updatedAt: $updatedAt
+          })
+        }`,
+        { id: existingId, roleName, description, ...safeCfg, updatedAt: nowIso }
+      );
+    } else {
+      await executeAdminGraphql(
+        `mutation InsRolePerm($roleCode: String!, $roleName: String!, $description: String, $isSystem: Boolean!, $moduleCode: String!, $isVisible: Boolean!, $canView: Boolean!, $canCreate: Boolean!, $canEdit: Boolean!, $canDelete: Boolean!) {
+          roleModulePermission_insert(data: {
+            roleCode: $roleCode roleName: $roleName description: $description isSystem: $isSystem
+            moduleCode: $moduleCode isVisible: $isVisible canView: $canView canCreate: $canCreate
+            canEdit: $canEdit canDelete: $canDelete
+          })
+        }`,
+        { roleCode, roleName, description, isSystem, moduleCode: mod.code, ...safeCfg }
+      );
+    }
+  }
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: existingMap.size > 0 ? "PERMISSIONS_UPDATED" : "ROLE_CREATED",
+    targetType: "ROLE",
+    summary: `Updated module visibility & CRUD permissions for role ${roleName} (${roleCode})`,
+  });
+
+  return { ok: true, ...(await listPlatformRoles()) };
+}
+
+export async function deletePlatformRole(session, roleCode) {
+  const code = String(roleCode || "").trim().toUpperCase();
+  if (Object.values(USER_ROLES).includes(code)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "System roles cannot be deleted." };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetRolePerms($roleCode: String!) { roleModulePermissions(where: { roleCode: { eq: $roleCode } }) { id } }`,
+    { roleCode: code }
+  );
+  for (const r of existingData?.roleModulePermissions || []) {
+    await executeAdminGraphql(`mutation DelRP($id: UUID!) { roleModulePermission_delete(id: $id) }`, { id: r.id });
+  }
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "ROLE_DELETED",
+    targetType: "ROLE",
+    summary: `Deleted custom role ${code}`,
+  });
+  return { ok: true, ...(await listPlatformRoles()) };
+}
+
+// --- Audit Logs ---
+
+export async function listPlatformActivity({
+  search = "",
+  action = "ALL",
+  businessName = "ALL",
+  fromDate = "",
+  toDate = "",
+  page = 1,
+  pageSize = 25,
+} = {}) {
+  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  let logs = [...(data?.platformAuditLogs || [])].sort((a, b) =>
+    String(b.createdAt).localeCompare(String(a.createdAt))
+  );
+
+  const actionsSet = new Set();
+  const bizSet = new Set();
+  for (const l of logs) {
+    if (l.action) actionsSet.add(l.action);
+    if (l.businessName) bizSet.add(l.businessName);
+  }
+
+  const q = String(search || "").trim().toLowerCase();
+  if (q) {
+    logs = logs.filter((l) =>
+      [l.action, l.summary, l.businessName, l.reason, l.actor?.fullName, l.actor?.email]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+  if (action !== "ALL") logs = logs.filter((l) => l.action === action);
+  if (businessName !== "ALL") logs = logs.filter((l) => l.businessName === businessName);
+  if (fromDate) {
+    const fromMs = new Date(`${fromDate}T00:00:00.000Z`).getTime();
+    logs = logs.filter((l) => new Date(l.createdAt).getTime() >= fromMs);
+  }
+  if (toDate) {
+    const toMs = new Date(`${toDate}T23:59:59.999Z`).getTime();
+    logs = logs.filter((l) => new Date(l.createdAt).getTime() <= toMs);
+  }
+
+  const total = logs.length;
+  const pNum = Math.max(1, Number(page) || 1);
+  const pSize = Math.max(1, Math.min(100, Number(pageSize) || 25));
+
+  return {
+    auditLogs: logs.slice((pNum - 1) * pSize, pNum * pSize),
+    allMatching: logs,
+    total,
+    page: pNum,
+    pageSize: pSize,
+    actions: Array.from(actionsSet).sort(),
+    businesses: Array.from(bizSet).sort(),
+  };
+}

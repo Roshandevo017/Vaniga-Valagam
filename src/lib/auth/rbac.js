@@ -1,0 +1,661 @@
+export const USER_ROLES = {
+  SUPER_ADMIN: "SUPER_ADMIN",
+  BUSINESS_OWNER: "BUSINESS_OWNER",
+  BUSINESS_ADMIN: "BUSINESS_ADMIN",
+  BRANCH_MANAGER: "BRANCH_MANAGER",
+  CASHIER: "CASHIER",
+  SALES_STAFF: "SALES_STAFF",
+  EMPLOYEE: "EMPLOYEE",
+};
+
+export const ROLE_LABELS = {
+  SUPER_ADMIN: "Super Admin",
+  BUSINESS_OWNER: "Business Owner",
+  BUSINESS_ADMIN: "Business Admin",
+  BRANCH_MANAGER: "Branch Manager",
+  CASHIER: "Cashier",
+  SALES_STAFF: "Sales Staff",
+  EMPLOYEE: "Employee",
+};
+
+export const ROLE_PRIORITY = [
+  "SUPER_ADMIN",
+  "BUSINESS_OWNER",
+  "BUSINESS_ADMIN",
+  "BRANCH_MANAGER",
+  "CASHIER",
+  "SALES_STAFF",
+  "EMPLOYEE",
+];
+
+export const ROLE_DEFAULT_PERMISSIONS = {
+  SUPER_ADMIN: ["*", "platform:manage"],
+  BUSINESS_OWNER: [
+    "business:read",
+    "business:write",
+    "branch:manage",
+    "employee:read",
+    "employee:manage",
+    "pos:write",
+    "pos:refund",
+    "inventory:read",
+    "inventory:write",
+    "crm:read",
+    "crm:write",
+    "expense:read",
+    "expense:write",
+    "expense:approve",
+    "loyalty:manage",
+    "subscription:read",
+    "subscription:manage",
+    "reports:read",
+    "support:read",
+    "support:write",
+  ],
+  BUSINESS_ADMIN: [
+    "business:read",
+    "branch:manage",
+    "employee:read",
+    "employee:manage",
+    "pos:write",
+    "pos:refund",
+    "inventory:read",
+    "inventory:write",
+    "crm:read",
+    "crm:write",
+    "expense:read",
+    "expense:write",
+    "expense:approve",
+    "loyalty:manage",
+    "subscription:read",
+    "reports:read",
+    "support:read",
+    "support:write",
+  ],
+  BRANCH_MANAGER: [
+    "branch:manage",
+    "employee:read",
+    "employee:manage",
+    "pos:write",
+    "pos:refund",
+    "inventory:read",
+    "inventory:write",
+    "crm:read",
+    "crm:write",
+    "expense:read",
+    "expense:write",
+    "reports:read",
+    "support:read",
+    "support:write",
+  ],
+  CASHIER: ["pos:write", "crm:read", "crm:write", "inventory:read"],
+  SALES_STAFF: ["pos:write", "crm:read", "crm:write", "inventory:read"],
+  EMPLOYEE: ["pos:write", "crm:read", "crm:write", "inventory:read"],
+};
+
+export const ROLE_DEFAULT_ROUTES = {
+  SUPER_ADMIN: "/admin",
+  BUSINESS_OWNER: "/dashboard",
+  BUSINESS_ADMIN: "/dashboard",
+  BRANCH_MANAGER: "/dashboard/branch",
+  CASHIER: "/dashboard/workspace",
+  SALES_STAFF: "/dashboard/workspace",
+  EMPLOYEE: "/dashboard/workspace",
+};
+
+export const ROUTE_ACCESS_RULES = [
+  {
+    prefix: "/admin",
+    allowedRoles: [USER_ROLES.SUPER_ADMIN],
+    requiredPermission: "platform:manage",
+  },
+  {
+    prefix: "/dashboard/business",
+    allowedRoles: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.BUSINESS_ADMIN],
+    requiredPermission: "business:read",
+  },
+  {
+    prefix: "/dashboard/branch",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "branch:manage",
+  },
+  {
+    prefix: "/dashboard/employees",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "employee:read",
+  },
+  {
+    prefix: "/dashboard/customers",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "crm:read",
+  },
+  {
+    prefix: "/dashboard/products",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "inventory:read",
+  },
+  {
+    prefix: "/dashboard/suppliers",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "inventory:write",
+  },
+  {
+    prefix: "/dashboard/inventory",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "inventory:read",
+  },
+  {
+    prefix: "/dashboard/purchases",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "inventory:write",
+  },
+  {
+    prefix: "/dashboard/pos",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "pos:write",
+  },
+  {
+    prefix: "/dashboard/expenses",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "expense:read",
+  },
+  {
+    prefix: "/dashboard/reports",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "reports:read",
+  },
+  {
+    prefix: "/dashboard/gst",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "reports:read",
+  },
+  {
+    prefix: "/dashboard/offers",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "crm:read",
+  },
+  {
+    prefix: "/dashboard/notifications",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
+  },
+  {
+    prefix: "/dashboard/subscription",
+    allowedRoles: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.BUSINESS_ADMIN],
+    requiredPermission: "subscription:read",
+  },
+  {
+    prefix: "/dashboard/support",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "support:read",
+  },
+  {
+    prefix: "/dashboard/workspace",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
+  },
+  {
+    prefix: "/dashboard",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
+  },
+];
+
+export const NAVIGATION_ITEMS = [
+  {
+    label: "Platform Overview",
+    href: "/admin",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Businesses",
+    href: "/admin/businesses",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Subscriptions",
+    href: "/admin/subscriptions",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Billing & Invoices",
+    href: "/admin/billing",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Support & Announcements",
+    href: "/admin/support",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Users",
+    href: "/admin/users",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "System Activity",
+    href: "/admin/activity",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Roles & Permissions",
+    href: "/admin/roles",
+    roles: [USER_ROLES.SUPER_ADMIN],
+    permission: "platform:manage",
+  },
+  {
+    label: "Business Dashboard",
+    href: "/dashboard",
+    roles: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.BUSINESS_ADMIN],
+    permission: "business:read",
+  },
+  {
+    label: "Business Management",
+    href: "/dashboard/business",
+    roles: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.BUSINESS_ADMIN],
+    permission: "business:read",
+  },
+  {
+    label: "Branch Management",
+    href: "/dashboard/branch",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "branch:manage",
+  },
+  {
+    label: "Employee Management",
+    href: "/dashboard/employees",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "employee:read",
+  },
+  {
+    label: "Customer CRM",
+    href: "/dashboard/customers",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "crm:read",
+  },
+  {
+    label: "Product Management",
+    href: "/dashboard/products",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "inventory:read",
+  },
+  {
+    label: "Supplier Management",
+    href: "/dashboard/suppliers",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "inventory:write",
+  },
+  {
+    label: "Inventory Management",
+    href: "/dashboard/inventory",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "inventory:read",
+  },
+  {
+    label: "Purchase Management",
+    href: "/dashboard/purchases",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "inventory:write",
+  },
+  {
+    label: "POS & Sales",
+    href: "/dashboard/pos",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "pos:write",
+  },
+  {
+    label: "Expense Management",
+    href: "/dashboard/expenses",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "expense:read",
+  },
+  {
+    label: "Reports & Analytics",
+    href: "/dashboard/reports",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "reports:read",
+  },
+  {
+    label: "GST & Compliance",
+    href: "/dashboard/gst",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "reports:read",
+  },
+  {
+    label: "Offers & Loyalty",
+    href: "/dashboard/offers",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "crm:read",
+  },
+  {
+    label: "Notifications",
+    href: "/dashboard/notifications",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: null,
+  },
+  {
+    label: "Subscription",
+    href: "/dashboard/subscription",
+    roles: [USER_ROLES.BUSINESS_OWNER, USER_ROLES.BUSINESS_ADMIN],
+    permission: "subscription:read",
+  },
+  {
+    label: "Support",
+    href: "/dashboard/support",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "support:read",
+  },
+  {
+    label: "Staff Workspace",
+    href: "/dashboard/workspace",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: null,
+  },
+];
+
+export const APP_MODULES = [
+  { code: "DASHBOARD", label: "Dashboard", prefix: "/dashboard", viewPerms: [], createPerms: [], editPerms: [], deletePerms: [] },
+  { code: "BUSINESS", label: "Business", prefix: "/dashboard/business", viewPerms: ["business:read"], createPerms: ["business:write"], editPerms: ["business:write"], deletePerms: [] },
+  { code: "BRANCH", label: "Branch", prefix: "/dashboard/branch", viewPerms: ["branch:manage"], createPerms: ["branch:manage"], editPerms: ["branch:manage"], deletePerms: ["branch:manage"] },
+  { code: "EMPLOYEE", label: "Employee", prefix: "/dashboard/employees", viewPerms: ["employee:read"], createPerms: ["employee:manage"], editPerms: ["employee:manage"], deletePerms: ["employee:manage"] },
+  { code: "CUSTOMER", label: "Customer", prefix: "/dashboard/customers", viewPerms: ["crm:read"], createPerms: ["crm:write"], editPerms: ["crm:write"], deletePerms: ["crm:write"] },
+  { code: "PRODUCT", label: "Product", prefix: "/dashboard/products", viewPerms: ["inventory:read"], createPerms: ["inventory:write"], editPerms: ["inventory:write"], deletePerms: ["inventory:write"] },
+  { code: "INVENTORY", label: "Inventory", prefix: "/dashboard/inventory", viewPerms: ["inventory:read"], createPerms: ["inventory:write"], editPerms: ["inventory:write"], deletePerms: ["inventory:write"] },
+  { code: "PURCHASE", label: "Purchase", prefix: "/dashboard/purchases", viewPerms: ["inventory:write"], createPerms: ["inventory:write"], editPerms: ["inventory:write"], deletePerms: ["inventory:write"] },
+  { code: "POS", label: "POS", prefix: "/dashboard/pos", viewPerms: ["pos:write"], createPerms: ["pos:write"], editPerms: ["pos:refund"], deletePerms: ["pos:refund"] },
+  { code: "EXPENSE", label: "Expense", prefix: "/dashboard/expenses", viewPerms: ["expense:read"], createPerms: ["expense:write"], editPerms: ["expense:approve"], deletePerms: ["expense:approve"] },
+  { code: "REPORTS", label: "Reports", prefix: "/dashboard/reports", viewPerms: ["reports:read"], createPerms: [], editPerms: [], deletePerms: [] },
+  { code: "GST", label: "GST & Compliance", prefix: "/dashboard/gst", viewPerms: ["reports:read"], createPerms: ["business:write"], editPerms: ["business:write"], deletePerms: [] },
+  { code: "OFFERS", label: "Offers", prefix: "/dashboard/offers", viewPerms: ["crm:read"], createPerms: ["loyalty:manage"], editPerms: ["loyalty:manage"], deletePerms: ["loyalty:manage"] },
+  { code: "SUBSCRIPTION", label: "Subscription", prefix: "/dashboard/subscription", viewPerms: ["subscription:read"], createPerms: ["subscription:manage"], editPerms: ["subscription:manage"], deletePerms: ["subscription:manage"] },
+  { code: "SUPPORT", label: "Support", prefix: "/dashboard/support", viewPerms: ["support:read"], createPerms: ["support:write"], editPerms: ["support:write"], deletePerms: [] },
+  { code: "SUPER_ADMIN", label: "Super Admin", prefix: "/admin", viewPerms: ["platform:manage"], createPerms: ["platform:manage"], editPerms: ["platform:manage"], deletePerms: ["platform:manage"] },
+];
+
+export function resolveModuleCodeForPath(pathname) {
+  if (!pathname) return null;
+  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/workspace")) {
+    return "DASHBOARD";
+  }
+  const sorted = [...APP_MODULES].sort((a, b) => b.prefix.length - a.prefix.length);
+  const found = sorted.find(
+    (m) => m.prefix !== "/dashboard" && pathname.startsWith(m.prefix)
+  );
+  return found ? found.code : null;
+}
+
+export function applyModuleMatrixToPermissions(basePermissions = [], matrixRows = []) {
+  if (!Array.isArray(matrixRows) || matrixRows.length === 0) {
+    return { permissions: basePermissions, modulePermissions: null };
+  }
+  const permSet = new Set(basePermissions);
+  const modulePermissions = {};
+  const moduleMap = new Map(APP_MODULES.map((m) => [m.code, m]));
+
+  for (const row of matrixRows) {
+    const mod = moduleMap.get(row.moduleCode);
+    const flags = {
+      isVisible: Boolean(row.isVisible),
+      canView: Boolean(row.canView),
+      canCreate: Boolean(row.canCreate),
+      canEdit: Boolean(row.canEdit),
+      canDelete: Boolean(row.canDelete),
+    };
+    modulePermissions[row.moduleCode] = flags;
+    if (!mod) continue;
+
+    if (!flags.isVisible || !flags.canView) {
+      for (const p of mod.viewPerms) permSet.delete(p);
+      permSet.delete(`module:${mod.code}:view`);
+    } else {
+      for (const p of mod.viewPerms) permSet.add(p);
+      permSet.add(`module:${mod.code}:view`);
+    }
+
+    if (flags.canCreate) {
+      for (const p of mod.createPerms) permSet.add(p);
+      permSet.add(`module:${mod.code}:create`);
+    } else {
+      permSet.delete(`module:${mod.code}:create`);
+    }
+
+    if (flags.canEdit) {
+      for (const p of mod.editPerms) permSet.add(p);
+      permSet.add(`module:${mod.code}:edit`);
+    } else {
+      permSet.delete(`module:${mod.code}:edit`);
+    }
+
+    if (flags.canDelete) {
+      for (const p of mod.deletePerms) permSet.add(p);
+      permSet.add(`module:${mod.code}:delete`);
+    } else {
+      permSet.delete(`module:${mod.code}:delete`);
+    }
+  }
+
+  return { permissions: Array.from(permSet), modulePermissions };
+}
+
+export function getDefaultRouteForRole(role) {
+  return ROLE_DEFAULT_ROUTES[role] || "/dashboard/workspace";
+}
+
+export function hasPermission(userPermissions = [], requiredPermission) {
+  if (!requiredPermission) return true;
+  if (userPermissions.includes("*")) return true;
+  return userPermissions.includes(requiredPermission);
+}
+
+export function canAccessPath(
+  pathname,
+  role,
+  permissions = [],
+  modulePermissions = null
+) {
+  const modCode = resolveModuleCodeForPath(pathname);
+  if (modCode && modulePermissions && modulePermissions[modCode]) {
+    const modRule = modulePermissions[modCode];
+    if (!modRule.isVisible || !modRule.canView) {
+      return false;
+    }
+  }
+
+  const matched = ROUTE_ACCESS_RULES.find((rule) => pathname.startsWith(rule.prefix));
+  if (!matched) return true;
+  if (!matched.allowedRoles.includes(role)) return false;
+  return hasPermission(permissions, matched.requiredPermission);
+}
+
+export function getNavigationForUser(
+  role,
+  permissions = [],
+  modulePermissions = null
+) {
+  return NAVIGATION_ITEMS.filter((item) => {
+    if (!item.roles.includes(role)) return false;
+    if (!hasPermission(permissions, item.permission)) return false;
+    const modCode = resolveModuleCodeForPath(item.href);
+    if (modCode && modulePermissions && modulePermissions[modCode]) {
+      const modRule = modulePermissions[modCode];
+      if (!modRule.isVisible || !modRule.canView) return false;
+    }
+    return true;
+  });
+}

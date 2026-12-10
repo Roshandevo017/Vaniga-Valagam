@@ -1,0 +1,1352 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/Badge";
+import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+import { CardSkeleton, InlineLoadingBar, Spinner } from "@/components/ui/LoadingState";
+import { PosGstInvoiceView } from "@/components/pos/PosGstInvoiceView";
+import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import { calculateServerBilling } from "@/lib/billing/billingService";
+import { round2 } from "@/lib/gst/gst-rounding";
+
+const INDIAN_STATES = [
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chhattisgarh",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+  "Chandigarh",
+  "Andaman and Nicobar Islands",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Lakshadweep",
+];
+
+const EXPORT_DOC_OPTIONS = [
+  { value: "LUT-DECLARED", label: "LUT (Letter of Undertaking)" },
+  { value: "BOND-DECLARED", label: "Export Bond" },
+  { value: "SHIPPING-BILL", label: "Customs Shipping Bill" },
+  { value: "SEZ-ENDORSEMENT", label: "SEZ Authorized Officer Endorsement" },
+];
+
+export function PosTerminalClient() {
+  const { session: authSession } = useAuth();
+  const [activeTab, setActiveTab] = useState("pos"); // "pos" | "sales"
+
+  const [branches, setBranches] = useState([]);
+  const [business, setBusiness] = useState(null);
+  const [gstRegistrations, setGstRegistrations] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [stockMap, setStockMap] = useState({});
+  const [customers, setCustomers] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [permissions, setPermissions] = useState({
+    canSell: true,
+    canRefund: false,
+    isBusinessWide: false,
+  });
+
+  const [selectedBranchId, setSelectedBranchId] = useState("");
+  const [productQuery, setProductQuery] = useState("");
+  const [salesQuery, setSalesQuery] = useState("");
+  const [salesStatusFilter, setSalesStatusFilter] = useState("ALL");
+
+  // Cart State
+  const [cart, setCart] = useState([]);
+  const [customerId, setCustomerId] = useState("");
+  const [transactionType, setTransactionType] = useState("POS_COUNTER");
+  const [deliveryState, setDeliveryState] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [billToName, setBillToName] = useState("");
+  const [billToState, setBillToState] = useState("");
+  const [exportDocType, setExportDocType] = useState("LUT_BOND");
+  const [exportDocNumber, setExportDocNumber] = useState("LUT-DECLARED");
+  const [orderDiscount, setOrderDiscount] = useState("0");
+  const [offers, setOffers] = useState([]);
+  const [loyaltyConfig, setLoyaltyConfig] = useState(null);
+  const [offerCodeInput, setOfferCodeInput] = useState("");
+  const [appliedOffers, setAppliedOffers] = useState([]); // [{ code, title, discountAmount }]
+  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [referenceNumber, setReferenceNumber] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+  useSyncedFlash(error, feedback);
+
+  // Receipt & Return Modals
+  const [receiptDetail, setReceiptDetail] = useState(null);
+  const [returnDetail, setReturnDetail] = useState(null);
+  const [returnQtyMap, setReturnQtyMap] = useState({});
+  const [returnMethod, setReturnMethod] = useState("CASH");
+  const [returnReason, setReturnReason] = useState("");
+  const { beginRequest, isCurrent } = useLatestRequest();
+
+  const loadPosData = useCallback(async (qVal, stVal) => {
+    const { requestId, signal } = beginRequest();
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      if (qVal.trim()) params.set("q", qVal.trim());
+      if (stVal && stVal !== "ALL") params.set("status", stVal);
+
+      const { res, json } = await fetchJsonWithTimeout(`/api/v1/sales?${params.toString()}`, {
+        signal,
+      });
+      if (!isCurrent(requestId)) return;
+      if (!res.ok || !json?.success) {
+        setError(json?.error?.message || "Unable to load POS data.");
+        return;
+      }
+      const branchList = json.data.branches || [];
+      setBranches(branchList);
+      setBusiness(json.data.business || null);
+      setGstRegistrations(json.data.gstRegistrations || []);
+      setSelectedBranchId(
+        (prev) =>
+          prev ||
+          (authSession?.activeBranch?.id &&
+          branchList.some((b) => b.id === authSession.activeBranch.id)
+            ? authSession.activeBranch.id
+            : branchList[0]?.id || "")
+      );
+      setProducts(json.data.products || []);
+      setStockMap(json.data.stockByBranchProduct || {});
+      setCustomers(json.data.customers || []);
+      setSales(json.data.sales || []);
+      setOffers(json.data.offers || []);
+      setLoyaltyConfig(json.data.loyaltyConfig || null);
+      if (json.data.permissions) setPermissions(json.data.permissions);
+    } catch (err) {
+      if (isAbortError(err) || !isCurrent(requestId)) return;
+      setError(err.message || "Network error while loading POS data.");
+    } finally {
+      if (isCurrent(requestId)) {
+        setLoading(false);
+      }
+    }
+  }, [beginRequest, isCurrent, authSession?.activeBranch?.id]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadPosData(salesQuery, salesStatusFilter);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [salesQuery, salesStatusFilter, loadPosData]);
+
+  function addToCart(product) {
+    setError("");
+    const avail = stockMap[`${selectedBranchId}:${product.id}`] ?? 0;
+    setCart((prev) => {
+      const existing = prev.find((c) => c.productId === product.id);
+      if (existing) {
+        if (existing.quantity + 1 > avail) {
+          setError(`Only ${avail} unit(s) available for ${product.name}.`);
+          return prev;
+        }
+        return prev.map((c) =>
+          c.productId === product.id ? { ...c, quantity: c.quantity + 1 } : c
+        );
+      }
+      if (avail < 1) {
+        setError(`${product.name} is out of stock in the selected branch.`);
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          sku: product.sku,
+          unitPrice: Number(product.sellingPrice || 0),
+          taxRate: Number(product.taxRate || 0),
+          taxInclusive: Boolean(product.taxInclusive),
+          quantity: 1,
+          discountAmount: 0,
+        },
+      ];
+    });
+  }
+
+  function updateCartQty(productId, nextQty) {
+    if (nextQty <= 0) {
+      setCart((prev) => prev.filter((c) => c.productId !== productId));
+      return;
+    }
+    const avail = stockMap[`${selectedBranchId}:${productId}`] ?? 0;
+    if (nextQty > avail) {
+      setError(`Only ${avail} unit(s) available.`);
+      return;
+    }
+    setError("");
+    setCart((prev) =>
+      prev.map((c) => (c.productId === productId ? { ...c, quantity: nextQty } : c))
+    );
+  }
+
+  const subtotalAmount = round2(
+    cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+  );
+  const lineDiscountTotal = round2(
+    cart.reduce((sum, item) => sum + (Number(item.discountAmount) || 0), 0)
+  );
+  const netBeforeOrderDisc = round2(Math.max(0, subtotalAmount - lineDiscountTotal));
+  const parsedOrderDiscount = Math.max(0, Number(orderDiscount || 0));
+  const offerDiscountTotal = round2(
+    appliedOffers.reduce((sum, o) => sum + Number(o.discountAmount || 0), 0)
+  );
+  const combinedOrderLevelDisc = round2(
+    Math.min(netBeforeOrderDisc, parsedOrderDiscount + offerDiscountTotal)
+  );
+  const taxableAmount = round2(Math.max(0, netBeforeOrderDisc - combinedOrderLevelDisc));
+
+  let remainingAlloc = combinedOrderLevelDisc;
+  const computedTaxTotal = round2(
+    cart.reduce((sum, item, idx) => {
+      const lineNet = round2(
+        Math.max(0, item.quantity * item.unitPrice - (Number(item.discountAmount) || 0))
+      );
+      let share = 0;
+      if (netBeforeOrderDisc > 0 && combinedOrderLevelDisc > 0) {
+        share =
+          idx === cart.length - 1
+            ? round2(remainingAlloc)
+            : round2((lineNet / netBeforeOrderDisc) * combinedOrderLevelDisc);
+        share = Math.min(lineNet, Math.max(0, share));
+        remainingAlloc = round2(remainingAlloc - share);
+      }
+      const lineTaxable = round2(Math.max(0, lineNet - share));
+      if (!(item.taxRate > 0)) return sum;
+      const lineTax = item.taxInclusive
+        ? round2(lineTaxable - lineTaxable / (1 + item.taxRate / 100))
+        : round2((lineTaxable * item.taxRate) / 100);
+      return sum + lineTax;
+    }, 0)
+  );
+
+  const totalExclusiveTax = round2(
+    cart.reduce((sum, item, idx) => {
+      if (!(item.taxRate > 0) || item.taxInclusive) return sum;
+      const lineNet = round2(
+        Math.max(0, item.quantity * item.unitPrice - (Number(item.discountAmount) || 0))
+      );
+      const ratio = netBeforeOrderDisc > 0 ? lineNet / netBeforeOrderDisc : 0;
+      const lineTaxable = round2(Math.max(0, lineNet - ratio * combinedOrderLevelDisc));
+      return sum + round2((lineTaxable * item.taxRate) / 100);
+    }, 0)
+  );
+
+  const selectedCustomer = customers.find((c) => c.id === customerId) || null;
+  const loyaltyRedeemValue =
+    selectedCustomer && loyaltyConfig?.isEnabled && redeemPoints > 0
+      ? round2(Number(redeemPoints) * Number(loyaltyConfig.redeemValuePerPoint || 0))
+      : 0;
+  const totalDiscountDisplay = round2(
+    lineDiscountTotal + combinedOrderLevelDisc + loyaltyRedeemValue
+  );
+  const finalTotal = round2(
+    Math.max(0, taxableAmount + totalExclusiveTax - loyaltyRedeemValue)
+  );
+
+  const cartSignature = JSON.stringify(
+    cart.map((c) => ({
+      id: c.productId,
+      q: c.quantity,
+      d: Number(c.discountAmount || 0),
+    }))
+  );
+
+  // Sync delivery state/address when customer changes
+  useEffect(() => {
+    if (!customerId) {
+      setDeliveryState("");
+      setDeliveryAddress("");
+      return;
+    }
+    const cust = customers.find((c) => c.id === customerId);
+    if (cust) {
+      setDeliveryState(cust.state || "");
+      const addrParts = [cust.addressLine1, cust.city, cust.state, cust.postalCode].filter(
+        Boolean
+      );
+      setDeliveryAddress(addrParts.join(", "));
+    }
+  }, [customerId, customers]);
+
+  const productMap = useMemo(
+    () => new Map(products.map((p) => [p.id, p])),
+    [products]
+  );
+
+  const selectedBranch = useMemo(
+    () => branches.find((b) => b.id === selectedBranchId) || null,
+    [branches, selectedBranchId]
+  );
+
+  // Instant pure-JS bill quote (Supplier GSTIN, Place of Supply, Discounts, CGST/SGST/IGST, Loyalty)
+  const liveQuote = useMemo(() => {
+    if (cart.length === 0 || !selectedBranchId) return null;
+
+    const discVal = orderDiscount === "" ? 0 : Math.max(0, Number(orderDiscount) || 0);
+    const activeOfferObjects = appliedOffers
+      .map((applied) => offers.find((o) => o.code === applied.code))
+      .filter(Boolean);
+
+    const billingInput = {
+      items: cart.map((c) => ({
+        productId: c.productId,
+        quantity: c.quantity,
+        discountAmount: Number(c.discountAmount || 0),
+      })),
+      productMap,
+      orderDiscount: discVal,
+      offers: activeOfferObjects,
+      customer: selectedCustomer,
+      business,
+      branch: selectedBranch,
+      gstRegistrations,
+      transactionType,
+      deliveryState: deliveryState || null,
+      billToState: billToState || null,
+      exportDocType,
+      exportDocNumber: exportDocNumber || null,
+      redeemPoints: customerId ? Number(redeemPoints || 0) : 0,
+      loyaltyConfig,
+      canOverrideDiscounts: permissions.canSell,
+    };
+
+    const result = calculateServerBilling(billingInput);
+    if (result.valid) {
+      return { ...result, quoteWarning: null };
+    }
+
+    // If loyalty or discount validation failed mid-input, keep totals visible with an inline warning
+    if (billingInput.redeemPoints > 0) {
+      const fallback = calculateServerBilling({ ...billingInput, redeemPoints: 0 });
+      if (fallback.valid) {
+        return { ...fallback, quoteWarning: result.message };
+      }
+    }
+
+    return { quoteWarning: result.message };
+  }, [
+    cart,
+    selectedBranchId,
+    selectedBranch,
+    productMap,
+    orderDiscount,
+    appliedOffers,
+    offers,
+    selectedCustomer,
+    customerId,
+    business,
+    gstRegistrations,
+    transactionType,
+    deliveryState,
+    billToState,
+    exportDocType,
+    exportDocNumber,
+    redeemPoints,
+    loyaltyConfig,
+    permissions.canSell,
+  ]);
+
+  // Re-evaluate applied promo codes whenever cart items/quantities change
+  useEffect(() => {
+    if (appliedOffers.length === 0) return;
+    if (cart.length === 0) {
+      setAppliedOffers([]);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const updated = [];
+      const removedMessages = [];
+      for (const applied of appliedOffers) {
+        try {
+          const res = await fetch("/api/v1/offers/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              code: applied.code,
+              items: cart.map((c) => ({
+                productId: c.productId,
+                quantity: c.quantity,
+                discountAmount: Number(c.discountAmount || 0),
+              })),
+            }),
+          });
+          const json = await res.json();
+          if (res.ok && json.success) {
+            updated.push({
+              code: json.data.offer.code,
+              name: json.data.offer.name,
+              discountAmount: json.data.discountAmount,
+            });
+          } else {
+            removedMessages.push(json?.error?.message || `Offer ${applied.code} no longer applies.`);
+          }
+        } catch {
+          updated.push(applied);
+        }
+      }
+      if (!cancelled) {
+        setAppliedOffers(updated);
+        if (removedMessages.length > 0) {
+          setError(removedMessages[0]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartSignature]);
+
+  async function handleApplyOffer(codeToApply) {
+    const code = String(codeToApply || offerCodeInput || "").trim().toUpperCase();
+    if (!code || cart.length === 0) return;
+    if (appliedOffers.some((o) => o.code === code)) {
+      setError(`Offer ${code} is already applied.`);
+      return;
+    }
+    setError("");
+    try {
+      const res = await fetch("/api/v1/offers/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code,
+          items: cart.map((c) => ({
+            productId: c.productId,
+            quantity: c.quantity,
+            discountAmount: Number(c.discountAmount || 0),
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json?.error?.message || "Offer is not eligible for this cart.");
+        return;
+      }
+      setAppliedOffers((prev) => [
+        ...prev,
+        {
+          code: json.data.offer.code,
+          name: json.data.offer.name,
+          discountAmount: json.data.discountAmount,
+        },
+      ]);
+      setOfferCodeInput("");
+    } catch {
+      setError("Failed to validate offer.");
+    }
+  }
+
+  async function handleCheckout(saleStatus) {
+    if (submitting || cart.length === 0 || !selectedBranchId) return;
+    const discVal = orderDiscount === "" ? 0 : Number(orderDiscount);
+    if (!Number.isFinite(discVal) || discVal < 0) {
+      setError("Order discount must be a non-negative number.");
+      return;
+    }
+    if (discVal > netBeforeOrderDisc) {
+      setError("Order discount cannot exceed the eligible subtotal.");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+
+    try {
+      const res = await fetch("/api/v1/sales", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branchId: selectedBranchId,
+          customerId: customerId || null,
+          transactionType,
+          deliveryState: deliveryState || null,
+          deliveryAddress: deliveryAddress || null,
+          billToName: billToName || null,
+          billToState: billToState || null,
+          exportDocType,
+          exportDocNumber: exportDocNumber || null,
+          idempotencyKey: `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          status: saleStatus,
+          orderDiscount: discVal,
+          offerCodes: appliedOffers.map((o) => o.code),
+          redeemPoints: customerId ? Number(redeemPoints || 0) : 0,
+          paymentMethod,
+          referenceNumber: referenceNumber || null,
+          notes: notes || null,
+          items: cart.map((c) => ({
+            productId: c.productId,
+            quantity: c.quantity,
+            discountAmount: Number(c.discountAmount || 0),
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json?.error?.message || "Unable to process sale.");
+        return;
+      }
+
+      setFeedback(
+        `Sale ${json.data.sale.saleNumber} (${json.data.sale.status}) recorded.`
+      );
+      setReceiptDetail(json.data);
+      setCart([]);
+      setTransactionType("POS_COUNTER");
+      setBillToName("");
+      setBillToState("");
+      setExportDocType("LUT_BOND");
+      setExportDocNumber("LUT-DECLARED");
+      setOrderDiscount("0");
+      setAppliedOffers([]);
+      setOfferCodeInput("");
+      setRedeemPoints(0);
+      setReferenceNumber("");
+      setNotes("");
+      await loadPosData(salesQuery, salesStatusFilter);
+    } catch {
+      setError("Network error while processing sale.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function openSaleReceipt(saleId) {
+    try {
+      const res = await fetch(`/api/v1/sales/${saleId}`, { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setReceiptDetail(json.data);
+      }
+    } catch {
+      setError("Unable to load receipt.");
+    }
+  }
+
+  async function openReturnModal(saleId) {
+    try {
+      const res = await fetch(`/api/v1/sales/${saleId}`, { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.success) return;
+      const map = {};
+      for (const item of json.data.items || []) {
+        map[item.id] = 0;
+      }
+      setReturnQtyMap(map);
+      setReturnMethod("CASH");
+      setReturnReason("");
+      setReturnDetail(json.data);
+    } catch {
+      setError("Unable to load sale for return.");
+    }
+  }
+
+  async function handleReturnSubmit(e) {
+    e.preventDefault();
+    if (!returnDetail) return;
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const items = Object.entries(returnQtyMap)
+        .filter(([, qty]) => Number(qty) > 0)
+        .map(([saleItemId, qty]) => ({ saleItemId, quantityReturned: Number(qty) }));
+
+      const res = await fetch(`/api/v1/sales/${returnDetail.sale.id}/returns`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idempotencyKey: `ret-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          refundMethod: returnMethod,
+          reason: returnReason || "Customer return",
+          items,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json?.error?.message || "Unable to process return.");
+        return;
+      }
+      setFeedback("Return recorded and stock restored.");
+      setReturnDetail(null);
+      setReceiptDetail(json.data);
+      await loadPosData(salesQuery, salesStatusFilter);
+    } catch {
+      setError("Network error while processing return.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handlePendingAction(saleId, action) {
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await fetch(`/api/v1/sales/${saleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, paymentMethod: "CASH" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setError(json?.error?.message || "Unable to update sale.");
+        return;
+      }
+      setFeedback(`Sale updated (${json.data.sale.status}).`);
+      await loadPosData(salesQuery, salesStatusFilter);
+    } catch {
+      setError("Network error while updating sale.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const filteredProducts = products.filter((p) => {
+    if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) return false;
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [p.name, p.sku, p.barcode]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q));
+  });
+
+  return (
+    <div className="space-y-5">
+      {/* Mode Switch & Branch Selector */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex rounded-xl border border-border bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("pos")}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === "pos" ? "bg-brand-600 text-white" : "text-ink-muted"
+            }`}
+          >
+            POS Counter
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("sales")}
+            className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === "sales" ? "bg-brand-600 text-white" : "text-ink-muted"
+            }`}
+          >
+            Sales &amp; Invoices ({sales.length})
+          </button>
+        </div>
+
+        <select
+          value={selectedBranchId}
+          onChange={(e) => {
+            setSelectedBranchId(e.target.value);
+          }}
+          className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-ink"
+        >
+          {branches.map((b) => (
+            <option key={b.id} value={b.id}>
+              Branch: {b.code} · {b.name}
+              {b.state ? ` (${b.state})` : ""}
+              {b.gstRegistration?.gstin ? ` · ${b.gstRegistration.gstin}` : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {activeTab === "pos" ? (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Product Catalog */}
+          <div className="space-y-4 lg:col-span-7">
+            <input
+              type="search"
+              value={productQuery}
+              onChange={(e) => setProductQuery(e.target.value)}
+              placeholder="Scan barcode or search product by name / SKU..."
+              className="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink shadow-xs"
+            />
+
+            {loading && products.length === 0 ? (
+              <CardSkeleton
+                count={4}
+                columnsClass="grid gap-3 sm:grid-cols-2"
+                heightClass="h-32"
+              />
+            ) : filteredProducts.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-sm text-ink-muted">
+                No matching active products found.
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {filteredProducts.map((p) => {
+                  const avail = stockMap[`${selectedBranchId}:${p.id}`] ?? 0;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => addToCart(p)}
+                      className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 text-left shadow-xs transition hover:border-brand-600"
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-mono text-[11px] text-ink-muted">
+                            {p.sku}
+                          </span>
+                          <Badge tone={avail > 0 ? "success" : "danger"}>
+                            Stock: {avail}
+                          </Badge>
+                        </div>
+                        <div className="mt-1.5 font-bold text-ink">{p.name}</div>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between text-xs">
+                        <span className="text-sm font-bold text-brand-700">
+                          {Number(p.sellingPrice || 0).toFixed(2)}
+                        </span>
+                        <span className="text-ink-muted">
+                          {p.taxRate ? `Tax ${p.taxRate}%` : "No Tax"}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Cart & Billing */}
+          <div className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-xs lg:col-span-5">
+            <h2 className="text-base font-bold text-ink">Current Bill</h2>
+
+            <div>
+              <label className="block text-xs font-semibold text-ink">Customer</label>
+              <select
+                value={customerId}
+                onChange={(e) => setCustomerId(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              >
+                <option value="">Walk-in Customer</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.fullName} ({c.phone})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {cart.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-ink-muted">
+                Tap products on the left to add them to the cart.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {cart.map((item) => (
+                  <div
+                    key={item.productId}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-xs font-bold text-ink">
+                        {item.name}
+                      </div>
+                      <div className="text-[11px] text-ink-muted">
+                        {item.unitPrice.toFixed(2)} &times; {item.quantity}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateCartQty(item.productId, item.quantity - 1)}
+                        className="h-7 w-7 rounded-lg border border-border text-xs font-bold"
+                      >
+                        -
+                      </button>
+                      <span className="w-6 text-center text-xs font-bold">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateCartQty(item.productId, item.quantity + 1)}
+                        className="h-7 w-7 rounded-lg border border-border text-xs font-bold"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-ink">
+                  Order Discount
+                </label>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  value={orderDiscount}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw.startsWith("-")) return;
+                    setOrderDiscount(raw);
+                  }}
+                  onBlur={(e) => {
+                    const raw = e.target.value;
+                    const num = raw === "" ? 0 : Number(raw);
+                    setOrderDiscount(
+                      Number.isFinite(num) && num >= 0 ? String(num) : "0"
+                    );
+                  }}
+                  className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-ink">
+                  Payment Method
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <input
+              type="text"
+              value={referenceNumber}
+              onChange={(e) => setReferenceNumber(e.target.value)}
+              placeholder="Payment Ref # (optional)"
+              className="w-full rounded-xl border border-border px-3 py-2 text-xs"
+            />
+
+            {/* Supply Type & Delivery State for GST Place of Supply */}
+            <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+              <div className="font-semibold text-ink">Supply &amp; Place of Supply</div>
+              <select
+                value={transactionType}
+                onChange={(e) => setTransactionType(e.target.value)}
+                className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+              >
+                <option value="POS_COUNTER">Over the Counter (In-Store Pickup)</option>
+                <option value="DELIVERY">Delivery / Dispatch (Bill-To / Ship-To)</option>
+                <option value="EXPORT">Export / SEZ (Zero-Rated)</option>
+              </select>
+              {transactionType === "DELIVERY" ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                      Ship-To / Delivery State
+                    </label>
+                    <select
+                      value={deliveryState}
+                      onChange={(e) => setDeliveryState(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      <option value="">Same as Supplying Branch</option>
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                      Bill-To State (3rd Party)
+                    </label>
+                    <select
+                      value={billToState}
+                      onChange={(e) => setBillToState(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      <option value="">Same as Ship-To (Direct Delivery)</option>
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : null}
+              {transactionType === "EXPORT" ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                      Export / SEZ Treatment
+                    </label>
+                    <select
+                      value={exportDocType}
+                      onChange={(e) => setExportDocType(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      <option value="LUT_BOND">Under LUT / Bond (0% Zero-Rated)</option>
+                      <option value="IGST_PAID">With Payment of IGST</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                      Supporting Document
+                    </label>
+                    <select
+                      value={exportDocNumber || "LUT-DECLARED"}
+                      onChange={(e) => setExportDocNumber(e.target.value)}
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      {EXPORT_DOC_OPTIONS.map((doc) => (
+                        <option key={doc.value} value={doc.value}>
+                          {doc.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Promotional Offers & Loyalty Redemption */}
+            <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
+              <div className="font-semibold text-ink">Promo Code (Optional)</div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={offerCodeInput}
+                  onChange={(e) => setOfferCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Enter promo code (optional)"
+                  className="flex-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-xs uppercase text-ink"
+                />
+                <button
+                  type="button"
+                  disabled={!offerCodeInput.trim() || cart.length === 0}
+                  onClick={() => handleApplyOffer(offerCodeInput)}
+                  className="rounded-lg bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  Apply
+                </button>
+              </div>
+              {offers.length > 0 ? (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) handleApplyOffer(e.target.value);
+                  }}
+                  className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                >
+                  <option value="">Quick-select active offer...</option>
+                  {offers.map((o) => (
+                    <option key={o.id} value={o.code}>
+                      {o.code} - {o.name} (
+                      {o.discountType === "PERCENTAGE"
+                        ? `${o.discountValue}%`
+                        : `₹${o.discountValue}`}
+                      )
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {appliedOffers.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {appliedOffers.map((o) => (
+                    <span
+                      key={o.code}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800"
+                    >
+                      {o.code} (-{o.discountAmount.toFixed(2)})
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAppliedOffers((prev) =>
+                            prev.filter((item) => item.code !== o.code)
+                          )
+                        }
+                        className="ml-1 text-emerald-900 hover:underline"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              {selectedCustomer && loyaltyConfig?.isEnabled ? (
+                <div className="border-t border-border pt-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-ink">
+                      Loyalty Points (Avail: {selectedCustomer.loyaltyPoints || 0})
+                    </span>
+                    <span className="text-ink-muted">
+                      1 pt = ₹{Number(loyaltyConfig.redeemValuePerPoint || 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={Number(selectedCustomer.loyaltyPoints || 0)}
+                    value={redeemPoints}
+                    onChange={(e) => setRedeemPoints(Math.max(0, Number(e.target.value) || 0))}
+                    placeholder="Points to redeem"
+                    className="mt-1 w-full rounded-lg border border-border px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-1 rounded-xl border border-border bg-surface-muted/40 p-3.5 text-xs">
+              {liveQuote?.valid ? (
+                <div className="mb-2 space-y-0.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
+                  <div>
+                    <span className="font-semibold text-ink">Supplier:</span>{" "}
+                    {business?.name ? `${business.name} · ` : ""}
+                    {branches.find((b) => b.id === selectedBranchId)?.code || "—"} (
+                    {liveQuote.supplierState || "—"})
+                  </div>
+                  <div>
+                    <span className="font-semibold text-ink">Supplier GSTIN:</span>{" "}
+                    <span className="font-mono">{liveQuote.supplierGstin || "Unregistered"}</span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-ink">Supply &amp; PoS:</span>{" "}
+                    {transactionType === "POS_COUNTER"
+                      ? "Over the Counter"
+                      : transactionType === "DELIVERY"
+                        ? "Delivery / Dispatch"
+                        : "Export / SEZ"}{" "}
+                    &rarr; {liveQuote.placeOfSupplyState || "—"} (
+                    {liveQuote.supplyType === "INTER_STATE"
+                      ? "Inter-State · IGST"
+                      : "Intra-State · CGST+SGST"}
+                    )
+                  </div>
+                </div>
+              ) : null}
+              {liveQuote?.quoteWarning ? (
+                <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
+                  {liveQuote.quoteWarning}
+                </div>
+              ) : null}
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>
+                  {(liveQuote?.valid ? liveQuote.subtotalAmount : subtotalAmount).toFixed(2)}
+                </span>
+              </div>
+              {(liveQuote?.valid ? liveQuote.totalDiscount : totalDiscountDisplay) > 0 ? (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Total Discounts</span>
+                  <span>
+                    -{(liveQuote?.valid ? liveQuote.totalDiscount : totalDiscountDisplay).toFixed(2)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex justify-between text-ink-muted">
+                <span>Taxable Value</span>
+                <span>
+                  {(liveQuote?.valid ? liveQuote.taxableValue : taxableAmount).toFixed(2)}
+                </span>
+              </div>
+              {liveQuote?.valid ? (
+                liveQuote.supplyType === "INTER_STATE" ? (
+                  <div className="flex justify-between">
+                    <span>IGST</span>
+                    <span>{liveQuote.igstAmount.toFixed(2)}</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between">
+                      <span>CGST</span>
+                      <span>{liveQuote.cgstAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>SGST</span>
+                      <span>{liveQuote.sgstAmount.toFixed(2)}</span>
+                    </div>
+                  </>
+                )
+              ) : (
+                <div className="flex justify-between">
+                  <span>Tax</span>
+                  <span>{computedTaxTotal.toFixed(2)}</span>
+                </div>
+              )}
+              {(liveQuote?.valid ? liveQuote.redeemDiscount : loyaltyRedeemValue) > 0 ? (
+                <div className="flex justify-between text-amber-700">
+                  <span>Loyalty Redemption ({redeemPoints} pts)</span>
+                  <span>
+                    -{(liveQuote?.valid ? liveQuote.redeemDiscount : loyaltyRedeemValue).toFixed(2)}
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-ink">
+                <span>Grand Total</span>
+                <span>{(liveQuote?.valid ? liveQuote.totalAmount : finalTotal).toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={submitting || cart.length === 0}
+                onClick={() => handleCheckout("PENDING")}
+                className="rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-ink hover:bg-surface-muted disabled:opacity-50"
+              >
+                Hold (Pending)
+              </button>
+              <button
+                type="button"
+                disabled={submitting || cart.length === 0}
+                onClick={() => handleCheckout("COMPLETED")}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50"
+              >
+                {submitting ? <Spinner size="xs" /> : null}
+                {submitting ? "Processing..." : "Complete Sale"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* Sales & Invoices Tab */
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:grid-cols-2">
+            <input
+              type="search"
+              value={salesQuery}
+              onChange={(e) => setSalesQuery(e.target.value)}
+              placeholder="Search Sale #, Invoice #, or Customer..."
+              className="rounded-xl border border-border px-3.5 py-2 text-sm"
+            />
+            <select
+              value={salesStatusFilter}
+              onChange={(e) => setSalesStatusFilter(e.target.value)}
+              className="rounded-xl border border-border px-3.5 py-2 text-sm"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="PENDING">Pending</option>
+              <option value="PARTIALLY_RETURNED">Partially Returned</option>
+              <option value="RETURNED">Returned</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-border text-left text-sm">
+                <thead className="bg-surface-muted/60 text-xs font-semibold uppercase text-ink-muted">
+                  <tr>
+                    <th className="px-5 py-3.5">Sale / Invoice</th>
+                    <th className="px-5 py-3.5">Customer &amp; Branch</th>
+                    <th className="px-5 py-3.5">Total / Paid</th>
+                    <th className="px-5 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {sales.map((s) => (
+                    <tr key={s.id}>
+                      <td className="px-5 py-3.5 font-mono text-xs">
+                        <div className="font-bold text-ink">{s.saleNumber}</div>
+                        <div className="text-ink-muted">{s.invoiceNumber}</div>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs">
+                        <div className="font-semibold text-ink">
+                          {s.customerName || "Walk-in Customer"}
+                        </div>
+                        <div className="text-ink-muted">{s.branch?.code}</div>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs">
+                        <div className="font-bold text-ink">
+                          {Number(s.totalAmount).toFixed(2)}
+                        </div>
+                        <div className="text-ink-muted">
+                          Paid: {Number(s.paidAmount).toFixed(2)}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <Badge
+                          tone={
+                            s.status === "COMPLETED"
+                              ? "success"
+                              : s.status === "PENDING"
+                                ? "aqua"
+                                : "neutral"
+                          }
+                        >
+                          {s.status}
+                        </Badge>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openSaleReceipt(s.id)}
+                            className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-ink"
+                          >
+                            Receipt
+                          </button>
+                          {s.status === "PENDING" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handlePendingAction(s.id, "COMPLETE")}
+                                className="rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white"
+                              >
+                                Complete
+                              </button>
+                              {permissions.canRefund ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handlePendingAction(s.id, "CANCEL")}
+                                  className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-danger-700"
+                                >
+                                  Cancel
+                                </button>
+                              ) : null}
+                            </>
+                          ) : null}
+                          {["COMPLETED", "PARTIALLY_RETURNED"].includes(s.status) &&
+                          permissions.canRefund ? (
+                            <button
+                              type="button"
+                              onClick={() => openReturnModal(s.id)}
+                              className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-brand-700"
+                            >
+                              Return
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt / GST Tax Invoice Modal */}
+      <PosGstInvoiceView
+        detail={receiptDetail}
+        business={business}
+        onClose={() => setReceiptDetail(null)}
+      />
+
+      {/* Return Modal */}
+      {returnDetail ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
+            <h3 className="text-lg font-bold text-ink">
+              Process Return · {returnDetail.sale.saleNumber}
+            </h3>
+            <form onSubmit={handleReturnSubmit} className="mt-4 space-y-3">
+              {(returnDetail.items || [])
+                .filter((i) => i.quantity - i.quantityReturned > 0)
+                .map((i) => {
+                  const max = i.quantity - i.quantityReturned;
+                  return (
+                    <div key={i.id} className="flex items-center justify-between gap-3">
+                      <div className="text-xs">
+                        <div className="font-semibold text-ink">{i.product?.name}</div>
+                        <div className="text-ink-muted">Returnable: {max}</div>
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        max={max}
+                        value={returnQtyMap[i.id] ?? 0}
+                        onChange={(e) =>
+                          setReturnQtyMap({
+                            ...returnQtyMap,
+                            [i.id]: Number(e.target.value) || 0,
+                          })
+                        }
+                        className="w-24 rounded-lg border border-border px-2.5 py-1.5 text-sm"
+                      />
+                    </div>
+                  );
+                })}
+              <select
+                value={returnMethod}
+                onChange={(e) => setReturnMethod(e.target.value)}
+                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
+              >
+                <option value="CASH">Cash Refund</option>
+                <option value="UPI">UPI Refund</option>
+                <option value="CARD">Card Refund</option>
+                <option value="OTHER">Store Credit / Other</option>
+              </select>
+              <input
+                type="text"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Reason for return"
+                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
+              />
+              <div className="flex justify-end gap-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setReturnDetail(null)}
+                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+                >
+                  Confirm Return &amp; Restore Stock
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

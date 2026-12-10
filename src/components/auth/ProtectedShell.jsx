@@ -1,0 +1,892 @@
+"use client";
+
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { ROLE_LABELS, USER_ROLES, getNavigationForUser } from "@/lib/auth/rbac";
+import { getFirebaseAuth } from "@/lib/firebase/auth";
+import { signOut } from "firebase/auth";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { BusinessInspectionBanner } from "@/components/workspace/BusinessInspectionBanner";
+import { WorkspaceSwitcher } from "@/components/workspace/WorkspaceSwitcher";
+import { DashboardAnnouncementBanners } from "@/components/dashboard/DashboardAnnouncementBanners";
+import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
+import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
+import { Skeleton } from "@/components/ui/LoadingState";
+import { useBodyScrollLock } from "@/components/ui/OverlayShell";
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
+
+const sidebarScrollMemory = new Map();
+const ProtectedShellContext = createContext(null);
+
+function readSavedSidebarScroll(scopeKey) {
+  if (sidebarScrollMemory.has(scopeKey)) {
+    return sidebarScrollMemory.get(scopeKey) || 0;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(`vv_sidebar_scroll:${scopeKey}`);
+      const parsed = raw ? Number(raw) : 0;
+      if (Number.isFinite(parsed) && parsed > 0) {
+        sidebarScrollMemory.set(scopeKey, parsed);
+        return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return 0;
+}
+
+function writeSavedSidebarScroll(scopeKey, top) {
+  const safeTop = Math.max(0, Number(top) || 0);
+  sidebarScrollMemory.set(scopeKey, safeTop);
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(`vv_sidebar_scroll:${scopeKey}`, String(safeTop));
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+const GROUP_TITLE_KEYS = {
+  "Platform Governance": "navigation.groups.platformGovernance",
+  "Retail & Operations": "navigation.groups.retailOperations",
+  "Catalog & Inventory": "navigation.groups.catalogInventory",
+  "Finance & Analytics": "navigation.groups.financeAnalytics",
+  Administration: "navigation.groups.administration",
+  Workspace: "navigation.items.workspace",
+};
+
+const HREF_LABEL_KEYS = {
+  "/admin": "navigation.items.platformOverview",
+  "/admin/businesses": "navigation.items.businesses",
+  "/admin/subscriptions": "navigation.items.subscriptions",
+  "/admin/billing": "navigation.items.billingInvoices",
+  "/admin/support": "navigation.items.supportAnnouncements",
+  "/admin/users": "navigation.items.users",
+  "/admin/activity": "navigation.items.systemActivity",
+  "/admin/roles": "navigation.items.rolesPermissions",
+  "/dashboard": "navigation.items.businessDashboard",
+  "/dashboard/pos": "navigation.items.posBilling",
+  "/dashboard/customers": "navigation.items.customers",
+  "/dashboard/offers": "navigation.items.offersLoyalty",
+  "/dashboard/products": "navigation.items.products",
+  "/dashboard/inventory": "navigation.items.inventory",
+  "/dashboard/suppliers": "navigation.items.suppliers",
+  "/dashboard/purchases": "navigation.items.purchases",
+  "/dashboard/expenses": "navigation.items.expenses",
+  "/dashboard/reports": "navigation.items.reports",
+  "/dashboard/business": "navigation.items.businessManagement",
+  "/dashboard/branch": "navigation.items.branchManagement",
+  "/dashboard/employees": "navigation.items.employees",
+  "/dashboard/subscription": "navigation.items.subscription",
+  "/dashboard/support": "navigation.items.support",
+  "/dashboard/notifications": "navigation.items.notifications",
+  "/dashboard/workspace": "navigation.items.workspace",
+};
+
+const ROUTE_HEADER_KEYS = {
+  "/admin": { title: "superAdmin.overviewTitle", subtitle: "superAdmin.overviewSubtitle" },
+  "/admin/businesses": { title: "superAdmin.registeredBusinessesTitle", subtitle: "superAdmin.registeredBusinessesSubtitle" },
+  "/admin/subscriptions": { title: "subscriptions.title", subtitle: "subscriptions.subtitle" },
+  "/admin/billing": { title: "billing.title", subtitle: "billing.subtitle" },
+  "/admin/support": { title: "support.title", subtitle: "support.subtitle" },
+  "/dashboard": { title: "dashboard.title", subtitle: "dashboard.subtitle" },
+  "/dashboard/pos": { title: "sales.title", subtitle: "sales.subtitle" },
+  "/dashboard/customers": { title: "customers.title", subtitle: "customers.subtitle" },
+  "/dashboard/offers": { title: "offers.title", subtitle: "offers.subtitle" },
+  "/dashboard/products": { title: "products.title", subtitle: "products.subtitle" },
+  "/dashboard/inventory": { title: "inventory.title", subtitle: "inventory.subtitle" },
+  "/dashboard/purchases": { title: "purchases.title", subtitle: "purchases.subtitle" },
+  "/dashboard/expenses": { title: "expenses.title", subtitle: "expenses.subtitle" },
+  "/dashboard/reports": { title: "reports.title", subtitle: "reports.subtitle" },
+  "/dashboard/business": { title: "business.title", subtitle: "business.subtitle" },
+  "/dashboard/branch": { title: "branches.title", subtitle: "branches.subtitle" },
+  "/dashboard/employees": { title: "employees.title", subtitle: "employees.subtitle" },
+  "/dashboard/support": { title: "businessSupport.title", subtitle: "businessSupport.subtitle" },
+  "/dashboard/notifications": { title: "notifications.title", subtitle: "notifications.subtitle" },
+};
+
+const NAV_GROUPS = [
+  {
+    title: "Platform Governance",
+    hrefs: [
+      "/admin",
+      "/admin/businesses",
+      "/admin/subscriptions",
+      "/admin/billing",
+      "/admin/support",
+      "/admin/users",
+      "/admin/roles",
+      "/admin/activity",
+    ],
+  },
+  {
+    title: "Retail & Operations",
+    hrefs: [
+      "/dashboard",
+      "/dashboard/pos",
+      "/dashboard/customers",
+      "/dashboard/offers",
+    ],
+  },
+  {
+    title: "Catalog & Inventory",
+    hrefs: [
+      "/dashboard/products",
+      "/dashboard/inventory",
+      "/dashboard/suppliers",
+      "/dashboard/purchases",
+    ],
+  },
+  {
+    title: "Finance & Analytics",
+    hrefs: ["/dashboard/expenses", "/dashboard/reports"],
+  },
+  {
+    title: "Administration",
+    hrefs: [
+      "/dashboard/business",
+      "/dashboard/branch",
+      "/dashboard/employees",
+      "/dashboard/subscription",
+      "/dashboard/support",
+      "/dashboard/notifications",
+      "/dashboard/workspace",
+    ],
+  },
+];
+
+function NavIcon({ href, active }) {
+  const cls = `h-4 w-4 shrink-0 transition-colors duration-150 ${
+    active ? "text-white" : "text-ink-subtle group-hover:text-brand-600"
+  }`;
+
+  switch (href) {
+    case "/admin":
+    case "/dashboard":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
+        </svg>
+      );
+    case "/dashboard/pos":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-1.5 6h13M10 21a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z" />
+        </svg>
+      );
+    case "/dashboard/customers":
+    case "/admin/users":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8zm13 10v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75" />
+        </svg>
+      );
+    case "/dashboard/offers":
+    case "/admin/subscriptions":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6L12 2z" />
+        </svg>
+      );
+    case "/dashboard/products":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12" />
+        </svg>
+      );
+    case "/dashboard/inventory":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+      );
+    case "/dashboard/suppliers":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M1 3h15v13H1zM16 8h4l3 3v5h-7V8zm-10.5 13a2.5 2.5 0 100-5 2.5 2.5 0 000 5zm13 0a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+        </svg>
+      );
+    case "/dashboard/purchases":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+        </svg>
+      );
+    case "/dashboard/expenses":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 12V7H5a2 2 0 010-4h14v4M3 5v14a2 2 0 002 2h16v-5M18 12a2 2 0 100 4 2 2 0 000-4z" />
+        </svg>
+      );
+    case "/dashboard/reports":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M18 20V10M12 20V4M6 20v-6" />
+        </svg>
+      );
+    case "/dashboard/business":
+    case "/admin/businesses":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
+        </svg>
+      );
+    case "/dashboard/branch":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-5.33-6-10a6 6 0 1112 0c0 4.67-6 10-6 10z" />
+          <circle cx="12" cy="11" r="2" />
+        </svg>
+      );
+    case "/dashboard/employees":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m7.5-10a4 4 0 100-8 4 4 0 000 8zm6.5 3l2 2 4-4" />
+        </svg>
+      );
+    case "/admin/activity":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </svg>
+      );
+    case "/admin/roles":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      );
+    case "/dashboard/notifications":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
+        </svg>
+      );
+    case "/dashboard/subscription":
+    case "/admin/billing":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M2 10h20" />
+        </svg>
+      );
+    case "/admin/support":
+    case "/dashboard/support":
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+      );
+  }
+}
+
+function getInitials(label) {
+  const words = String(label || "VV")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+}
+
+export function ProtectedShell(props) {
+  const shellContext = useContext(ProtectedShellContext);
+
+  if (shellContext) {
+    return <NestedProtectedShell {...props} shellContext={shellContext} />;
+  }
+
+  return <ProtectedShellLayout {...props} />;
+}
+
+function NestedProtectedShell({ pageTitle, pageSubtitle, children, shellContext }) {
+  const pathname = usePathname();
+
+  useLayoutEffect(() => {
+    shellContext.registerPageHeader(pathname, pageTitle, pageSubtitle);
+  }, [shellContext, pathname, pageTitle, pageSubtitle]);
+
+  return children;
+}
+
+function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle, children }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { t, translateRole } = useTranslation();
+  const { session: authSession, syncSession, refreshSession, clearSession } = useAuth();
+  const [registeredPageHeader, setRegisteredPageHeader] = useState(null);
+  const shellContext = useMemo(
+    () => ({
+      registerPageHeader: (route, title, subtitle) => {
+        setRegisteredPageHeader({ route, title, subtitle });
+      },
+    }),
+    []
+  );
+  const session = authSession || serverSession;
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [switchingBranch, setSwitchingBranch] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifLoaded, setNotifLoaded] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [recentNotifs, setRecentNotifs] = useState([]);
+
+  useEffect(() => {
+    if (serverSession) {
+      syncSession(serverSession);
+    }
+  }, [serverSession, syncSession]);
+
+  // Reset cached bell notifications when active business changes
+  useEffect(() => {
+    setNotifLoaded(false);
+    setUnreadCount(0);
+    setRecentNotifs([]);
+  }, [session.business?.id]);
+
+  const navItems = getNavigationForUser(
+    session.user.role,
+    session.user.permissions,
+    session.user.modulePermissions || null
+  );
+
+  const groupedNav = useMemo(() => {
+    const byHref = new Map(navItems.map((item) => [item.href, item]));
+    const used = new Set();
+    const groups = [];
+
+    for (const group of NAV_GROUPS) {
+      const items = group.hrefs
+        .map((href) => {
+          const found = byHref.get(href);
+          if (found) used.add(href);
+          return found;
+        })
+        .filter(Boolean);
+      if (items.length > 0) {
+        groups.push({ title: group.title, items });
+      }
+    }
+
+    const remaining = navItems.filter((item) => !used.has(item.href));
+    if (remaining.length > 0) {
+      groups.push({ title: "Workspace", items: remaining });
+    }
+    return groups;
+  }, [navItems]);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileNavOpen(false);
+    setNotifOpen(false);
+  }, [pathname]);
+
+  const desktopNavRef = useRef(null);
+  const mobileNavRef = useRef(null);
+  const sidebarScopeKey =
+    session.user?.role === USER_ROLES.SUPER_ADMIN && !session.business
+      ? "admin"
+      : "business";
+
+  useBodyScrollLock(mobileNavOpen);
+
+  useLayoutEffect(() => {
+    const el = desktopNavRef.current;
+    if (!el) return;
+    const saved = readSavedSidebarScroll(sidebarScopeKey);
+    if (saved > 0) {
+      el.scrollTop = saved;
+      return;
+    }
+    const activeEl = el.querySelector('[data-nav-active="true"]');
+    if (activeEl && typeof activeEl.scrollIntoView === "function") {
+      activeEl.scrollIntoView({ block: "nearest" });
+    }
+  }, [sidebarScopeKey, pathname, groupedNav.length]);
+
+  useLayoutEffect(() => {
+    if (!mobileNavOpen) return;
+    const el = mobileNavRef.current;
+    if (!el) return;
+    const saved = readSavedSidebarScroll(sidebarScopeKey);
+    if (saved > 0) {
+      el.scrollTop = saved;
+    } else {
+      const activeEl = el.querySelector('[data-nav-active="true"]');
+      if (activeEl && typeof activeEl.scrollIntoView === "function") {
+        activeEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+  }, [mobileNavOpen, sidebarScopeKey]);
+
+  const canUseNotifications = Boolean(
+    session.business?.id || session.user?.role === USER_ROLES.SUPER_ADMIN
+  );
+
+  // Fetch notifications only when the user explicitly clicks the bell icon, and cache in state
+  const handleToggleNotifications = async () => {
+    const nextOpen = !notifOpen;
+    setNotifOpen(nextOpen);
+    if (!nextOpen || notifLoaded || notifLoading || !canUseNotifications) {
+      return;
+    }
+    setNotifLoading(true);
+    try {
+      const res = await fetch("/api/v1/notifications?limit=5", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json?.success) {
+        setUnreadCount(json.data.unreadCount ?? 0);
+        setRecentNotifs(json.data.notifications || []);
+        setNotifLoaded(true);
+      }
+    } catch {
+      // Ignore transient offline errors
+    } finally {
+      setNotifLoading(false);
+    }
+  };
+
+  const handleNotificationClick = async (n) => {
+    setNotifOpen(false);
+    if (!n.isRead) {
+      setRecentNotifs((prev) =>
+        prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      fetch(`/api/v1/notifications/${n.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isRead: true }),
+      }).catch(() => null);
+    }
+
+    const isSuperAdminInbox =
+      session.user?.role === USER_ROLES.SUPER_ADMIN && !session.business?.id;
+    const rawUrl = typeof n.actionUrl === "string" ? n.actionUrl : "";
+    const safeTarget = isSuperAdminInbox
+      ? rawUrl.startsWith("/admin/")
+        ? rawUrl
+        : "/admin/support"
+      : rawUrl.startsWith("/dashboard/")
+      ? rawUrl
+      : `/dashboard/notifications/${n.id}`;
+
+    router.push(safeTarget);
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await signOut(getFirebaseAuth()).catch(() => null);
+      await fetch("/api/v1/auth/logout", { method: "POST" });
+      clearSession();
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const handleBranchSwitch = async (branchId) => {
+    const currentSelection =
+      session.branchScope === "ALL" ? "ALL" : session.activeBranch?.id || "";
+    if (!branchId || branchId === currentSelection) return;
+    setSwitchingBranch(true);
+    try {
+      const res = await fetch("/api/v1/auth/switch-branch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ branchId }),
+      });
+      if (res.ok) {
+        await refreshSession();
+        router.refresh();
+      }
+    } finally {
+      setSwitchingBranch(false);
+    }
+  };
+
+  const routeHeader = ROUTE_HEADER_KEYS[pathname] || null;
+  const currentPageHeader =
+    registeredPageHeader?.route === pathname ? registeredPageHeader : null;
+  const resolvedPageTitle = routeHeader
+    ? t(routeHeader.title, pageTitle)
+    : currentPageHeader?.title || pageTitle;
+  const resolvedPageSubtitle = routeHeader
+    ? t(routeHeader.subtitle, pageSubtitle)
+    : currentPageHeader?.subtitle || pageSubtitle;
+
+  const businessTitle = session.business ? session.business.name : t("navigation.workspace.superAdminConsole", "Platform Admin");
+  const businessInitials = getInitials(businessTitle);
+  const settingsHref =
+    session.user.role === USER_ROLES.SUPER_ADMIN
+      ? "/admin"
+      : session.user.role === USER_ROLES.BUSINESS_OWNER ||
+        session.user.role === USER_ROLES.BUSINESS_ADMIN
+      ? "/dashboard/business"
+      : "/dashboard/workspace";
+
+  const isRouteActive = (href) => {
+    if (pathname === href) return true;
+    if (href === "/dashboard" || href === "/admin") return false;
+    return pathname.startsWith(`${href}/`);
+  };
+
+  const renderSidebar = (navRef) => (
+    <div className="flex h-full flex-col bg-surface">
+      {/* Top Business Header + Branch Selector */}
+      <div className="shrink-0 border-b border-border/80 px-4 pt-4 pb-3.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-extrabold text-white shadow-xs">
+              {businessInitials}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-ink">{businessTitle}</p>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-subtle">
+                <span className="h-1.5 w-1.5 rounded-full bg-success-600" />
+                <span className="truncate">
+                  {translateRole(session.user.role)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close sidebar"
+            className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-subtle lg:hidden"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Branch Selector */}
+        {session.authorizedBranches?.length > 1 ? (
+          <div className="relative mt-3">
+            <select
+              aria-label="Active branch"
+              disabled={switchingBranch}
+              value={session.branchScope === "ALL" ? "ALL" : session.activeBranch?.id || ""}
+              onChange={(e) => handleBranchSwitch(e.target.value)}
+              className="w-full cursor-pointer appearance-none rounded-xl border border-border bg-surface-muted py-2 pr-8 pl-3 text-xs font-semibold text-ink transition-colors hover:border-brand-200 focus:border-brand-600 focus:outline-none"
+            >
+              {session.user.role === USER_ROLES.BUSINESS_OWNER ||
+              session.user.role === USER_ROLES.BUSINESS_ADMIN ? (
+                <option value="ALL">All Branches</option>
+              ) : null}
+              {session.authorizedBranches.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name} ({branch.code})
+                </option>
+              ))}
+            </select>
+            <svg
+              className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
+            </svg>
+          </div>
+        ) : session.activeBranch ? (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-surface-muted px-3 py-2 text-xs font-semibold text-ink">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-coral-500" />
+            <span className="truncate">
+              {session.activeBranch.name} ({session.activeBranch.code})
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Scrollable Grouped Navigation */}
+      <nav
+        ref={navRef}
+        onScroll={(e) => writeSavedSidebarScroll(sidebarScopeKey, e.currentTarget.scrollTop)}
+        onClickCapture={() => {
+          if (navRef?.current) {
+            writeSavedSidebarScroll(sidebarScopeKey, navRef.current.scrollTop);
+          }
+        }}
+        aria-label="Sidebar navigation"
+        className="sidebar-scroll flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4"
+      >
+        {groupedNav.map((group, idx) => (
+          <div
+            key={group.title}
+            className={idx > 0 ? "border-t border-border/60 pt-4" : ""}
+          >
+            <p className="mb-1.5 px-2.5 text-[10px] font-bold tracking-wider text-ink-subtle uppercase">
+              {GROUP_TITLE_KEYS[group.title] ? t(GROUP_TITLE_KEYS[group.title], group.title) : group.title}
+            </p>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const active = isRouteActive(item.href);
+                const label = HREF_LABEL_KEYS[item.href] ? t(HREF_LABEL_KEYS[item.href], item.label) : item.label;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    data-nav-active={active ? "true" : undefined}
+                    aria-current={active ? "page" : undefined}
+                    className={`group flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all duration-150 ${
+                      active
+                        ? "bg-gradient-to-r from-brand-600 to-brand-500 text-white shadow-xs"
+                        : "text-ink-muted hover:bg-brand-50 hover:text-brand-700"
+                    }`}
+                  >
+                    <NavIcon href={item.href} active={active} />
+                    <span className="min-w-0 leading-snug break-words">{label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Unified Workspace Switcher */}
+      <WorkspaceSwitcher session={session} />
+
+      {/* Bottom Business Profile & Settings Section */}
+      <div className="shrink-0 border-t border-border bg-surface p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-xs font-bold text-ink">
+              {getInitials(session.user.fullName)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-ink">
+                {session.user.fullName}
+              </p>
+              <p className="truncate text-[11px] text-ink-subtle">
+                {session.business ? "Merchant Console" : "Super Admin"}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            href={settingsHref}
+            title="Workspace Settings"
+            aria-label="Workspace Settings"
+            className="rounded-lg p-1.5 text-ink-subtle transition-colors hover:bg-brand-50 hover:text-brand-700"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+              />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <ProtectedShellContext.Provider value={shellContext}>
+    <div className="min-h-screen bg-surface-muted">
+      {/* Desktop Fixed Left Sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-surface lg:block">
+        {renderSidebar(desktopNavRef)}
+      </aside>
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileNavOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-ink/40 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[82vw] border-r border-border bg-surface shadow-xl">
+            {renderSidebar(mobileNavRef)}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Content Wrapper */}
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-64">
+        <BusinessInspectionBanner impersonation={session.impersonation} />
+
+        {/* Top Utility Header */}
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-border bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-muted hover:bg-brand-50 hover:text-brand-700 lg:hidden"
+            >
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
+            <div className="hidden items-center gap-2 text-xs text-ink-subtle sm:flex">
+              <span className="font-bold text-ink">{t("common.appName", "Vaniga Valagam")}</span>
+              <span>/</span>
+              <span className="truncate font-medium text-ink-muted">{resolvedPageTitle}</span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            {canUseNotifications ? (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Notifications"
+                  onClick={handleToggleNotifications}
+                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+                >
+                  <svg
+                    className="h-4.5 w-4.5"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.9}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"
+                    />
+                  </svg>
+                  {unreadCount > 0 ? (
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white">
+                      {unreadCount > 99 ? "99+" : unreadCount}
+                    </span>
+                  ) : null}
+                </button>
+
+                {notifOpen ? (
+                  <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border bg-surface p-3 shadow-xl">
+                    <div className="flex items-center justify-between border-b border-border pb-2">
+                      <span className="text-xs font-bold text-ink">
+                        {t("notifications.title", "Notifications")} ({t("notifications.unreadCount", { count: unreadCount })})
+                      </span>
+                      {session.business?.id ? (
+                        <Link
+                          href="/dashboard/notifications"
+                          className="text-xs font-semibold text-brand-700 hover:underline"
+                        >
+                          {t("notifications.viewAll", "View all")}
+                        </Link>
+                      ) : null}
+                    </div>
+                    <div className="mt-2 max-h-64 space-y-1.5 overflow-y-auto overscroll-contain">
+                      {notifLoading ? (
+                        <div className="space-y-2 py-2">
+                          <Skeleton className="h-10 w-full rounded-xl" />
+                          <Skeleton className="h-10 w-full rounded-xl" />
+                        </div>
+                      ) : recentNotifs.length === 0 ? (
+                        <p className="py-4 text-center text-xs text-ink-subtle">
+                          No notifications yet.
+                        </p>
+                      ) : (
+                        recentNotifs.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => handleNotificationClick(n)}
+                            className={`block w-full rounded-xl p-2 text-left text-xs transition-colors hover:bg-brand-50 ${
+                              n.isRead ? "bg-surface" : "bg-brand-50/50"
+                            }`}
+                          >
+                            <div className="font-semibold text-ink">{n.title}</div>
+                            <div className="mt-0.5 line-clamp-2 text-[11px] text-ink-muted">
+                              {n.message}
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {session.user.role !== USER_ROLES.SUPER_ADMIN &&
+            session.user.permissions?.includes("pos:write") ? (
+              <Button href="/dashboard/pos" variant="primary" size="sm">
+                {t("common.posTerminal", "POS Terminal")}
+              </Button>
+            ) : null}
+            <HeaderPreferences compact />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              className={loggingOut ? "pointer-events-none opacity-70" : ""}
+            >
+              {loggingOut ? t("common.signingOut", "Signing out...") : t("common.logout", "Logout")}
+            </Button>
+          </div>
+          <ErrorIndicatorLine />
+        </header>
+
+        {/* Page Header + Content */}
+        <main className="min-w-0 flex-1 px-4 py-7 sm:px-6 lg:px-8">
+          <div
+            key={
+              session.business?.id
+                ? `${session.business.id}:${session.branchScope === "ALL" ? "ALL" : session.activeBranch?.id || "NONE"}`
+                : "admin"
+            }
+            className="mx-auto min-w-0 max-w-7xl"
+          >
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+              <div className="min-w-0 flex-1">
+                <Badge tone="brand">
+                  {translateRole(session.user.role)}
+                </Badge>
+                <h1 className="mt-2 break-words text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
+                  {resolvedPageTitle}
+                </h1>
+                <p className="mt-1 break-words text-sm text-ink-muted">{resolvedPageSubtitle}</p>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-surface px-4 py-2.5 text-xs shadow-xs">
+                <p className="font-bold text-ink">{session.user.fullName}</p>
+                <p className="mt-0.5 text-ink-muted">{session.user.email}</p>
+              </div>
+            </div>
+
+            {pathname?.startsWith("/dashboard") && session?.business?.id ? (
+              <DashboardAnnouncementBanners businessId={session.business.id} />
+            ) : null}
+
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+    </ProtectedShellContext.Provider>
+  );
+}

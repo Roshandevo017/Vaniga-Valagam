@@ -1,0 +1,294 @@
+import crypto from "node:crypto";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { AUTH_CONFIG } from "./config";
+import { signSessionToken, verifySessionToken } from "./crypto";
+import { getDefaultRouteForRole, USER_ROLES } from "./rbac";
+import { isSessionRevoked, resolveAuthContextByUid, resolveImpersonationContext } from "./store";
+
+export function isBusinessWideRole(role) {
+  return (
+    role === USER_ROLES.BUSINESS_OWNER || role === USER_ROLES.BUSINESS_ADMIN
+  );
+}
+
+export function resolveBranchSelection(authContext, requestedBranchId = null) {
+  const branches = authContext?.authorizedBranches || [];
+  const businessWide = isBusinessWideRole(authContext?.user?.role);
+  const raw = requestedBranchId ? String(requestedBranchId).trim() : "";
+
+  if (raw.toUpperCase() === "ALL" && businessWide && branches.length > 0) {
+    return {
+      activeBranchId: "ALL",
+      activeBranch: null,
+      branchScope: "ALL",
+    };
+  }
+
+  if (raw && raw.toUpperCase() !== "ALL") {
+    const matched = branches.find((b) => b.id === raw);
+    if (matched) {
+      return {
+        activeBranchId: matched.id,
+        activeBranch: matched,
+        branchScope: "SINGLE",
+      };
+    }
+  }
+
+  const fallback = branches[0] || null;
+  return {
+    activeBranchId: fallback?.id || null,
+    activeBranch: fallback,
+    branchScope: fallback ? "SINGLE" : "NONE",
+  };
+}
+
+/**
+ * Authoritative server-side branch scope resolver for APIs.
+ * Never treats missing branchId as "all" when a specific branch is active.
+ */
+export function resolveEffectiveBranchScope(session, requestedBranchId = null) {
+  const authorizedBranches = session?.authorizedBranches || [];
+  const authorizedIds = authorizedBranches.map((b) => b.id);
+  const businessWide = isBusinessWideRole(session?.user?.role);
+  const raw = requestedBranchId ? String(requestedBranchId).trim() : "";
+  const wantsAll = raw.toLowerCase() === "all";
+
+  if (raw && !wantsAll) {
+    if (!authorizedIds.includes(raw)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "FORBIDDEN",
+        message: "You do not have access to the requested branch.",
+      };
+    }
+    return {
+      ok: true,
+      branchId: raw,
+      restrictToAuthorized: true,
+      authorizedBranchIds: [raw],
+      branchScope: "SINGLE",
+    };
+  }
+
+  // When a specific branch is selected in the active session, enforce it across APIs
+  // even if a client passes branchId="" or branchId="all" by default.
+  if (session?.branchScope !== "ALL" && session?.activeBranch?.id) {
+    return {
+      ok: true,
+      branchId: session.activeBranch.id,
+      restrictToAuthorized: true,
+      authorizedBranchIds: [session.activeBranch.id],
+      branchScope: "SINGLE",
+    };
+  }
+
+  if (session?.branchScope === "ALL" && businessWide && authorizedIds.length > 0) {
+    return {
+      ok: true,
+      branchId: "all",
+      restrictToAuthorized: false,
+      authorizedBranchIds: authorizedIds,
+      branchScope: "ALL",
+    };
+  }
+
+  // Fail closed when no active branch is selected and user is not in business-wide ALL scope
+  return {
+    ok: true,
+    branchId: null,
+    restrictToAuthorized: true,
+    authorizedBranchIds: [],
+    branchScope: "NONE",
+  };
+}
+
+export function apiSuccess(data, status = 200) {
+  return NextResponse.json(
+    {
+      success: true,
+      data,
+      meta: {
+        requestId: `req_${crypto.randomUUID().slice(0, 12)}`,
+        timestamp: new Date().toISOString(),
+      },
+    },
+    { status }
+  );
+}
+
+export function apiError(code, message, status = 400, details = undefined) {
+  return NextResponse.json(
+    {
+      success: false,
+      error: {
+        code,
+        message,
+        ...(details ? { details } : {}),
+      },
+      meta: {
+        requestId: `req_${crypto.randomUUID().slice(0, 12)}`,
+        timestamp: new Date().toISOString(),
+      },
+    },
+    { status }
+  );
+}
+
+export function isHttpsRequest(request) {
+  if (!request) return process.env.NODE_ENV === "production";
+  const forwardedProto = request.headers?.get("x-forwarded-proto");
+  if (forwardedProto) {
+    return forwardedProto.split(",")[0].trim() === "https";
+  }
+  return request.nextUrl?.protocol === "https:";
+}
+
+export function attachSessionCookie(response, token, secure = false) {
+  response.cookies.set(AUTH_CONFIG.sessionCookieName, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: AUTH_CONFIG.sessionTtlSeconds,
+  });
+  return response;
+}
+
+export function clearSessionCookie(response, secure = false) {
+  response.cookies.set(AUTH_CONFIG.sessionCookieName, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}
+
+export function buildSessionPayload(authContext, activeBranchId = null) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const { user, business } = authContext;
+  const resolved = resolveBranchSelection(authContext, activeBranchId);
+
+  return {
+    jti: crypto.randomUUID(),
+    sub: user.id,
+    authUid: user.authUid,
+    businessId: business?.id || null,
+    activeBranchId: resolved.activeBranchId,
+    role: user.role,
+    permissions: user.permissions,
+    iat: nowSec,
+    exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
+  };
+}
+
+/**
+ * Verifies the HTTP-only session cookie and re-validates user, business,
+ * branch, and role context directly from PostgreSQL via Firebase Data Connect.
+ */
+export async function getServerSession() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_CONFIG.sessionCookieName)?.value;
+  if (!token) {
+    return { authenticated: false, reason: "missing" };
+  }
+
+  const verified = verifySessionToken(token);
+  if (!verified.valid) {
+    return { authenticated: false, reason: verified.reason };
+  }
+
+  const { payload } = verified;
+  if (isSessionRevoked(payload.jti)) {
+    return { authenticated: false, reason: "revoked" };
+  }
+
+  if (payload.impersonatingBusinessId) {
+    const impContext = await resolveImpersonationContext(
+      payload.authUid,
+      payload.impersonatingBusinessId
+    );
+    if (!impContext.ok) {
+      return { authenticated: false, reason: impContext.code };
+    }
+    const branchSelection = resolveBranchSelection(
+      impContext,
+      payload.activeBranchId
+    );
+    return {
+      authenticated: true,
+      jti: payload.jti,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      redirectTo: "/dashboard",
+      user: impContext.user,
+      business: impContext.business,
+      activeBranch: branchSelection.activeBranch,
+      branchScope: branchSelection.branchScope,
+      authorizedBranches: impContext.authorizedBranches,
+      authorizedBusinesses: [],
+      hasSuperAdminAccess: true,
+      impersonation: {
+        active: true,
+        originalAdminId: impContext.originalAdminId,
+        originalAdminName: impContext.originalAdminName,
+        businessId: impContext.business.id,
+        businessName: impContext.business.name,
+        reason: payload.impersonationReason || null,
+        startedAt: payload.impersonationStartedAt || null,
+      },
+    };
+  }
+
+  const context = await resolveAuthContextByUid(
+    payload.authUid,
+    payload.businessId
+  );
+  if (!context.ok) {
+    return { authenticated: false, reason: context.code };
+  }
+
+  const branchSelection = resolveBranchSelection(context, payload.activeBranchId);
+
+  return {
+    authenticated: true,
+    jti: payload.jti,
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+    redirectTo: getDefaultRouteForRole(context.user.role),
+    user: context.user,
+    business: context.business,
+    activeBranch: branchSelection.activeBranch,
+    branchScope: branchSelection.branchScope,
+    authorizedBranches: context.authorizedBranches,
+    authorizedBusinesses: context.authorizedBusinesses || [],
+    hasSuperAdminAccess: Boolean(context.user?.isSuperAdmin),
+  };
+}
+
+export function createSessionResponse(
+  authContext,
+  activeBranchId = null,
+  secure = false
+) {
+  const payload = buildSessionPayload(authContext, activeBranchId);
+  const token = signSessionToken(payload);
+  const branchSelection = resolveBranchSelection(
+    authContext,
+    payload.activeBranchId
+  );
+
+  const response = apiSuccess({
+    redirectTo: getDefaultRouteForRole(authContext.user.role),
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+    user: authContext.user,
+    business: authContext.business,
+    activeBranch: branchSelection.activeBranch,
+    branchScope: branchSelection.branchScope,
+    authorizedBranches: authContext.authorizedBranches,
+  });
+
+  return attachSessionCookie(response, token, secure);
+}
