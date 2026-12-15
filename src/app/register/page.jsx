@@ -1,47 +1,43 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
+import { AuthShell, PasswordToggle } from "@/components/auth/AuthShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
+import { PhoneInput } from "@/components/common/PhoneInput";
 
 const BUSINESS_TYPES = [
-  "Grocery Store",
-  "Supermarket",
-  "Clothing & Fashion",
-  "Electronics Shop",
-  "Mobile Shop",
-  "Pharmacy",
-  "General Retail Store",
-  "Multi-Branch Business",
+  { value: "Grocery Store", label: "landing.registration.grocery" },
+  { value: "Supermarket", label: "landing.registration.supermarket" },
+  { value: "Clothing & Fashion", label: "landing.registration.clothing" },
+  { value: "Electronics Shop", label: "landing.registration.electronics" },
+  { value: "Mobile Shop", label: "landing.registration.mobile" },
+  { value: "Pharmacy", label: "landing.registration.pharmacy" },
+  { value: "General Retail Store", label: "landing.registration.retail" },
+  { value: "Multi-Branch Business", label: "landing.registration.multi" },
 ];
 
 const PLANS = [
   {
     code: "FREE",
-    name: "Free (Starter)",
-    quota: "1 Branch · Up to 2 Users",
-    note: "Placeholder tier for single-store onboarding",
+    name: "Free",
   },
   {
     code: "BASIC",
-    name: "Basic (Growth)",
-    quota: "Up to 3 Branches · Up to 10 Users",
-    note: "Placeholder tier with full CRM & multi-branch stock",
+    name: "Basic",
   },
   {
     code: "PREMIUM",
-    name: "Premium (Scale)",
-    quota: "Expanded Branches & Team Seats",
-    note: "Placeholder tier with transfers & consolidated analytics",
+    name: "Premium",
   },
 ];
 
 function RegisterForm() {
+  const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialPlanParam = (searchParams.get("plan") || "FREE").toUpperCase();
@@ -54,7 +50,7 @@ function RegisterForm() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmation, setConfirmation] = useState(null);
-  useSyncedFlash(errorMessage, confirmation ? "Business workspace registered successfully." : "");
+  useSyncedFlash(errorMessage, confirmation ? t("landing.intro.ready") : "");
 
   const [form, setForm] = useState({
     ownerFullName: "",
@@ -94,15 +90,15 @@ function RegisterForm() {
     setErrorMessage("");
     if (step === 1) {
       if (!form.ownerFullName.trim() || !form.ownerEmail.trim() || !form.password) {
-        setErrorMessage("Please complete your name, email, and password.");
+        setErrorMessage(t("landing.feedback.required"));
         return;
       }
       if (!isValidStandardEmail(form.ownerEmail)) {
-        setErrorMessage("Please enter a valid email address (e.g. Gmail, Outlook, Yahoo, or custom domain).");
+        setErrorMessage(t("validation.invalidEmail"));
         return;
       }
       if (form.password !== form.confirmPassword) {
-        setErrorMessage("Passwords do not match.");
+        setErrorMessage(t("landing.access.mismatch"));
         return;
       }
       if (
@@ -111,7 +107,7 @@ function RegisterForm() {
         !/\d/.test(form.password)
       ) {
         setErrorMessage(
-          "Password must be at least 8 characters with letters and numbers."
+          t("landing.access.rule")
         );
         return;
       }
@@ -132,11 +128,11 @@ function RegisterForm() {
         !form.state.trim() ||
         !form.postalCode.trim()
       ) {
-        setErrorMessage("Please complete all required business and branch address fields.");
+        setErrorMessage(t("landing.feedback.required"));
         return;
       }
       if (form.businessEmail.trim() && !isValidStandardEmail(form.businessEmail)) {
-        setErrorMessage("Please enter a valid business email address.");
+        setErrorMessage(t("validation.invalidEmail"));
         return;
       }
       setStep(3);
@@ -148,7 +144,7 @@ function RegisterForm() {
     setErrorMessage("");
 
     if (!form.acceptedTerms) {
-      setErrorMessage("Please accept the Terms of Service and Privacy Policy.");
+      setErrorMessage(t("landing.feedback.accept"));
       return;
     }
 
@@ -196,516 +192,434 @@ function RegisterForm() {
 
       setConfirmation(result.data);
     } catch {
-      setErrorMessage("Network error during registration. Please try again.");
+      setErrorMessage(t("landing.feedback.network"));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-brand-50/70 via-surface to-aqua-50/60 px-4 py-10 sm:px-6 sm:py-14">
-      <ErrorIndicatorLine className="fixed top-0 bottom-auto z-50" />
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="mx-auto w-full max-w-2xl"
-      >
-        {/* Header */}
-        <div className="mb-8 text-center">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <span className="bg-canva-gradient flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm">
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2.2}
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M3 9.5L12 4l9 5.5M5 10.5V19a1 1 0 001 1h12a1 1 0 001-1v-8.5M9.5 20v-5.5a1 1 0 011-1h3a1 1 0 011 1V20"
-                />
-              </svg>
-            </span>
-            <span className="text-lg font-extrabold tracking-tight text-ink">
-              Vaniga Valagam
-            </span>
-          </Link>
+    <AuthShell
+      wide
+      error={errorMessage}
+      title={confirmation ? t("landing.intro.ready") : t("authentication.registerTitle")}
+      subtitle={confirmation ? confirmation.business?.name : t("authentication.registerSubtitle")}
+    >
+      {confirmation ? (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Badge tone="success">Registration Confirmed</Badge>
+            <Badge tone="brand">Business Owner Role Assigned</Badge>
+          </div>
 
-          <h1 className="mt-5 text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-            {confirmation
-              ? "Your business workspace is ready"
-              : "Create your business account"}
-          </h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            {confirmation
-              ? "Onboarding completed. Your Business Owner profile and primary branch are active."
-              : "Set up your Business Owner account, primary branch, and SaaS plan in three quick steps."}
-          </p>
-        </div>
-
-        {/* Main Card */}
-        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-6 shadow-[var(--shadow-elevated)] sm:p-8">
-          {confirmation ? (
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Badge tone="success">Registration Confirmed</Badge>
-                <Badge tone="brand">Business Owner Role Assigned</Badge>
-              </div>
-
-              <div className="grid gap-4 rounded-2xl border border-border bg-surface-muted p-5 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs font-semibold text-ink-subtle uppercase">
-                    Business
-                  </p>
-                  <p className="mt-1 text-sm font-bold text-ink">
-                    {confirmation.business?.name}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
-                    ID: {confirmation.business?.id}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-ink-subtle uppercase">
-                    Primary Branch
-                  </p>
-                  <p className="mt-1 text-sm font-bold text-ink">
-                    {confirmation.activeBranch?.code} &middot;{" "}
-                    {confirmation.activeBranch?.name}
-                  </p>
-                  <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
-                    ID: {confirmation.activeBranch?.id}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-ink-subtle uppercase">
-                    Selected Plan
-                  </p>
-                  <p className="mt-1 text-sm font-bold text-ink">
-                    {confirmation.subscription?.planCode} (
-                    {confirmation.subscription?.billingCycle})
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    Status: {confirmation.subscription?.status}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-ink-subtle uppercase">
-                    Verification
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-ink">
-                    {confirmation.user?.email}
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-muted">
-                    {confirmation.verificationEmailQueued
-                      ? "Verification email link generated"
-                      : "Authenticated via Firebase Auth"}
-                  </p>
-                </div>
-              </div>
-
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                className="w-full"
-                onClick={() => {
-                  router.push(confirmation.redirectTo || "/dashboard");
-                  router.refresh();
-                }}
-              >
-                Continue to Business Dashboard &rarr;
-              </Button>
+          <div className="grid gap-4 rounded-2xl border border-border bg-surface-muted p-5 sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold text-ink-subtle uppercase">
+                Business
+              </p>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {confirmation.business?.name}
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
+                ID: {confirmation.business?.id}
+              </p>
             </div>
-          ) : (
-            <>
-              {/* Step Indicator */}
-              <div className="mb-6 grid grid-cols-3 gap-2 border-b border-border pb-5">
-                {[
-                  { num: 1, label: "Owner Account" },
-                  { num: 2, label: "Business & Branch" },
-                  { num: 3, label: "Plan & Confirm" },
-                ].map((s) => (
-                  <div
-                    key={s.num}
-                    className={`rounded-xl px-3 py-2 text-center text-xs font-bold transition-colors ${
-                      step === s.num
-                        ? "bg-brand-50 text-brand-700 border border-brand-200"
-                        : step > s.num
-                        ? "bg-success-50 text-success-600"
-                        : "bg-surface-muted text-ink-subtle"
-                    }`}
-                  >
-                    <span className="font-mono mr-1">0{s.num}</span> {s.label}
-                  </div>
-                ))}
+            <div>
+              <p className="text-xs font-semibold text-ink-subtle uppercase">
+                Primary Branch
+              </p>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {confirmation.activeBranch?.code} &middot;{" "}
+                {confirmation.activeBranch?.name}
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-ink-subtle">
+                ID: {confirmation.activeBranch?.id}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-ink-subtle uppercase">
+                Selected Plan
+              </p>
+              <p className="mt-1 text-sm font-bold text-ink">
+                {confirmation.subscription?.planCode} (
+                {confirmation.subscription?.billingCycle})
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Status: {confirmation.subscription?.status}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-ink-subtle uppercase">
+                Verification
+              </p>
+              <p className="mt-1 text-sm font-semibold text-ink">
+                {confirmation.user?.email}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {confirmation.verificationEmailQueued
+                  ? "Verification email link generated"
+                  : "Authenticated via Firebase Auth"}
+              </p>
+            </div>
+          </div>
+
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              router.push(confirmation.redirectTo || "/dashboard");
+              router.refresh();
+            }}
+          >
+            Continue to Business Dashboard &rarr;
+          </Button>
+        </div>
+      ) : (
+        <>
+          {/* Step Indicator */}
+          <div className="mb-6 grid grid-cols-3 gap-2 border-b border-border pb-5">
+            {[
+              { num: 1, label: t("landing.access.account") },
+              { num: 2, label: t("landing.access.branch") },
+              { num: 3, label: t("landing.access.plan") },
+            ].map((s) => (
+              <div
+                key={s.num}
+                aria-current={step === s.num ? "step" : undefined}
+                className={`min-w-0 rounded-control px-1 py-2 text-center text-sm font-medium sm:px-3 transition-colors ${
+                  step === s.num
+                    ? "bg-primary text-on-primary"
+                    : step > s.num
+                    ? "bg-success-50 text-success-600"
+                    : "bg-surface-muted text-ink-subtle"
+                }`}
+              >
+                <span className="font-mono mr-1">0{s.num}</span> {s.label}
               </div>
+            ))}
+          </div>
 
-              <form onSubmit={handleSubmit} noValidate>
-                {step === 1 ? (
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-bold text-ink uppercase">
-                        Owner Full Name *
-                      </label>
+          <form onSubmit={handleSubmit} noValidate>
+            {step === 1 ? (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="reg-ownerFullName" className="block text-sm font-medium text-ink">{t("landing.access.owner")} *</label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    id="reg-ownerFullName"
+                    value={form.ownerFullName}
+                    onChange={(e) => updateField("ownerFullName", e.target.value)}
+                    className="mt-1.5"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="reg-ownerEmail" className="block text-sm font-medium text-ink">{t("landing.access.ownerEmail")} *</label>
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      id="reg-ownerEmail"
+                      value={form.ownerEmail}
+                      onChange={(e) => updateField("ownerEmail", e.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
+                  <div>
+                    <PhoneInput
+                      value={form.ownerPhone}
+                      onChange={(val) => updateField("ownerPhone", val || "")}
+                      label={t("common.contactPhone")}
+                      defaultCountryCode="IN"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="reg-password" className="block text-sm font-medium text-ink">{t("authentication.password")} *</label>
+                    <div className="relative mt-1.5">
                       <input
-                        type="text"
+                        type={showPassword ? "text" : "password"}
                         required
-                        value={form.ownerFullName}
-                        onChange={(e) => updateField("ownerFullName", e.target.value)}
-                        placeholder="e.g. Arun Kumar"
-                        className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                        data-toggle="" autoComplete="new-password"
+                        id="reg-password" aria-describedby="password-rule"
+                        value={form.password}
+                        onChange={(e) => updateField("password", e.target.value)}
                       />
+                      <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
                     </div>
+                    <p id="password-rule" className="mt-2 text-xs text-ink-muted">{t("landing.access.rule")}</p>
+                  </div>
+                  <div>
+                    <label htmlFor="reg-confirmPassword" className="block text-sm font-medium text-ink">{t("landing.access.confirm")} *</label>
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="new-password"
+                      id="reg-confirmPassword"
+                      value={form.confirmPassword}
+                      onChange={(e) =>
+                        updateField("confirmPassword", e.target.value)
+                      }
+                      className="mt-1.5"
+                    />
+                  </div>
+                </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Owner Email *
-                        </label>
-                        <input
-                          type="email"
-                          required
-                          value={form.ownerEmail}
-                          onChange={(e) => updateField("ownerEmail", e.target.value)}
-                          placeholder="name@gmail.com or name@company.com"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Phone (Optional, E.164)
-                        </label>
-                        <input
-                          type="tel"
-                          value={form.ownerPhone}
-                          onChange={(e) => updateField("ownerPhone", e.target.value)}
-                          placeholder="+919840012345"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                    </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="lg"
+                  className="mt-2 w-full"
+                  onClick={handleNextStep}
+                >
+                  {t("common.next")} &rarr;
+                </Button>
+              </div>
+            ) : null}
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Password *
-                        </label>
-                        <div className="relative mt-1.5">
-                          <input
-                            type={showPassword ? "text" : "password"}
-                            required
-                            value={form.password}
-                            onChange={(e) => updateField("password", e.target.value)}
-                            placeholder="8+ chars, letters & numbers"
-                            className="w-full rounded-xl border border-border-strong py-2.5 pr-16 pl-3.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((p) => !p)}
-                            className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-subtle"
-                          >
-                            {showPassword ? "Hide" : "Show"}
-                          </button>
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Confirm Password *
-                        </label>
-                        <input
-                          type={showPassword ? "text" : "password"}
-                          required
-                          value={form.confirmPassword}
-                          onChange={(e) =>
-                            updateField("confirmPassword", e.target.value)
-                          }
-                          placeholder="Re-enter password"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="lg"
-                      className="mt-2 w-full"
-                      onClick={handleNextStep}
+            {step === 2 ? (
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="reg-businessName" className="block text-sm font-medium text-ink">{t("landing.access.business")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-businessName"
+                      value={form.businessName}
+                      onChange={(e) => updateField("businessName", e.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="reg-businessType" className="block text-sm font-medium text-ink">{t("landing.access.type")} *</label>
+                    <select
+                      id="reg-businessType"
+                      value={form.businessType}
+                      onChange={(e) => updateField("businessType", e.target.value)}
+                      className="mt-1.5"
                     >
-                      Continue to Business &amp; Branch &rarr;
-                    </Button>
+                      {BUSINESS_TYPES.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {t(label)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                ) : null}
+                </div>
 
-                {step === 2 ? (
-                  <div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Business Name *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.businessName}
-                          onChange={(e) => updateField("businessName", e.target.value)}
-                          placeholder="e.g. Kaveri Retail Mart"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Business Type *
-                        </label>
-                        <select
-                          value={form.businessType}
-                          onChange={(e) => updateField("businessType", e.target.value)}
-                          className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        >
-                          {BUSINESS_TYPES.map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Primary Branch Name *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.branchName}
-                          onChange={(e) => updateField("branchName", e.target.value)}
-                          placeholder="Main Branch"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Branch Code *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.branchCode}
-                          onChange={(e) =>
-                            updateField("branchCode", e.target.value.toUpperCase())
-                          }
-                          placeholder="MAIN-01"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 font-mono text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-ink uppercase">
-                        Business Contact Email (Any valid email)
-                      </label>
-                      <input
-                        type="email"
-                        value={form.businessEmail}
-                        onChange={(e) => updateField("businessEmail", e.target.value)}
-                        placeholder="business@gmail.com or contact@company.com"
-                        className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-ink uppercase">
-                        Branch Street Address *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={form.addressLine1}
-                        onChange={(e) => updateField("addressLine1", e.target.value)}
-                        placeholder="42 Anna Salai"
-                        className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                      />
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          City *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.city}
-                          onChange={(e) => updateField("city", e.target.value)}
-                          placeholder="Chennai"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          State *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.state}
-                          onChange={(e) => updateField("state", e.target.value)}
-                          placeholder="Tamil Nadu"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-ink uppercase">
-                          Postal Code *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.postalCode}
-                          onChange={(e) => updateField("postalCode", e.target.value)}
-                          placeholder="600002"
-                          className="mt-1.5 w-full rounded-xl border border-border-strong px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex gap-3 pt-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="lg"
-                        onClick={() => setStep(1)}
-                      >
-                        &larr; Back
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="lg"
-                        className="flex-1"
-                        onClick={handleNextStep}
-                      >
-                        Continue to Plan &rarr;
-                      </Button>
-                    </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="reg-branchName" className="block text-sm font-medium text-ink">{t("branches.branchName")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-branchName"
+                      value={form.branchName}
+                      onChange={(e) => updateField("branchName", e.target.value)}
+                      className="mt-1.5"
+                    />
                   </div>
-                ) : null}
+                  <div>
+                    <label htmlFor="reg-branchCode" className="block text-sm font-medium text-ink">{t("landing.access.code")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-branchCode"
+                      value={form.branchCode}
+                      onChange={(e) =>
+                        updateField("branchCode", e.target.value.toUpperCase())
+                      }
+                      className="mt-1.5"
+                    />
+                  </div>
+                </div>
 
-                {step === 3 ? (
-                  <div className="space-y-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-bold text-ink uppercase">
-                        Select Subscription Plan (Placeholder)
-                      </p>
-                      <div className="inline-flex rounded-full border border-border bg-surface-muted p-0.5 text-xs font-semibold">
-                        {["MONTHLY", "ANNUAL"].map((cycle) => (
-                          <button
-                            key={cycle}
-                            type="button"
-                            onClick={() => updateField("billingCycle", cycle)}
-                            className={`cursor-pointer rounded-full px-3 py-1 transition-colors ${
-                              form.billingCycle === cycle
-                                ? "bg-ink text-white"
-                                : "text-ink-muted"
-                            }`}
-                          >
-                            {cycle === "MONTHLY" ? "Monthly" : "Annual"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                <div>
+                  <label htmlFor="reg-businessEmail" className="block text-sm font-medium text-ink">{t("landing.public.email")}</label>
+                  <input
+                    type="email"
+                    id="reg-businessEmail"
+                    value={form.businessEmail}
+                    onChange={(e) => updateField("businessEmail", e.target.value)}
+                    className="mt-1.5"
+                  />
+                </div>
 
-                    <div className="grid gap-3">
-                      {PLANS.map((plan) => {
-                        const selected = form.planCode === plan.code;
-                        return (
-                          <button
-                            key={plan.code}
-                            type="button"
-                            onClick={() => updateField("planCode", plan.code)}
-                            className={`cursor-pointer rounded-2xl border p-4 text-left transition-all ${
-                              selected
-                                ? "border-brand-600 bg-brand-50/60 shadow-xs"
-                                : "border-border bg-surface hover:border-border-strong"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-bold text-ink">
-                                {plan.name}
-                              </span>
-                              <span className="text-xs font-semibold text-brand-700">
-                                {plan.quota}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-xs text-ink-muted">{plan.note}</p>
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div>
+                  <label htmlFor="reg-addressLine1" className="block text-sm font-medium text-ink">{t("landing.access.address")} *</label>
+                  <input
+                    type="text"
+                    required
+                    id="reg-addressLine1"
+                    value={form.addressLine1}
+                    onChange={(e) => updateField("addressLine1", e.target.value)}
+                    className="mt-1.5"
+                  />
+                </div>
 
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-muted p-3.5 text-xs text-ink-muted">
-                      <input
-                        type="checkbox"
-                        checked={form.acceptedTerms}
-                        onChange={(e) =>
-                          updateField("acceptedTerms", e.target.checked)
-                        }
-                        className="mt-0.5 h-4 w-4 rounded border-border-strong text-brand-600 focus:ring-brand-600"
-                      />
-                      <span>
-                        I accept the{" "}
-                        <Link href="/#legal" className="font-semibold text-brand-700 underline">
-                          Terms of Service
-                        </Link>{" "}
-                        and{" "}
-                        <Link href="/#legal" className="font-semibold text-brand-700 underline">
-                          Privacy Policy
-                        </Link>{" "}
-                        for my Vaniga Valagam business workspace.
-                      </span>
-                    </label>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div>
+                    <label htmlFor="reg-city" className="block text-sm font-medium text-ink">{t("landing.access.city")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-city"
+                      value={form.city}
+                      onChange={(e) => updateField("city", e.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="reg-state" className="block text-sm font-medium text-ink">{t("landing.access.state")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-state"
+                      value={form.state}
+                      onChange={(e) => updateField("state", e.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="reg-postalCode" className="block text-sm font-medium text-ink">{t("landing.access.postal")} *</label>
+                    <input
+                      type="text"
+                      required
+                      id="reg-postalCode"
+                      value={form.postalCode}
+                      onChange={(e) => updateField("postalCode", e.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
+                </div>
 
-                    <div className="flex gap-3 pt-1">
-                      <Button
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={() => setStep(1)}
+                  >
+                    &larr; {t("common.back")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="lg"
+                    className="flex-1"
+                    onClick={handleNextStep}
+                  >
+                    {t("common.next")} &rarr;
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {step === 3 ? (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-bold text-ink uppercase">
+                    {t("landing.access.plan")}
+                  </p>
+                  <div className="inline-flex max-w-full rounded-full border border-border bg-surface-muted p-0.5 text-xs font-semibold">
+                    {["MONTHLY", "ANNUAL"].map((cycle) => (
+                      <button
+                        key={cycle}
+                        aria-pressed={form.billingCycle === cycle}
                         type="button"
-                        variant="outline"
-                        size="lg"
-                        onClick={() => setStep(2)}
-                      >
-                        &larr; Back
-                      </Button>
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        size="lg"
-                        className={`flex-1 ${
-                          submitting ? "opacity-75 pointer-events-none" : ""
+                        onClick={() => updateField("billingCycle", cycle)}
+                        className={`cursor-pointer min-h-11 rounded-full px-3 py-1 transition-colors ${
+                          form.billingCycle === cycle
+                            ? "bg-ink text-surface"
+                            : "text-ink-muted"
                         }`}
                       >
-                        {submitting ? "Creating Workspace..." : "Complete Registration"}
-                      </Button>
-                    </div>
+                        {t(cycle === "MONTHLY" ? "landing.feedback.monthly" : "landing.feedback.yearly")}
+                      </button>
+                    ))}
                   </div>
-                ) : null}
-              </form>
-            </>
-          )}
-        </div>
+                </div>
 
-        <p className="mt-6 text-center text-xs text-ink-muted">
-          Already have a workspace?{" "}
-          <Link href="/login" className="font-semibold text-brand-700 hover:underline">
-            Sign in here
-          </Link>
-        </p>
-      </motion.div>
-    </div>
+                <div className="grid gap-3">
+                  {PLANS.map((plan) => {
+                    const selected = form.planCode === plan.code;
+                    return (
+                      <button
+                        key={plan.code}
+                        aria-pressed={selected}
+                        type="button"
+                        onClick={() => updateField("planCode", plan.code)}
+                        className={`min-w-0 cursor-pointer rounded-control border p-4 text-left transition-colors ${
+                          selected
+                            ? "border-accent bg-brand-50"
+                            : "border-border bg-surface hover:border-border-strong"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-ink">
+                            {t("landing.registration." + plan.code.toLowerCase(), plan.name)}
+                          </span>
+                          <Badge tone="neutral">{plan.code}</Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-ink-muted">
+                          {t("landing.registration.availability")}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-control bg-surface-muted p-4 text-sm">
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    <Link href="/terms" target="_blank" rel="noopener" className="underline">{t("landing.public.terms")} &#8599;</Link>
+                    <Link href="/privacy-policy" target="_blank" rel="noopener" className="underline">{t("landing.public.privacy")} &#8599;</Link>
+                  </div>
+                  <p className="mt-2 text-ink-muted">{t("landing.public.pending")}</p>
+                  <label className="mt-3 flex cursor-pointer items-center gap-3">
+                    <input type="checkbox" required checked={form.acceptedTerms}
+                      onChange={e => updateField("acceptedTerms", e.target.checked)}
+                      className="size-5 shrink-0" />
+                    {t("landing.access.agree")}
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-3 pt-1 sm:flex-row">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={() => setStep(2)}
+                  >
+                    &larr; {t("common.back")}
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    disabled={submitting}
+                    className="flex-1"
+                  >
+                    {submitting ? t("common.submitting") : t("landing.access.complete")}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </form>
+        </>
+      )}
+      {!confirmation && <p className="mt-6 text-center text-sm text-ink-muted">
+        {t("authentication.haveAccount")}{" "}
+        <Link href="/login">{t("authentication.signIn")}</Link>
+      </p>}
+    </AuthShell>
   );
 }
 

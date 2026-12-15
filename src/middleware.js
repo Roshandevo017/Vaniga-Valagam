@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { AUTH_CONFIG } from "@/lib/auth/config";
 import { verifySessionTokenEdge } from "@/lib/auth/edgeVerify";
 import { canAccessPath, getDefaultRouteForRole } from "@/lib/auth/rbac";
+import { resolveStorefrontHost } from "@/lib/shop/domain";
 
 const PROTECTED_PREFIXES = ["/admin", "/dashboard"];
 const AUTH_PAGES = ["/login", "/register", "/forgot-password", "/reset-password"];
+const NON_STOREFRONT_PREFIXES = ["/api", "/_next", "/admin", "/dashboard", ...AUTH_PAGES];
 
 export async function middleware(request) {
   const { pathname, search } = request.nextUrl;
@@ -16,6 +18,51 @@ export async function middleware(request) {
   const isAuthPage = AUTH_PAGES.some((page) => pathname.startsWith(page));
 
   if (!isProtected && !isAuthPage) {
+    const isNonStorefront = NON_STOREFRONT_PREFIXES.some((prefix) =>
+      pathname.startsWith(prefix)
+    );
+    if (isNonStorefront) {
+      return NextResponse.next();
+    }
+
+    const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const resolved = resolveStorefrontHost(rawHost);
+
+    if (resolved.type === "invalid") {
+      return new NextResponse("Invalid storefront host.", { status: 400 });
+    }
+
+    if (resolved.type === "custom" && pathname === "/") {
+      const target = request.nextUrl.clone();
+      target.pathname = "/storefront-host";
+      return NextResponse.rewrite(target);
+    }
+
+    if (resolved.type === "business" || resolved.type === "branch") {
+      const targetUrl = request.nextUrl.clone();
+      const basePath = `/shop/${resolved.businessSlug}`;
+      targetUrl.pathname = pathname.startsWith(basePath)
+        ? pathname
+        : pathname === "/"
+          ? basePath
+          : `${basePath}${pathname}`;
+
+      if (resolved.type === "branch") {
+        targetUrl.searchParams.set("branch", resolved.branchSlug);
+      }
+
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.set("x-store-host", resolved.host);
+      requestHeaders.set("x-store-business-slug", resolved.businessSlug);
+      if (resolved.branchSlug) {
+        requestHeaders.set("x-store-branch-slug", resolved.branchSlug);
+      }
+
+      return NextResponse.rewrite(targetUrl, {
+        request: { headers: requestHeaders },
+      });
+    }
+
     return NextResponse.next();
   }
 
@@ -66,11 +113,6 @@ export async function middleware(request) {
 
 export const config = {
   matcher: [
-    "/admin/:path*",
-    "/dashboard/:path*",
-    "/login",
-    "/register",
-    "/forgot-password",
-    "/reset-password",
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

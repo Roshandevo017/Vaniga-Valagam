@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { ScrollableBody, useBodyScrollLock } from "@/components/ui/OverlayShell";
+import { ScrollableBody, useBodyScrollLock, useInvoiceFocus } from "@/components/ui/OverlayShell";
 
 function fmtMoney(val, currency = "INR") {
   const num = Number(val || 0);
@@ -34,16 +34,10 @@ export function SubscriptionInvoiceView({
   pdfHref,
   onClose,
 }) {
+  const { t: ui, translateStatus: localStatus } = useTranslation();
   useBodyScrollLock(Boolean(invoiceDoc));
 
-  useEffect(() => {
-    if (!invoiceDoc) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [invoiceDoc, onClose]);
+  const invoiceRef = useInvoiceFocus(Boolean(invoiceDoc), onClose);
 
   if (!invoiceDoc) return null;
 
@@ -52,6 +46,7 @@ export function SubscriptionInvoiceView({
 
   return (
     <div
+      ref={invoiceRef}
       role="dialog"
       aria-modal="true"
       aria-label={invoiceDoc.documentTitle || "Subscription Invoice"}
@@ -84,7 +79,7 @@ export function SubscriptionInvoiceView({
                 href={pdfHref}
                 className="inline-flex min-h-9 items-center justify-center rounded-full bg-brand-600 px-4 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-700"
               >
-                Download PDF
+                {ui("common.downloadPdf")}
               </a>
             ) : null}
             <button
@@ -92,17 +87,18 @@ export function SubscriptionInvoiceView({
               onClick={onClose}
               className="rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-subtle"
             >
-              Close
+              {ui("common.close")}
             </button>
           </div>
         </div>
 
         {/* Scrollable A4 Sheet */}
         <ScrollableBody
+          tabIndex={0}
           resetKey={invoiceDoc.transactionId}
-          className="bg-zinc-100/70 p-4 dark:bg-zinc-950/60 sm:p-6 print:overflow-visible print:bg-white print:p-0"
+          className="overflow-x-auto bg-surface-muted p-3 sm:p-6 print:overflow-visible print:bg-white print:p-0"
         >
-          <article className="vv-invoice-sheet relative mx-auto w-full max-w-[794px] rounded-xl border border-border bg-white p-6 text-slate-900 shadow-sm sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
+          <article className="vv-invoice-sheet relative mx-auto w-full min-w-[680px] max-w-[794px] print:min-w-0 rounded-xl border border-border bg-white p-6 text-slate-900 shadow-sm sm:p-8 print:max-w-none print:rounded-none print:border-0 print:p-0 print:shadow-none">
             {invoiceDoc.isTestMode ? (
               <div className="mb-5 rounded-xl border-2 border-dashed border-amber-400 bg-amber-50 px-4 py-2.5 text-center text-xs font-extrabold tracking-wide text-amber-900 uppercase">
                 TEST / SIMULATED INVOICE — NOT VALID FOR STATUTORY TAX OR REVENUE REPORTING
@@ -153,7 +149,7 @@ export function SubscriptionInvoiceView({
 
               <div className="text-left sm:text-right">
                 <p className="text-[11px] font-bold tracking-wider text-brand-700 uppercase">
-                  {invoiceDoc.isPaid ? "Subscription Billing" : "Payment Status"}
+                  {invoiceDoc.isPaid ? "Subscription Billing" : ui("operations.paymentStatus")}
                 </p>
                 <h1 className="mt-0.5 text-xl font-extrabold text-slate-900">
                   {invoiceDoc.documentTitle}
@@ -176,7 +172,7 @@ export function SubscriptionInvoiceView({
                   <div className="flex justify-between gap-4 sm:justify-end">
                     <dt className="font-semibold">Method / Status:</dt>
                     <dd className="font-semibold text-slate-900">
-                      {invoiceDoc.paymentMethod} • {invoiceDoc.paymentStatus}
+                      {invoiceDoc.paymentMethod} • {localStatus(invoiceDoc.paymentStatus)}
                     </dd>
                   </div>
                 </dl>
@@ -234,7 +230,7 @@ export function SubscriptionInvoiceView({
                     <dd className="font-mono text-slate-900">{invoiceDoc.sacCode || "-"}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <dt>Transaction ID:</dt>
+                    <dt>{ui("billing.transactionId")}:</dt>
                     <dd className="font-mono text-[11px] text-slate-900">
                       {invoiceDoc.transactionId}
                     </dd>
@@ -248,12 +244,12 @@ export function SubscriptionInvoiceView({
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="table-header-group bg-slate-100 text-[11px] font-bold tracking-wider text-slate-600 uppercase">
                   <tr>
-                    <th className="border border-slate-200 px-3 py-2.5">#</th>
-                    <th className="border border-slate-200 px-3 py-2.5">Plan &amp; Description</th>
-                    <th className="border border-slate-200 px-3 py-2.5 text-center">Qty</th>
-                    <th className="border border-slate-200 px-3 py-2.5 text-right">Taxable Value</th>
-                    <th className="border border-slate-200 px-3 py-2.5 text-right">GST</th>
-                    <th className="border border-slate-200 px-3 py-2.5 text-right">Total</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5">#</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5">Plan &amp; Description</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5 text-center">{ui("operations.quantity")}</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5 text-right">{ui("operations.taxableValue")}</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5 text-right">GST</th>
+                    <th scope="col" className="border border-slate-200 px-3 py-2.5 text-right">{ui("operations.total")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -262,7 +258,7 @@ export function SubscriptionInvoiceView({
                     <td className="border border-slate-200 px-3 py-3 align-top">
                       <p className="font-bold text-slate-900">{invoiceDoc.planLabel}</p>
                       <p className="mt-0.5 text-[11px] text-slate-600">
-                        Billing Cycle: {invoiceDoc.billingCycle || "SUBSCRIPTION"}
+                        {ui("operations.billingCycle")}: {invoiceDoc.billingCycle || "SUBSCRIPTION"}
                         {invoiceDoc.sacCode ? ` • SAC: ${invoiceDoc.sacCode}` : ""}
                       </p>
                     </td>
@@ -318,7 +314,7 @@ export function SubscriptionInvoiceView({
                   </div>
                   {Number(invoiceDoc.discountAmount || 0) > 0 ? (
                     <div className="flex justify-between">
-                      <dt className="text-slate-600">Discount</dt>
+                      <dt className="text-slate-600">{ui("operations.discount")}</dt>
                       <dd className="font-mono text-emerald-700">
                         -{fmtMoney(invoiceDoc.discountAmount, invoiceDoc.currency)}
                       </dd>
@@ -363,7 +359,7 @@ export function SubscriptionInvoiceView({
                     </div>
                   ) : null}
                   <div className="flex justify-between border-t border-slate-200 pt-2.5 text-sm font-extrabold text-slate-900">
-                    <dt>Grand Total</dt>
+                    <dt>{ui("operations.grandTotal")}</dt>
                     <dd className="font-mono">
                       {fmtMoney(invoiceDoc.totalAmount, invoiceDoc.currency)}
                     </dd>

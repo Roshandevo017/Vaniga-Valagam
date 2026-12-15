@@ -52,7 +52,7 @@ export function Skeleton({ className = "" }) {
   return (
     <div
       aria-hidden="true"
-      className={`vv-skeleton rounded-lg bg-surface-subtle dark:bg-zinc-800/80 ${className}`}
+      className={`vv-skeleton max-w-full rounded-control bg-surface-subtle ${className}`}
     />
   );
 }
@@ -77,7 +77,7 @@ export function CardSkeleton({
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className={`rounded-2xl border border-border bg-surface p-5 shadow-xs ${heightClass}`}
+          className={`min-w-0 rounded-card border border-border bg-surface p-5 shadow-card ${heightClass}`}
         >
           <Skeleton className="h-3 w-24" />
           <Skeleton className="mt-3 h-7 w-28" />
@@ -102,7 +102,7 @@ export function TableSkeleton({
       role="status"
       aria-busy="true"
       aria-label={t("common.loading", "Loading...")}
-      className={`overflow-hidden rounded-2xl border border-border bg-surface shadow-xs ${className}`}
+      className={`overflow-hidden min-w-0 rounded-card border border-border bg-surface shadow-card ${className}`}
     >
       <div className="border-b border-border bg-surface-muted px-4 py-3">
         <div
@@ -144,7 +144,7 @@ export function InlineLoadingBar({ label, className = "" }) {
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 rounded-full border border-border bg-surface-muted px-3 py-1 text-xs font-medium text-ink-muted shadow-2xs ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border border-border bg-surface-muted px-3 py-1 text-xs font-medium text-ink-muted ${className}`}
     >
       <Spinner size="xs" />
       <span>{text}</span>
@@ -180,11 +180,11 @@ export function PageSkeleton({ variant = "dashboard" }) {
         <>
           <CardSkeleton count={4} />
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="h-64 rounded-2xl border border-border bg-surface p-5">
+            <div className="h-64 min-w-0 rounded-card border border-border bg-surface p-5">
               <Skeleton className="h-4 w-40" />
               <Skeleton className="mt-4 h-44 w-full" />
             </div>
-            <div className="h-64 rounded-2xl border border-border bg-surface p-5">
+            <div className="h-64 min-w-0 rounded-card border border-border bg-surface p-5">
               <Skeleton className="h-4 w-40" />
               <Skeleton className="mt-4 h-44 w-full" />
             </div>
@@ -194,7 +194,7 @@ export function PageSkeleton({ variant = "dashboard" }) {
 
       {variant === "table" ? (
         <>
-          <div className="rounded-2xl border border-border bg-surface p-4">
+          <div className="min-w-0 rounded-card border border-border bg-surface p-4">
             <div className="grid gap-3 sm:grid-cols-4">
               <Skeleton className="h-9 w-full" />
               <Skeleton className="h-9 w-full" />
@@ -207,7 +207,7 @@ export function PageSkeleton({ variant = "dashboard" }) {
       ) : null}
 
       {variant === "detail" || variant === "form" ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 space-y-4">
+        <div className="min-w-0 rounded-card border border-border bg-surface p-6 space-y-4">
           <Skeleton className="h-5 w-44" />
           <div className="grid gap-4 sm:grid-cols-2">
             <Skeleton className="h-10 w-full" />

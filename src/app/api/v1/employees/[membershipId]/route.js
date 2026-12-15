@@ -92,7 +92,7 @@ export async function PATCH(request, context) {
 
     const validation = validateEmployeeUpdatePayload(body, existing);
     if (!validation.valid) {
-      return apiError("VALIDATION_ERROR", validation.message, 422);
+      return apiError("VALIDATION_ERROR", validation.errors, 422);
     }
 
     if (existing.userId === session.user.id && validation.data.isActive === false) {

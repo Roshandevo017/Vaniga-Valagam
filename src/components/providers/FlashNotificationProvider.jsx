@@ -10,15 +10,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "./LanguageProvider";
+import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 
-export const DEFAULT_FLASH_DURATION_MS = 5000;
+export const DEFAULT_FLASH_DURATION_MS = 2000;
 
 const DEFAULT_DURATIONS = {
   success: DEFAULT_FLASH_DURATION_MS,
   info: DEFAULT_FLASH_DURATION_MS,
   warning: DEFAULT_FLASH_DURATION_MS,
-  error: DEFAULT_FLASH_DURATION_MS,
+  error: 3500,
   loading: 0,
 };
 
@@ -52,44 +54,44 @@ export function dispatchFlash(payload) {
 
 const ACCENT_STYLES = {
   success: {
-    border: "border-emerald-500/25 dark:border-emerald-400/20",
-    iconBg: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-    ringColor: "var(--color-success-600, #059669)",
-    bloom: "bg-emerald-500/25 dark:bg-emerald-400/20",
-    actionBtn: "text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300",
-    progress: "bg-emerald-500",
+    border: "border-success/25",
+    iconBg: "bg-success/10 text-success",
+    ringColor: "var(--color-success)",
+    bloom: "bg-success/10",
+    actionBtn: "text-success hover:bg-success/10",
+    progress: "bg-success",
   },
   error: {
-    border: "border-red-500/25 dark:border-red-400/20",
-    iconBg: "bg-red-500/12 text-red-600 dark:text-red-400",
-    ringColor: "var(--color-danger-600, #e11d48)",
-    bloom: "bg-red-500/25 dark:bg-red-400/20",
-    actionBtn: "text-red-700 hover:bg-red-500/10 dark:text-red-300",
-    progress: "bg-red-500",
+    border: "border-danger/25",
+    iconBg: "bg-danger/10 text-danger",
+    ringColor: "var(--color-danger)",
+    bloom: "bg-danger/10",
+    actionBtn: "text-danger hover:bg-danger/10",
+    progress: "bg-danger",
   },
   warning: {
-    border: "border-amber-500/30 dark:border-amber-400/25",
-    iconBg: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    ringColor: "var(--color-warning-600, #d97706)",
-    bloom: "bg-amber-500/25 dark:bg-amber-400/20",
-    actionBtn: "text-amber-700 hover:bg-amber-500/10 dark:text-amber-300",
-    progress: "bg-amber-500",
+    border: "border-warning/25",
+    iconBg: "bg-warning/10 text-warning",
+    ringColor: "var(--color-warning)",
+    bloom: "bg-warning/10",
+    actionBtn: "text-warning hover:bg-warning/10",
+    progress: "bg-warning",
   },
   info: {
-    border: "border-sky-500/25 dark:border-sky-400/20",
-    iconBg: "bg-sky-500/12 text-sky-600 dark:text-sky-400",
-    ringColor: "var(--color-aqua-600, #0891b2)",
-    bloom: "bg-sky-500/25 dark:bg-sky-400/20",
-    actionBtn: "text-sky-700 hover:bg-sky-500/10 dark:text-sky-300",
-    progress: "bg-sky-500",
+    border: "border-accent/25",
+    iconBg: "bg-accent/10 text-accent",
+    ringColor: "var(--color-accent)",
+    bloom: "bg-accent/10",
+    actionBtn: "text-accent hover:bg-accent/10",
+    progress: "bg-accent",
   },
   loading: {
-    border: "border-brand-500/25 dark:border-brand-400/20",
-    iconBg: "bg-brand-500/12 text-brand-600 dark:text-brand-400",
-    ringColor: "var(--color-brand-600, #7d2ae8)",
-    bloom: "bg-brand-500/25 dark:bg-brand-400/20",
-    actionBtn: "text-brand-700 hover:bg-brand-500/10 dark:text-brand-300",
-    progress: "bg-brand-500",
+    border: "border-accent/25",
+    iconBg: "bg-accent/10 text-accent",
+    ringColor: "var(--color-accent)",
+    bloom: "bg-accent/10",
+    actionBtn: "text-accent hover:bg-accent/10",
+    progress: "bg-accent",
   },
 };
 
@@ -138,6 +140,7 @@ function FlashNotificationItem({
   onHoldChange,
   registerNode,
 }) {
+  const { t, translateMessage } = useTranslation();
   const [actionBusy, setActionBusy] = useState(false);
   const [swipeX, setSwipeX] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
@@ -306,9 +309,9 @@ function FlashNotificationItem({
         touchAction: "pan-y",
         ...swipeStyle,
       }}
-      className={`pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border ${style.border} vv-flash-glass p-3.5 text-ink ${
+      className={`pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-control border ${style.border} vv-flash-glass p-3.5 text-ink ${
         isPaused && !item.exiting ? "vv-flash-glass-paused" : ""
-      } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${animationClass}`}
+      } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${animationClass}`}
     >
       {item.type === "loading" ? (
         <div
@@ -357,11 +360,11 @@ function FlashNotificationItem({
 
         <div className="min-w-0 flex-1">
           {item.title ? (
-            <p className="text-xs font-bold leading-snug text-ink break-words">{item.title}</p>
+            <p className="text-sm font-medium leading-snug text-ink break-words">{translateMessage(item.title)}</p>
           ) : null}
           {item.message ? (
-            <p className={`${item.title ? "mt-0.5 text-[11px] text-ink-muted" : "text-xs font-semibold text-ink"} leading-relaxed break-words`}>
-              {item.message}
+            <p className={`${item.title ? "mt-0.5 text-sm text-ink-muted" : "text-sm font-medium text-ink"} leading-relaxed break-words`}>
+              {translateMessage(item.message)}
             </p>
           ) : null}
 
@@ -371,9 +374,9 @@ function FlashNotificationItem({
                 type="button"
                 disabled={actionBusy}
                 onClick={handleAction}
-                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-50 ${style.actionBtn}`}
+                className={`rounded-lg px-2 py-1 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:opacity-50 ${style.actionBtn}`}
               >
-                {actionBusy ? "..." : item.action.label}
+                {actionBusy ? "..." : translateMessage(item.action.label)}
               </button>
             </div>
           ) : null}
@@ -384,8 +387,8 @@ function FlashNotificationItem({
         <button
           type="button"
           onClick={() => onDismiss(item.id)}
-          aria-label="Dismiss notification"
-          className="shrink-0 rounded-lg p-1 text-ink-subtle transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          aria-label={t("common.dismiss", "Dismiss")}
+          className="shrink-0 rounded-control p-2 text-ink-subtle transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -396,7 +399,7 @@ function FlashNotificationItem({
       {hasAutoDismiss ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-black/[0.06] dark:bg-white/[0.08]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-border"
         >
           <div
             key={`${item.id}-${item.timerGeneration || 0}`}
@@ -413,6 +416,13 @@ function FlashNotificationItem({
 }
 
 export function FlashNotificationProvider({ children }) {
+  // Native dialogs make the rest of the page inert, including the regular toast host.
+  const [dialogs, setDialogs] = useState([]);
+  const registerDialog = useCallback((dialog) => {
+    setDialogs(previous => [...previous, dialog]);
+    return () => setDialogs(previous => previous.filter(node => node !== dialog));
+  }, []);
+  const { t } = useTranslation();
   const pathname = usePathname();
   const [notifications, setNotifications] = useState([]);
   const timerMetaRef = useRef(new Map());
@@ -757,6 +767,7 @@ export function FlashNotificationProvider({ children }) {
 
   const value = useMemo(
     () => ({
+      registerDialog,
       notifications,
       hasActiveError,
       notify,
@@ -770,6 +781,7 @@ export function FlashNotificationProvider({ children }) {
       dismissAll,
     }),
     [
+      registerDialog,
       notifications,
       hasActiveError,
       notify,
@@ -784,12 +796,9 @@ export function FlashNotificationProvider({ children }) {
     ]
   );
 
-  return (
-    <FlashNotificationContext.Provider value={value}>
-      {children}
-      {/* Global FlashNotificationContainer */}
+  const container = (
       <div
-        aria-label="Notifications"
+        aria-label={t("notifications.title", "Notifications")}
         className="pointer-events-none fixed inset-x-3 top-[4.35rem] z-50 flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-full sm:max-w-sm"
       >
         {notifications.map((item) => (
@@ -803,6 +812,12 @@ export function FlashNotificationProvider({ children }) {
           />
         ))}
       </div>
+  );
+  const activeDialog = dialogs.at(-1);
+  return (
+    <FlashNotificationContext.Provider value={value}>
+      {children}
+      {activeDialog ? createPortal(container, activeDialog) : container}
     </FlashNotificationContext.Provider>
   );
 }

@@ -675,3 +675,142 @@ mutation DismissPlatformAnnouncement(
     }
   )
 }
+
+
+# Online Shop Mutations
+
+mutation CreateOnlineShop(
+  $businessId: UUID!
+  $slug: String!
+  $shopName: String!
+  $fulfillmentBranchId: UUID!
+  $logoUrl: String
+  $bannerUrl: String
+  $deliveryConfigJson: String
+) @auth(level: NO_ACCESS) {
+  onlineShop_insert(
+    data: {
+      businessId: $businessId
+      slug: $slug
+      shopName: $shopName
+      fulfillmentBranchId: $fulfillmentBranchId
+      logoUrl: $logoUrl
+      bannerUrl: $bannerUrl
+      deliveryConfigJson: $deliveryConfigJson
+      isEnabled: false
+      isPublished: false
+    }
+  )
+}
+
+mutation UpdateOnlineShop(
+  $id: UUID!
+  $slug: String!
+  $shopName: String!
+  $fulfillmentBranchId: UUID!
+  $logoUrl: String
+  $bannerUrl: String
+  $deliveryConfigJson: String
+  $isEnabled: Boolean!
+  $isPublished: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  onlineShop_update(
+    id: $id
+    data: {
+      slug: $slug
+      shopName: $shopName
+      fulfillmentBranchId: $fulfillmentBranchId
+      logoUrl: $logoUrl
+      bannerUrl: $bannerUrl
+      deliveryConfigJson: $deliveryConfigJson
+      isEnabled: $isEnabled
+      isPublished: $isPublished
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation UpdateOnlineShopStatus(
+  $id: UUID!
+  $isEnabled: Boolean!
+  $isPublished: Boolean!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  onlineShop_update(
+    id: $id
+    data: {
+      isEnabled: $isEnabled
+      isPublished: $isPublished
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation PublishProduct(
+  $id: UUID!
+  $isPublished: Boolean!
+  $publishedAt: Timestamp
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  product_update(
+    id: $id
+    data: {
+      isPublished: $isPublished
+      publishedAt: $publishedAt
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation CreateInventoryReservation(
+  $id: UUID!
+  $businessId: UUID!
+  $branchId: UUID!
+  $productId: UUID!
+  $saleOrderId: UUID!
+  $saleItemId: UUID!
+  $quantity: Int!
+  $expiresAt: Timestamp
+) @auth(level: NO_ACCESS) {
+  inventoryReservation_insert(
+    data: {
+      id: $id
+      businessId: $businessId
+      branchId: $branchId
+      productId: $productId
+      saleOrderId: $saleOrderId
+      saleItemId: $saleItemId
+      quantity: $quantity
+      status: "ACTIVE"
+      expiresAt: $expiresAt
+    }
+  )
+}
+
+mutation UpdateInventoryReservation(
+  $id: UUID!
+  $status: String!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  inventoryReservation_update(
+    id: $id
+    data: {
+      status: $status
+      updatedAt: $updatedAt
+    }
+  )
+}
+
+mutation ReleaseInventoryReservation(
+  $id: UUID!
+  $updatedAt: Timestamp!
+) @auth(level: NO_ACCESS) {
+  inventoryReservation_update(
+    id: $id
+    data: {
+      status: "RELEASED"
+      updatedAt: $updatedAt
+    }
+  )
+}

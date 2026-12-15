@@ -1,9 +1,9 @@
 export function Card({ children, className = "", interactive = false }) {
   return (
     <div
-      className={`rounded-[var(--radius-lg)] border border-border bg-surface p-6 shadow-[var(--shadow-card)] ${
+      className={`min-w-0 rounded-card border border-border bg-surface p-4 shadow-card sm:p-6 ${
         interactive
-          ? "transition-all duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-[var(--shadow-elevated)]"
+          ? "transition-shadow duration-(--control-duration) motion-reduce:transition-none hover:shadow-elevated"
           : ""
       } ${className}`}
     >

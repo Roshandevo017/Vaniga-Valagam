@@ -1,13 +1,15 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthShell, PasswordToggle } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 function ResetPasswordForm() {
+  const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialToken =
@@ -26,7 +28,7 @@ function ResetPasswordForm() {
     setErrorMessage("");
 
     if (newPassword !== confirmPassword) {
-      setErrorMessage("Passwords do not match.");
+      setErrorMessage(t("landing.access.mismatch"));
       return;
     }
 
@@ -41,14 +43,16 @@ function ResetPasswordForm() {
       const result = await response.json();
       if (!response.ok || !result.success) {
         setErrorMessage(
-          result?.error?.message || "Unable to reset password."
+          result?.error?.code === "INVALID_RESET_TOKEN" ? t("landing.feedback.expired")
+            : result?.error?.code === "VALIDATION_ERROR" ? t(token.trim() ? "landing.access.rule" : "validation.requiredField")
+            : result?.error?.message || t("landing.feedback.network")
         );
         return;
       }
 
       router.push("/login?reset=success");
     } catch {
-      setErrorMessage("Network error. Please try again.");
+      setErrorMessage(t("landing.feedback.network"));
     } finally {
       setSubmitting(false);
     }
@@ -56,17 +60,18 @@ function ResetPasswordForm() {
 
   return (
     <AuthShell
-      title="Set a new password"
-      subtitle="Choose a strong password with at least 8 characters, letters, and numbers."
+      error={errorMessage}
+      title={t("authentication.resetPasswordTitle")}
+      subtitle={t("landing.access.rule")}
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {!initialToken ? (
           <div>
             <label
               htmlFor="reset-token"
-              className="block text-xs font-bold tracking-wide text-ink uppercase"
+              className="block text-sm font-medium text-ink"
             >
-              Reset Token
+              {t("landing.access.resetCode")}
             </label>
             <input
               id="reset-token"
@@ -75,8 +80,7 @@ function ResetPasswordForm() {
               required
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              placeholder="Paste your reset token"
-              className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-600/25"
+              className="mt-1.5"
             />
           </div>
         ) : null}
@@ -84,40 +88,30 @@ function ResetPasswordForm() {
         <div>
           <label
             htmlFor="new-password"
-            className="block text-xs font-bold tracking-wide text-ink uppercase"
+            className="block text-sm font-medium text-ink"
           >
-            New Password
+            {t("landing.access.newPassword")}
           </label>
           <div className="relative mt-1.5">
             <input
-              id="new-password"
+              id="new-password" data-toggle=""
               name="newPassword"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 chars with letters & numbers"
-              className="w-full rounded-xl border border-border-strong bg-surface py-2.5 pr-16 pl-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-600/25"
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-subtle hover:text-ink"
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
+            <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
           </div>
         </div>
 
         <div>
           <label
             htmlFor="confirm-password"
-            className="block text-xs font-bold tracking-wide text-ink uppercase"
+            className="block text-sm font-medium text-ink"
           >
-            Confirm New Password
+            {t("landing.access.confirm")}
           </label>
           <input
             id="confirm-password"
@@ -127,8 +121,7 @@ function ResetPasswordForm() {
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Re-enter your new password"
-            className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-600/25"
+            className="mt-1.5"
           />
         </div>
 
@@ -136,14 +129,15 @@ function ResetPasswordForm() {
           type="submit"
           variant="primary"
           size="lg"
-          className={`w-full ${submitting ? "opacity-75 pointer-events-none" : ""}`}
+          disabled={submitting}
+          className="w-full"
         >
-          {submitting ? "Updating..." : "Update Password"}
+          {submitting ? t("common.saving") : t("landing.access.update")}
         </Button>
 
-        <p className="pt-2 text-center text-xs text-ink-muted">
-          <Link href="/login" className="font-semibold text-brand-700 hover:underline">
-            Back to Sign In
+        <p className="pt-2 text-center text-sm text-ink-muted">
+          <Link href="/login" className="font-semibold text-accent hover:underline">
+            {t("authentication.backToLogin")}
           </Link>
         </p>
       </form>

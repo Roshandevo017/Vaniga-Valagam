@@ -1,0 +1,68 @@
+import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
+import {
+  getShopPermissionsForSession,
+  getStorefrontPaymentTransactions,
+  updateStorePaymentSettings,
+} from "@/lib/shop/service";
+
+export async function GET() {
+  const session = await getServerSession();
+  if (!session.authenticated) {
+    return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  }
+  if (!session.business?.id) {
+    return apiError("FORBIDDEN", "No active business context associated with this account.", 403);
+  }
+  const perms = getShopPermissionsForSession(session);
+  if (!perms.canManagePayments && !perms.canApproveRefunds) {
+    return apiError("FORBIDDEN", "You do not have permission to view storefront payments.", 403);
+  }
+
+  try {
+    const result = await getStorefrontPaymentTransactions(session);
+    if (!result.ok) {
+      return apiError(result.code, result.message, result.status);
+    }
+    return apiSuccess({ ...result.data, permissions: perms });
+  } catch (err) {
+    console.error("GET /api/v1/shop/payments failed:", err);
+    return apiError("INTERNAL_ERROR", "Unable to load storefront payments.", 500);
+  }
+}
+
+export async function PATCH(request) {
+  const session = await getServerSession();
+  if (!session.authenticated) {
+    return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  }
+  if (!session.business?.id) {
+    return apiError("FORBIDDEN", "No active business context associated with this account.", 403);
+  }
+  const perms = getShopPermissionsForSession(session);
+  if (!perms.canManageSettings) {
+    return apiError("FORBIDDEN", "Only Business Owner or Admin can manage payment settings.", 403);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError("INVALID_JSON", "Request body must be valid JSON.", 400);
+  }
+
+  try {
+    const result = await updateStorePaymentSettings(session, body);
+    if (!result.ok) {
+      return apiError(
+        result.code,
+        result.message,
+        result.status,
+        result.fieldErrors ? { fieldErrors: result.fieldErrors } : undefined
+      );
+    }
+    return apiSuccess({ ...result.data, permissions: perms }, result.status);
+  } catch (err) {
+    console.error("PATCH /api/v1/shop/payments failed:", err);
+    return apiError("INTERNAL_ERROR", "Unable to save payment settings.", 500);
+  }
+}

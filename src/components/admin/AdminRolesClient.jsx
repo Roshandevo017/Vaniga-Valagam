@@ -1,11 +1,14 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useState } from "react";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 export function AdminRolesClient() {
+  const { t: ui } = useTranslation();
   const flash = useFlash();
   const [roles, setRoles] = useState([]);
   const [modules, setModules] = useState([]);
@@ -181,12 +184,12 @@ export function AdminRolesClient() {
           onClick={() => setNewRoleModal(true)}
           className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
         >
-          + Create Role
+          + {ui("operations.createRole")}
         </button>
       </div>
 
       {currentRole ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div>
               <h2 className="text-base font-bold text-ink">{currentRole.roleName} ({currentRole.roleCode})</h2>
@@ -199,7 +202,7 @@ export function AdminRolesClient() {
                 <button
                   type="button"
                   onClick={() => handleDeleteRole(currentRole.roleCode)}
-                  className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  className="rounded-xl border border-danger-200 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger-50"
                 >
                   Delete Role
                 </button>
@@ -210,7 +213,7 @@ export function AdminRolesClient() {
                 onClick={handleSaveMatrix}
                 className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
               >
-                {saving ? "Saving..." : "Save Permissions"}
+                {saving ? ui("common.saving") : "Save Permissions"}
               </button>
             </div>
           </div>
@@ -218,12 +221,12 @@ export function AdminRolesClient() {
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
               <tr>
-                <th className="px-4 py-3">Module</th>
-                <th className="px-4 py-3 text-center">Show / Hide</th>
-                <th className="px-4 py-3 text-center">Can View</th>
-                <th className="px-4 py-3 text-center">Can Create</th>
-                <th className="px-4 py-3 text-center">Can Edit</th>
-                <th className="px-4 py-3 text-center">Can Delete</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.module")}</th>
+                <th scope="col" className="px-4 py-3 text-center">Show / Hide</th>
+                <th scope="col" className="px-4 py-3 text-center">Can View</th>
+                <th scope="col" className="px-4 py-3 text-center">Can Create</th>
+                <th scope="col" className="px-4 py-3 text-center">Can Edit</th>
+                <th scope="col" className="px-4 py-3 text-center">Can Delete</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -259,25 +262,27 @@ export function AdminRolesClient() {
       ) : null}
 
       {newRoleModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-ink">Create Custom Role</h3>
-            <form onSubmit={handleCreateRole} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">Role Name *</label>
+        <ModalDialog labelledBy="AdminRolesClient-title-1" onDismiss={() => setNewRoleModal(false)} className="vv-dialog w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-lg font-bold text-ink" id="AdminRolesClient-title-1">Create Custom Role</h3>
+          <form onSubmit={handleCreateRole} className="mt-4 space-y-3">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">Role Name *</span>
                 <input required value={newRoleForm.roleName} onChange={(e) => setNewRoleForm((p) => ({ ...p, roleName: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">Role Code *</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">Role Code *</span>
                 <input required value={newRoleForm.roleCode} onChange={(e) => setNewRoleForm((p) => ({ ...p, roleCode: e.target.value.toUpperCase() }))} placeholder="AUDITOR" className="mt-1 w-full rounded-xl border border-border px-3 py-2 font-mono text-sm uppercase" />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setNewRoleModal(false)} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">Cancel</button>
-                <button type="submit" disabled={saving} className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">Create</button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setNewRoleModal(false)} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">{ui("common.cancel")}</button>
+              <button type="submit" disabled={saving} className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">{ui("common.create")}</button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -7,6 +8,7 @@ import { emptyProductForm, ProductFormFields, productToForm } from "./ProductFor
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 export function ProductDetailClient({ productId }) {
+  const { formatDecimal, t: ui } = useTranslation();
   const [product, setProduct] = useState(null);
   const [categories, setCategories] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -148,7 +150,7 @@ export function ProductDetailClient({ productId }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md bg-surface-muted px-2 py-0.5 font-mono text-xs font-semibold text-ink">
@@ -156,14 +158,14 @@ export function ProductDetailClient({ productId }) {
             </span>
             <Badge tone="brand">{product.productType}</Badge>
             <Badge tone={product.isActive ? "success" : "neutral"}>
-              {product.isActive ? "Active" : "Inactive"}
+              {product.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
             </Badge>
           </div>
           <h2 className="mt-2 text-xl font-bold text-ink">{product.name}</h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Category: {product.category?.name || "Uncategorized"} &middot; Selling:{" "}
-            {Number(product.sellingPrice).toFixed(2)} &middot; Cost:{" "}
-            {Number(product.costPrice).toFixed(2)}
+            {ui("operations.category")}: {product.category?.name || "Uncategorized"} &middot; Selling:{" "}
+            {formatDecimal(Number(product.sellingPrice))} &middot; Cost:{" "}
+            {formatDecimal(Number(product.costPrice))}
           </p>
         </div>
 
@@ -171,13 +173,13 @@ export function ProductDetailClient({ productId }) {
           href="/dashboard/products"
           className="inline-flex items-center justify-center rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
         >
-          &larr; All Products
+          ← {ui("operations.allProducts")}
         </Link>
       </div>
 
       <form
         onSubmit={handleSave}
-        className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-xs"
+        className="space-y-6 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6"
       >
         <div>
           <h3 className="text-base font-bold text-ink">Product Details, Pricing &amp; Tax</h3>
@@ -207,14 +209,14 @@ export function ProductDetailClient({ productId }) {
               disabled={saving}
               className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
             >
-              Reset
+              {ui("operations.reset")}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-60"
             >
-              {saving ? "Saving..." : "Save Changes"}
+              {saving ? ui("common.saving") : ui("operations.saveChanges")}
             </button>
           </div>
         ) : null}

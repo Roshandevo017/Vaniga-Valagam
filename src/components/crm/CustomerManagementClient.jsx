@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -14,6 +16,7 @@ import {
 } from "./CustomerFormFields";
 
 export function CustomerManagementClient() {
+  const { t: ui } = useTranslation();
   const [customers, setCustomers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [summary, setSummary] = useState({
@@ -36,6 +39,7 @@ export function CustomerManagementClient() {
   });
 
   const [search, setSearch] = useState("");
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [segmentFilter, setSegmentFilter] = useState("ALL");
   const [branchFilter, setBranchFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -59,6 +63,7 @@ export function CustomerManagementClient() {
     setError("");
     try {
       const params = new URLSearchParams();
+      params.set("onlineOnly", String(onlineOnly));
       if (qVal.trim()) params.set("q", qVal.trim());
       if (segVal && segVal !== "ALL") params.set("segment", segVal);
       if (brVal && brVal !== "all") params.set("branchId", brVal);
@@ -89,7 +94,7 @@ export function CustomerManagementClient() {
         setLoading(false);
       }
     }
-  }, [beginRequest, isCurrent]);
+  }, [beginRequest, isCurrent, onlineOnly]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -189,30 +194,31 @@ export function CustomerManagementClient() {
 
   return (
     <div className="space-y-6">
+      <label className="flex gap-2 text-sm text-ink"><input type="checkbox" checked={onlineOnly} onChange={e => { setOnlineOnly(e.target.checked); setPage(1); }} />Online customers</label>
       {/* KPI Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Total Customers</p>
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.totalCustomers")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalCustomers}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Active Customers</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.activeCustomers")}</p>
           <p className="mt-1 text-2xl font-bold text-success-700">{summary.activeCustomers}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">VIP Segment</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">{summary.vipCustomers}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Loyalty Points</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.loyaltyPoints")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalLoyaltyPoints}</p>
         </div>
       </div>
 
       {/* Action & Filter Toolbar */}
-      <div className="space-y-3 rounded-2xl border border-border bg-surface p-4 shadow-xs">
+      <div className="space-y-3 rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <input
+          <input aria-label="Search by name, phone, email, or city..."
             type="search"
             value={search}
             onChange={(e) => {
@@ -227,15 +233,16 @@ export function CustomerManagementClient() {
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700"
+              className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-card)] transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
             >
-              + Add Customer
+              + {ui("operations.addCustomer")}
             </button>
           ) : null}
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">
           <select
+            aria-label={ui("operations.customerSegment")}
             value={segmentFilter}
             onChange={(e) => {
               setSegmentFilter(e.target.value);
@@ -243,7 +250,7 @@ export function CustomerManagementClient() {
             }}
             className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
           >
-            <option value="ALL">All Segments</option>
+            <option value="ALL">{ui("operations.allSegments")}</option>
             {SEGMENT_OPTIONS.map((s) => (
               <option key={s.value} value={s.value}>
                 {s.label}
@@ -251,7 +258,7 @@ export function CustomerManagementClient() {
             ))}
           </select>
 
-          <select
+          <select aria-label={ui("navigation.workspace.allBranches")}
             value={branchFilter}
             onChange={(e) => {
               setBranchFilter(e.target.value);
@@ -259,7 +266,7 @@ export function CustomerManagementClient() {
             }}
             className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
           >
-            <option value="all">All Branches</option>
+            <option value="all">{ui("navigation.workspace.allBranches")}</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} · {b.name}
@@ -294,7 +301,7 @@ export function CustomerManagementClient() {
         <TableSkeleton rows={5} columns={5} />
       ) : customers.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-          <h3 className="text-base font-bold text-ink">No customers found</h3>
+          <h3 className="text-base font-bold text-ink">{ui("operations.noCustomersFound")}</h3>
           <p className="mt-1 text-sm text-ink-muted">
             {search || segmentFilter !== "ALL" || branchFilter !== "all" || statusFilter !== "all"
               ? "Try adjusting your search or filters."
@@ -302,16 +309,16 @@ export function CustomerManagementClient() {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border text-left text-sm">
               <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                 <tr>
-                  <th className="px-5 py-3.5">Customer</th>
-                  <th className="px-5 py-3.5">Address</th>
-                  <th className="px-5 py-3.5">Segment &amp; Loyalty</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.customer")}</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.address")}</th>
+                  <th scope="col" className="px-5 py-3.5">Segment &amp; Loyalty</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                  <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -333,7 +340,7 @@ export function CustomerManagementClient() {
                       {[c.addressLine1, c.city, c.state].filter(Boolean).join(", ") || "—"}
                       {c.branch?.code ? (
                         <div className="mt-0.5 text-[11px] text-ink-subtle">
-                          Branch: {c.branch.code}
+                          {ui("dashboard.branchFilter")}: {c.branch.code}
                         </div>
                       ) : null}
                     </td>
@@ -341,13 +348,13 @@ export function CustomerManagementClient() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge tone="brand">{c.segment}</Badge>
                         <Badge tone="aqua">
-                          {c.loyaltyTier} ({c.loyaltyPoints} pts)
+                          {c.loyaltyTier} ({c.loyaltyPoints} {ui("operations.loyaltyPoints")})
                         </Badge>
                       </div>
                     </td>
                     <td className="px-5 py-4">
                       <Badge tone={c.isActive ? "success" : "neutral"}>
-                        {c.isActive ? "Active" : "Inactive"}
+                        {c.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                       </Badge>
                     </td>
                     <td className="px-5 py-4 text-right">
@@ -356,7 +363,7 @@ export function CustomerManagementClient() {
                           href={`/dashboard/customers/${c.id}`}
                           className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                         >
-                          Profile
+                          {ui("operations.profile")}
                         </Link>
                         {permissions.canWrite ? (
                           <>
@@ -365,14 +372,14 @@ export function CustomerManagementClient() {
                               onClick={() => openEditModal(c)}
                               className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                             >
-                              Edit
+                              {ui("common.edit")}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleToggleStatus(c)}
                               className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
                             >
-                              {c.isActive ? "Deactivate" : "Activate"}
+                              {c.isActive ? ui("announcements.deactivate") : "Activate"}
                             </button>
                           </>
                         ) : null}
@@ -385,9 +392,9 @@ export function CustomerManagementClient() {
           </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-ink-muted">
+          <div className="flex flex-col gap-3 border-t border-border px-4 py-3 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <span>
-              Page {pagination.page} of {pagination.totalPages} ({pagination.totalCount} total)
+              {ui("common.pageOf", { page: pagination.page, total: pagination.totalPages })} ({pagination.totalCount} {ui("operations.total")})
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -396,7 +403,7 @@ export function CustomerManagementClient() {
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
               >
-                Previous
+                {ui("common.previous")}
               </button>
               <button
                 type="button"
@@ -404,7 +411,7 @@ export function CustomerManagementClient() {
                 onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
                 className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
               >
-                Next
+                {ui("common.next")}
               </button>
             </div>
           </div>
@@ -413,61 +420,59 @@ export function CustomerManagementClient() {
 
       {/* Create / Edit Modal */}
       {modalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-ink">
-                  {modalMode === "create"
-                    ? "Add Customer"
-                    : `Edit Customer · ${editingCustomer?.fullName}`}
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Manage contact information, segmentation, loyalty tier, and notes.
-                </p>
-              </div>
+        <ModalDialog labelledBy="CustomerManagementClient-title-1" onDismiss={closeModal} className="vv-dialog max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink" id="CustomerManagementClient-title-1">
+                {modalMode === "create"
+                  ? ui("operations.addCustomer")
+                  : `Edit Customer · ${editingCustomer?.fullName}`}
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Manage contact information, segmentation, loyalty tier, and notes.
+              </p>
+            </div>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={closeModal}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              ✕
+            </button>
+          </div>
+
+          <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
+            <CustomerFormFields
+              form={form}
+              onChange={setForm}
+              branches={branches}
+              isBusinessWide={permissions.isBusinessWide}
+              disabled={submitting}
+            />
+
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
               <button
                 type="button"
                 onClick={closeModal}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+                disabled={submitting}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
               >
-                ✕
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+              >
+                {submitting
+                  ? ui("common.saving")
+                  : modalMode === "create"
+                    ? "Create Customer"
+                    : ui("operations.saveChanges")}
               </button>
             </div>
-
-            <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
-              <CustomerFormFields
-                form={form}
-                onChange={setForm}
-                branches={branches}
-                isBusinessWide={permissions.isBusinessWide}
-                disabled={submitting}
-              />
-
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={submitting}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
-                >
-                  {submitting
-                    ? "Saving..."
-                    : modalMode === "create"
-                      ? "Create Customer"
-                      : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

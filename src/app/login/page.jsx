@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthShell, PasswordToggle } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { useTranslation } from "@/components/providers/LanguageProvider";
@@ -23,7 +23,8 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const flash = useFlash();
-  const { t } = useTranslation();
+  const { t, mounted } = useTranslation();
+  const shownNotice = useRef(null);
   const formRef = useRef(null);
   const reason = searchParams.get("reason");
   const resetSuccess = searchParams.get("reset") === "success";
@@ -37,23 +38,23 @@ function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    const notice = reason || (resetSuccess ? "reset" : "");
+    if (!mounted || shownNotice.current === notice) return;
+    shownNotice.current = notice;
     if (reason === "session_expired") {
-      flash.warning("Your session expired. Please sign in again to continue.", {
-        title: "Session Expired",
+      flash.warning(t("landing.feedback.session"), {
         dedupeKey: "login-session-expired",
       });
     } else if (reason === "unauthenticated") {
-      flash.info("Please sign in to access your protected workspace.", {
-        title: "Authentication Required",
+      flash.info(t("authentication.unauthenticated"), {
         dedupeKey: "login-unauthenticated",
       });
     } else if (resetSuccess) {
-      flash.success("Password updated successfully. Sign in with your new password.", {
-        title: "Password Updated",
+      flash.success(t("landing.feedback.updated"), {
         dedupeKey: "login-reset-success",
       });
     }
-  }, [reason, resetSuccess, flash]);
+  }, [reason, resetSuccess, flash, mounted, t]);
 
   const validateFields = () => {
     const errs = {};
@@ -87,23 +88,27 @@ function LoginForm() {
 
       const result = await response.json();
       if (!response.ok || !result.success) {
-        const msg =
-          result?.error?.message || "Unable to sign in. Please verify your credentials.";
+        const feedback = {
+          UNAUTHORIZED: "landing.feedback.invalid",
+          ACCOUNT_DISABLED: "landing.feedback.disabled",
+          RATE_LIMITED: "landing.feedback.limited",
+          VALIDATION_ERROR: "landing.feedback.identifier",
+        }[result?.error?.code];
+        const msg = feedback ? t(feedback) : result?.error?.message || t("landing.feedback.invalid");
         setErrorMessage(msg);
-        flash.error(msg, { title: "Sign-in Failed" });
+        flash.error(msg);
         return;
       }
 
-      flash.success("Signed in successfully.", { title: "Welcome back" });
+      flash.success(t("landing.feedback.signed"));
       const target = nextPath || result.data?.redirectTo || "/dashboard";
       router.push(target);
       router.refresh();
     } catch {
-      const netMsg = "Network error while signing in. Please try again.";
+      const netMsg = t("landing.feedback.network");
       setErrorMessage(netMsg);
       flash.error(netMsg, {
-        title: "Connection Error",
-        action: { label: "Retry", onClick: () => formRef.current?.requestSubmit() },
+        action: { label: t("landing.feedback.retry"), onClick: () => formRef.current?.requestSubmit() },
       });
     } finally {
       setSubmitting(false);
@@ -112,14 +117,15 @@ function LoginForm() {
 
   return (
     <AuthShell
-      title="Sign in to your workspace"
-      subtitle="Use your registered email address or phone number."
+      error={errorMessage}
+      title={t("authentication.loginTitle")}
+      subtitle={t("authentication.loginSubtitle")}
     >
       <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
           <label
             htmlFor="login-identifier"
-            className="block text-xs font-bold tracking-wide text-ink uppercase"
+            className="block text-sm font-medium text-ink"
           >
             {t("authentication.emailOrPhone", "Email or Phone Number")}
           </label>
@@ -138,8 +144,7 @@ function LoginForm() {
                 setFieldErrors((prev) => ({ ...prev, identifier: "" }));
               }
             }}
-            placeholder="name@company.example or +919000000000"
-            className={`mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-600/25 ${getInvalidFieldClass(Boolean(fieldErrors.identifier))}`}
+            className={`mt-1.5 ${getInvalidFieldClass(Boolean(fieldErrors.identifier))}`}
           />
           <InlineFieldError id="login-identifier-error" error={fieldErrors.identifier} />
         </div>
@@ -148,21 +153,21 @@ function LoginForm() {
           <div className="flex items-center justify-between gap-2">
             <label
               htmlFor="login-password"
-              className="block text-xs font-bold tracking-wide text-ink uppercase"
+              className="block text-sm font-medium text-ink"
             >
-              Password
+              {t("authentication.password")}
             </label>
             <Link
               href="/forgot-password"
-              className="text-xs font-semibold text-brand-700 hover:underline"
+              className="text-xs font-semibold text-accent hover:underline"
             >
-              Forgot password?
+              {t("authentication.forgotPassword")}
             </Link>
           </div>
 
           <div className="relative mt-1.5">
             <input
-              id="login-password"
+              id="login-password" data-toggle=""
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
@@ -176,18 +181,9 @@ function LoginForm() {
                   setFieldErrors((prev) => ({ ...prev, password: "" }));
                 }
               }}
-              placeholder="Enter your password"
-              className={`w-full rounded-xl border border-border-strong bg-surface py-2.5 pr-16 pl-3.5 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-2 focus:outline-offset-0 focus:outline-brand-600/25 ${getInvalidFieldClass(Boolean(fieldErrors.password))}`}
+              className={`${getInvalidFieldClass(Boolean(fieldErrors.password))}`}
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-600"
-            >
-              {showPassword ? "Hide" : "Show"}
-            </button>
+            <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
           </div>
           <InlineFieldError id="login-password-error" error={fieldErrors.password} />
         </div>
@@ -196,15 +192,16 @@ function LoginForm() {
           type="submit"
           variant="primary"
           size="lg"
-          className={`mt-2 w-full ${submitting ? "opacity-75 pointer-events-none" : ""}`}
+          disabled={submitting}
+          className="w-full"
         >
-          {submitting ? "Signing in..." : "Sign In"}
+          {submitting ? t("authentication.signingIn") : t("authentication.signIn")}
         </Button>
 
-        <p className="pt-2 text-center text-xs text-ink-muted">
-          New to Vaniga Valagam?{" "}
-          <Link href="/register" className="font-semibold text-brand-700 hover:underline">
-            Create a business account
+        <p className="pt-2 text-center text-sm text-ink-muted">
+          {t("authentication.noAccount")}{" "}
+          <Link href="/register" className="font-semibold text-accent hover:underline">
+            {t("authentication.createAccount")}
           </Link>
         </p>
       </form>

@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mesh — Be more thoughtful with the people in your network.</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Newsreader (Editorial Serif), Inter (Clean UI Sans), JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            ink: '#141413',
+            muted: '#787774',
+            subtle: '#999999',
+            paper: '#FFFFFF',
+            warm: '#FAF9F7',
+            stone: '#F7F6F3',
+            peach: {
+              light: '#F2B98B',
+              DEFAULT: '#E89B62',
+              dark: '#D97736',
+              tint: '#FDF6F0',
+            }
+          },
+          boxShadow: {
+            'editorial': '0 1px 2px rgba(20, 20, 19, 0.04), 0 8px 24px -4px rgba(20, 20, 19, 0.05)',
+            'app-window': '0 24px 64px -12px rgba(20, 20, 19, 0.09), 0 4px 16px -2px rgba(20, 20, 19, 0.04), 0 0 0 1px rgba(20, 20, 19, 0.08)',
+            'card-lift': '0 10px 28px -6px rgba(20, 20, 19, 0.07), 0 0 0 1px rgba(20, 20, 19, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Editorial Base Styling matching me.sh */
+    body {
+      background-color: #FFFFFF;
+      color: #141413;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Editorial Serif Headline Tuning */
+    .editorial-h1 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 500;
+      letter-spacing: -0.025em;
+      line-height: 1.12;
+    }
+
+    .editorial-h2 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    /* Subtle Warm Peach Underline Accent */
+    .peach-underline {
+      text-decoration: underline;
+      text-decoration-color: #F2B98B;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 4px;
+    }
+
+    /* Smooth Scroll Reveal */
+    .reveal {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Dropdown Hover & Focus Menu */
+    .nav-dropdown {
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(6px);
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .nav-group:hover .nav-dropdown,
+    .nav-group:focus-within .nav-dropdown {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    /* Tabular numbers for counter */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hide scrollbar on filter pills */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="selection:bg-peach-tint selection:text-ink overflow-x-hidden">
+
+  <!-- Subtle Editorial Toast Notification -->
+  <div id="toast-notification" class="fixed bottom-6 right-6 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300">
+    <div class="bg-ink text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 border border-black/10">
+      <span class="w-2 h-2 rounded-full bg-peach"></span>
+      <span id="toast-message">Action completed</span>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MINIMAL TOP HEADER (max-w-[1160px])
+  ========================================================== -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-white/90 border-b border-black/[0.07]">
+    <div class="max-w-[1160px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      
+      <!-- Left: Geometric Mesh Logo Mark + "Mesh" Wordmark -->
+      <a href="#" class="flex items-center gap-2.5 group">
+        <div class="w-7 h-7 rounded-lg bg-ink text-white flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="6.5" cy="6.5" r="2.5" />
+            <circle cx="17.5" cy="6.5" r="2.5" />
+            <circle cx="12" cy="17.5" r="2.5" />
+            <path d="M8.7 8.2L10.8 15.1" />
+            <path d="M15.3 8.2L13.2 15.1" />
+            <path d="M9 6.5h6" />
+          </svg>
+        </div>
+        <span class="font-serif font-medium text-xl tracking-tight text-ink">Mesh</span>
+      </a>
+
+      <!-- Center: Clean Navigation Links with Subtle Hover Dropdowns -->
+      <nav class="hidden md:flex items-center gap-1">
+        
+        <!-- Releases -->
+        <div class="relative nav-group">
+          <button class="px-3.5 py-1.5 text-sm text-muted hover:text-ink rounded-lg hover:bg-black/[0.03] transition-colors flex items-center gap-1">
+            Releases
+            <svg class="w-3.5 h-3.5 text-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="nav-dropdown absolute left-0 top-full pt-2 w-64">
+            <div class="bg-white rounded-xl border border-black/[0.08] shadow-editorial p-1.5 space-y-0.5">
+              <a href="#integrations" class="flex items-start gap-3 p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <span class="w-2 h-2 rounded-full bg-peach mt-1.5 shrink-0"></span>
+                <div>
+                  <div class="text-sm font-medium text-ink">Integrations</div>
+                  <div class="text-xs text-muted">Sync email, calendar &amp; socials</div>
+                </div>
+              </a>
+              <a href="#showcase" class="flex items-start gap-3 p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <span class="w-2 h-2 rounded-full bg-peach-dark mt-1.5 shrink-0"></span>
+                <div>
+                  <div class="text-sm font-medium text-ink">Nexus AI</div>
+                  <div class="text-xs text-muted">Conversational memory for your network</div>
+                </div>
+              </a>
+              <a href="#teams" class="flex items-start gap-3 p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <span class="w-2 h-2 rounded-full bg-ink/40 mt-1.5 shrink-0"></span>
+                <div>
+                  <div class="text-sm font-medium text-ink">Teams</div>
+                  <div class="text-xs text-muted">Shared network intelligence &amp; warm intros</div>
+                </div>
+              </a>
+              <a href="#cta" class="flex items-start gap-3 p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <span class="w-2 h-2 rounded-full bg-ink/40 mt-1.5 shrink-0"></span>
+                <div>
+                  <div class="text-sm font-medium text-ink">100M Milestone</div>
+                  <div class="text-xs text-muted">Celebrating 100M+ relationships</div>
+                </div>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Resources -->
+        <div class="relative nav-group">
+          <button class="px-3.5 py-1.5 text-sm text-muted hover:text-ink rounded-lg hover:bg-black/[0.03] transition-colors flex items-center gap-1">
+            Resources
+            <svg class="w-3.5 h-3.5 text-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="nav-dropdown absolute left-0 top-full pt-2 w-60">
+            <div class="bg-white rounded-xl border border-black/[0.08] shadow-editorial p-1.5 space-y-0.5">
+              <a href="#testimonials" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Stories</div>
+                <div class="text-xs text-muted">How founders &amp; teams use Mesh</div>
+              </a>
+              <a href="#showcase" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Our Apps</div>
+                <div class="text-xs text-muted">macOS, Windows, iOS &amp; Android</div>
+              </a>
+              <a href="#feed" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Library</div>
+                <div class="text-xs text-muted">Essays on thoughtful networking</div>
+              </a>
+              <a href="#integrations" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Tutorials</div>
+                <div class="text-xs text-muted">Guides to get started in minutes</div>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Company -->
+        <div class="relative nav-group">
+          <button class="px-3.5 py-1.5 text-sm text-muted hover:text-ink rounded-lg hover:bg-black/[0.03] transition-colors flex items-center gap-1">
+            Company
+            <svg class="w-3.5 h-3.5 text-subtle" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div class="nav-dropdown absolute left-0 top-full pt-2 w-56">
+            <div class="bg-white rounded-xl border border-black/[0.08] shadow-editorial p-1.5 space-y-0.5">
+              <a href="#footer" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">About &amp; Manifesto</div>
+                <div class="text-xs text-muted">Crafted at Automattic</div>
+              </a>
+              <a href="#press" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Press &amp; Awards</div>
+                <div class="text-xs text-muted">Media coverage &amp; recognition</div>
+              </a>
+              <a href="#footer" class="block p-2.5 rounded-lg hover:bg-warm transition-colors">
+                <div class="text-sm font-medium text-ink">Security &amp; Privacy</div>
+                <div class="text-xs text-muted">Your network belongs to you</div>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <a href="#cta" class="px-3.5 py-1.5 text-sm text-muted hover:text-ink rounded-lg hover:bg-black/[0.03] transition-colors">
+          Pricing
+        </a>
+      </nav>
+
+      <!-- Right: Sign In (#00000008 button) + Get Started → -->
+      <div class="flex items-center gap-2">
+        <button onclick="triggerAction('Opening Mesh Sign In...')" class="hidden sm:inline-flex items-center px-3.5 py-1.5 text-sm font-medium text-ink bg-black/[0.03] hover:bg-black/[0.06] rounded-lg transition-colors">
+          Sign In
+        </button>
+        <a href="#cta" class="inline-flex items-center gap-1.5 bg-ink hover:bg-ink/90 text-white text-sm font-medium px-4 py-1.5 rounded-lg transition-all shadow-2xs hover:shadow-[0_4px_16px_rgba(232,155,98,0.28)] active:scale-[0.98]">
+          Get Started
+          <span aria-hidden="true" class="text-peach-light">→</span>
+        </a>
+        <!-- Mobile Menu Button -->
+        <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-muted hover:bg-black/[0.04]" aria-label="Toggle Menu">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Menu Drawer -->
+    <div id="mobile-menu" class="hidden md:hidden bg-white border-b border-black/[0.08] px-4 py-4 space-y-1.5">
+      <a href="#feed" class="block px-3 py-2 rounded-lg text-sm text-ink hover:bg-warm">Releases &amp; Feed</a>
+      <a href="#integrations" class="block px-3 py-2 rounded-lg text-sm text-ink hover:bg-warm">Integrations</a>
+      <a href="#teams" class="block px-3 py-2 rounded-lg text-sm text-ink hover:bg-warm">Mesh for Teams</a>
+      <a href="#testimonials" class="block px-3 py-2 rounded-lg text-sm text-ink hover:bg-warm">Stories</a>
+      <a href="#cta" class="block px-3 py-2 rounded-lg text-sm text-ink hover:bg-warm">Pricing</a>
+      <div class="pt-2 border-t border-black/[0.06] flex items-center gap-2">
+        <button onclick="triggerAction('Opening Sign In...')" class="flex-1 py-2 text-sm font-medium text-ink bg-black/[0.03] rounded-lg">Sign In</button>
+        <a href="#cta" class="flex-1 py-2 text-center text-sm font-medium text-white bg-ink rounded-lg">Get Started →</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- =========================================================
+         EDITORIAL HERO SECTION (Centered, airy, generous whitespace)
+    ========================================================== -->
+    <section class="pt-16 pb-20 sm:pt-24 sm:pb-28 bg-white">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 text-center">
+        
+        <!-- Live Counter Pill -->
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-warm border border-black/[0.08] mb-8 reveal visible">
+          <span class="w-1.5 h-1.5 rounded-full bg-peach-dark animate-pulse"></span>
+          <span class="text-xs text-muted">Relationships managed:</span>
+          <span id="live-counter" class="font-mono text-xs font-medium text-ink tabular-nums">192,787,823</span>
+        </div>
+
+        <!-- Main Editorial Serif Headline -->
+        <h1 class="editorial-h1 text-[40px] sm:text-[54px] lg:text-[60px] text-ink max-w-[740px] mx-auto reveal visible">
+          Be more thoughtful with the people in your network.
+        </h1>
+
+        <!-- Subheadline (max-w-[540px]) -->
+        <p class="mt-6 text-base sm:text-[18px] text-[#666666] max-w-[540px] mx-auto leading-[1.6] font-normal reveal visible">
+          Mesh brings together everyone you’ve ever met. Automatically organized, intelligently searchable, always up to date. For you and your team.
+        </p>
+
+        <!-- Primary CTA + Platform Note -->
+        <div class="mt-9 flex flex-col items-center justify-center gap-3.5 reveal visible">
+          <button onclick="triggerAction('Creating your personal Mesh workspace...')" class="group inline-flex items-center gap-2 bg-ink hover:bg-ink/90 text-white font-medium text-sm sm:text-base px-7 py-3.5 rounded-xl transition-all duration-200 shadow-sm hover:shadow-[0_8px_28px_rgba(232,155,98,0.35)] active:scale-[0.98]">
+            Get Mesh Free
+            <span class="text-peach-light transition-transform duration-200 group-hover:translate-x-0.5">→</span>
+          </button>
+          <p class="text-xs text-subtle">
+            Available on macOS, Windows, Web, Android &amp; iOS
+          </p>
+        </div>
+
+        <!-- =========================================================
+             HERO APP SHOWCASE (Floating macOS-style Glass/White Window)
+        ========================================================== -->
+        <div id="showcase" class="mt-14 sm:mt-16 max-w-[1040px] mx-auto text-left reveal visible">
+          <div class="rounded-2xl bg-white shadow-app-window overflow-hidden border border-black/[0.08]">
+            
+            <!-- macOS Window Titlebar -->
+            <div class="bg-warm border-b border-black/[0.07] px-4 py-2.5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-black/15"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-black/15"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-black/15"></span>
+                <span class="hidden sm:inline-block ml-2.5 text-xs text-muted font-medium">Mesh — Home</span>
+              </div>
+
+              <!-- Interactive Command Search Bar -->
+              <div class="flex-1 max-w-md">
+                <div class="flex items-center bg-white border border-black/[0.09] focus-within:border-peach-dark focus-within:ring-2 focus-within:ring-peach/20 rounded-lg px-3 py-1 transition-all">
+                  <svg class="w-3.5 h-3.5 text-subtle mr-2 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                  </svg>
+                  <input 
+                    id="app-search-input" 
+                    type="text" 
+                    placeholder="Try 'met at conference', 'product designer', 'Stanford', or 'birthday'..." 
+                    class="w-full text-xs text-ink placeholder-subtle bg-transparent focus:outline-none"
+                  />
+                  <kbd class="hidden sm:inline-flex items-center px-1.5 py-0.5 font-mono text-[10px] text-muted bg-stone border border-black/[0.07] rounded">⌘K</kbd>
+                </div>
+              </div>
+
+              <div class="hidden md:flex items-center gap-1.5 text-[11px] text-muted">
+                <span class="w-1.5 h-1.5 rounded-full bg-peach-dark"></span>
+                <span>Auto-enriched</span>
+              </div>
+            </div>
+
+            <!-- App Main Workspace -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 min-h-[430px]">
+              
+              <!-- Left Minimalist Sidebar -->
+              <aside class="hidden lg:flex lg:col-span-3 bg-warm/70 border-r border-black/[0.07] p-3.5 flex-col justify-between">
+                <div class="space-y-0.5">
+                  <button onclick="filterShowcaseView('all', this)" class="showcase-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium bg-white text-ink shadow-2xs border border-black/[0.06]">
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-3.5 h-3.5 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                      Home
+                    </span>
+                    <span class="font-mono text-[11px] text-muted">4</span>
+                  </button>
+
+                  <button onclick="filterShowcaseView('review', this)" class="showcase-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-muted hover:text-ink hover:bg-black/[0.03] transition-colors">
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                      Review
+                    </span>
+                    <span class="font-mono text-[11px] text-peach-dark">2</span>
+                  </button>
+
+                  <button onclick="filterShowcaseView('groups', this)" class="showcase-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-muted hover:text-ink hover:bg-black/[0.03] transition-colors">
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                      Groups
+                    </span>
+                    <span class="font-mono text-[11px] text-subtle">18</span>
+                  </button>
+
+                  <button onclick="document.getElementById('app-search-input').focus()" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-muted hover:text-ink hover:bg-black/[0.03] transition-colors">
+                    <span class="flex items-center gap-2.5">
+                      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                      Search
+                    </span>
+                    <span class="font-mono text-[10px] text-subtle">⌘K</span>
+                  </button>
+
+                  <!-- Nexus AI with Warm Peach Sparkle Badge -->
+                  <button onclick="triggerAction('Nexus AI: Ask anything about your relationships')" class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-ink bg-peach-tint/80 hover:bg-peach-tint border border-peach/30 transition-colors mt-1">
+                    <span class="flex items-center gap-2">
+                      <span class="text-peach-dark text-xs">✦</span>
+                      Nexus AI
+                    </span>
+                    <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-white text-peach-dark border border-peach/30">Ask</span>
+                  </button>
+                </div>
+
+                <!-- Pinned People -->
+                <div class="pt-4 border-t border-black/[0.06]">
+                  <div class="px-2 text-[10px] font-medium uppercase tracking-wider text-subtle mb-2">Pinned People</div>
+                  <div class="space-y-1">
+                    <button onclick="selectShowcaseContact(1)" class="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs text-ink hover:bg-black/[0.03] transition-colors">
+                      <span class="w-5 h-5 rounded-full bg-peach-tint text-peach-dark font-serif font-medium text-[11px] flex items-center justify-center">ML</span>
+                      <span class="truncate">Maya Lin</span>
+                    </button>
+                    <button onclick="selectShowcaseContact(2)" class="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs text-ink hover:bg-black/[0.03] transition-colors">
+                      <span class="w-5 h-5 rounded-full bg-stone text-ink font-serif font-medium text-[11px] flex items-center justify-center">AM</span>
+                      <span class="truncate">Arjun Mehta</span>
+                    </button>
+                    <button onclick="selectShowcaseContact(3)" class="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs text-ink hover:bg-black/[0.03] transition-colors">
+                      <span class="w-5 h-5 rounded-full bg-peach-tint text-peach-dark font-serif font-medium text-[11px] flex items-center justify-center">SC</span>
+                      <span class="truncate">Sarah Chen</span>
+                    </button>
+                  </div>
+                </div>
+              </aside>
+
+              <!-- Center Contact & Timeline Stream -->
+              <div class="lg:col-span-5 border-b lg:border-b-0 lg:border-r border-black/[0.07] p-4 sm:p-5 bg-white">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-medium text-muted">People &amp; Recent Context</span>
+                  <span id="showcase-count" class="font-mono text-[11px] text-subtle">4 people</span>
+                </div>
+
+                <!-- Quick Filter Prompts -->
+                <div class="flex flex-wrap gap-1.5 mb-3.5">
+                  <button onclick="applyQuickSearch('met at conference')" class="text-[11px] px-2.5 py-1 rounded-md bg-warm hover:bg-peach-tint text-muted hover:text-ink border border-black/[0.06] transition-colors">
+                    "met at conference"
+                  </button>
+                  <button onclick="applyQuickSearch('product designer')" class="text-[11px] px-2.5 py-1 rounded-md bg-warm hover:bg-peach-tint text-muted hover:text-ink border border-black/[0.06] transition-colors">
+                    "product designer"
+                  </button>
+                  <button onclick="applyQuickSearch('Stanford')" class="text-[11px] px-2.5 py-1 rounded-md bg-warm hover:bg-peach-tint text-muted hover:text-ink border border-black/[0.06] transition-colors">
+                    "Stanford"
+                  </button>
+                </div>
+
+                <div id="showcase-contact-list" class="space-y-2">
+                  <!-- Populated dynamically via JS -->
+                </div>
+              </div>
+
+              <!-- Right Enriched Contact Dossier -->
+              <div class="lg:col-span-4 p-4 sm:p-5 bg-warm/40 flex flex-col justify-between">
+                <div id="showcase-detail-panel">
+                  <!-- Selected person's timeline & notes populated via JS -->
+                </div>
+
+                <!-- Subtle Nexus AI Memory Card -->
+                <div class="mt-4 p-3.5 rounded-xl bg-peach-tint/70 border border-peach/35">
+                  <div class="flex items-center gap-1.5 mb-1">
+                    <span class="text-peach-dark text-xs">✦</span>
+                    <span class="text-xs font-medium text-ink">Nexus AI Memory</span>
+                  </div>
+                  <p id="showcase-ai-note" class="text-xs text-[#555555] leading-relaxed">
+                    You met Maya at Figma Config in San Francisco. She just moved to VP of Design at Linear — a thoughtful congratulations note would land well right now.
+                  </p>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =========================================================
+         FEATURE SECTION 1 — "Never miss what matters."
+    ========================================================== -->
+    <section id="feed" class="py-20 sm:py-28 border-t border-black/[0.07] bg-white">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6">
+        
+        <div class="max-w-[560px] reveal">
+          <h2 class="editorial-h2 text-3xl sm:text-[42px] text-ink">
+            Never miss what matters.
+          </h2>
+          <p class="mt-4 text-base text-[#666666] leading-[1.6]">
+            Set reminders for the moments that count. Get intelligent prompts when it’s time to reconnect. See career moves, news mentions, and life updates without scrolling through social media.
+          </p>
+        </div>
+
+        <!-- Exact me.sh Filter Pills Row -->
+        <div class="mt-8 flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar reveal" id="feed-filter-bar">
+          <button data-filter="all" class="feed-pill active px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-ink text-white transition-all whitespace-nowrap">
+            All
+          </button>
+          <button data-filter="Birthdays" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Birthdays
+          </button>
+          <button data-filter="Events" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Events
+          </button>
+          <button data-filter="News" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            News
+          </button>
+          <button data-filter="Social changes" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Social changes
+          </button>
+          <button data-filter="Posts" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Posts
+          </button>
+          <button data-filter="Reconnect Reminders" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Reconnect Reminders
+          </button>
+          <button data-filter="Sharing" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Sharing
+          </button>
+          <button data-filter="Upcoming" class="feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap">
+            Upcoming
+          </button>
+        </div>
+
+        <!-- Live Feed Cards Grid -->
+        <div id="feed-cards-grid" class="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 reveal">
+          <!-- Dynamically populated by JavaScript -->
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =========================================================
+         FEATURE SECTION 2 — "Your network, finally under control."
+    ========================================================== -->
+    <section id="integrations" class="py-20 sm:py-28 bg-warm border-y border-black/[0.07]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6">
+        
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6 reveal">
+          <div class="max-w-[560px]">
+            <h2 class="editorial-h2 text-3xl sm:text-[42px] text-ink">
+              Your network, finally under control.
+            </h2>
+            <p class="mt-4 text-base text-[#666666] leading-[1.6]">
+              Every email, every meeting, every connection. Mesh captures it all without you lifting a finger. Contact details stay current. Job changes surface automatically. That person you met at a conference three years ago? Found in seconds.
+            </p>
+          </div>
+          <div>
+            <button onclick="triggerAction('Viewing all native Mesh integrations...')" class="inline-flex items-center gap-1.5 text-sm font-medium text-peach-dark hover:text-ink transition-colors group">
+              <span class="peach-underline">View all integrations</span>
+              <span class="transition-transform group-hover:translate-x-1">→</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Clean 8-Integration Bento Hub -->
+        <div class="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-4 reveal">
+          
+          <!-- Gmail -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-ink flex items-center justify-center">
+                <svg class="w-5 h-5 text-[#EA4335]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              </div>
+              <span class="text-[11px] text-muted">Auto-capture</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">Gmail</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Email history, signatures &amp; intro threads.</p>
+          </div>
+
+          <!-- Google Calendar -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-ink flex items-center justify-center">
+                <svg class="w-5 h-5 text-[#4285F4]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+              <span class="text-[11px] text-muted">Meeting briefs</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">Google Calendar</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Context before every coffee &amp; call.</p>
+          </div>
+
+          <!-- LinkedIn -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-[#0A66C2] flex items-center justify-center">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z"/></svg>
+              </div>
+              <span class="text-[11px] text-peach-dark font-medium">Job updates</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">LinkedIn</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Role changes, bios &amp; mutual paths.</p>
+          </div>
+
+          <!-- WhatsApp -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-[#25D366] flex items-center justify-center">
+                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+              </div>
+              <span class="text-[11px] text-muted">Sync</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">WhatsApp</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Keep personal check-ins organized.</p>
+          </div>
+
+          <!-- Notion -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-ink flex items-center justify-center font-serif font-semibold text-base">
+                N
+              </div>
+              <span class="text-[11px] text-muted">Connected</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">Notion</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Link meeting pages directly to people.</p>
+          </div>
+
+          <!-- X (Twitter) -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-ink flex items-center justify-center font-semibold text-sm">
+                𝕏
+              </div>
+              <span class="text-[11px] text-muted">Signals</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">X (Twitter)</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Follow bio edits &amp; major announcements.</p>
+          </div>
+
+          <!-- Instagram -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-[#E1306C] flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></svg>
+              </div>
+              <span class="text-[11px] text-muted">Social</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">Instagram</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Unify creative &amp; personal circles.</p>
+          </div>
+
+          <!-- iMessage -->
+          <div class="bg-white rounded-xl p-5 border border-black/[0.07] hover:shadow-card-lift transition-all duration-200">
+            <div class="flex items-center justify-between mb-4">
+              <div class="w-10 h-10 rounded-lg bg-stone border border-black/[0.06] text-[#34C759] flex items-center justify-center">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 3c-5.52 0-10 3.58-10 8 0 2.41 1.34 4.57 3.45 6.04-.23 1.15-.88 2.42-.91 2.47-.11.21-.05.46.14.6.11.08.24.12.37.12.1 0 .21-.03.3-.08 1.56-.89 3.12-1.91 3.74-2.32.93.22 1.91.34 2.91.34 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg>
+              </div>
+              <span class="text-[11px] text-muted">macOS / iOS</span>
+            </div>
+            <h3 class="font-medium text-sm text-ink">iMessage</h3>
+            <p class="mt-1 text-xs text-muted leading-relaxed">Never forget when you last texted.</p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         FEATURE SECTION 3 — MESH FOR TEAMS + LOGO STRIP
+    ========================================================== -->
+    <section id="teams" class="py-20 sm:py-28 bg-white">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+          
+          <!-- Editorial Copy -->
+          <div class="lg:col-span-5 reveal">
+            <h2 class="editorial-h2 text-3xl sm:text-[42px] text-ink">
+              Your relationships are powerful. <span class="italic text-peach-dark">Your team’s are exponential.</span>
+            </h2>
+            <p class="mt-5 text-base text-[#666666] leading-[1.6]">
+              When one person uses Mesh, they have better relationships. When a team uses Mesh, they unlock every connection in the room. See who knows whom, never miss a warm intro, and stop letting deals slip through the cracks.
+            </p>
+
+            <!-- Interactive Target Selector -->
+            <div class="mt-7">
+              <div class="text-xs text-muted mb-2.5">Preview shared warm-intro paths to:</div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="selectTeamTarget('Linear', this)" class="team-target-btn px-3.5 py-1.5 rounded-lg text-xs font-medium bg-ink text-white transition-all">
+                  VP of Design at Linear
+                </button>
+                <button onclick="selectTeamTarget('Stanford', this)" class="team-target-btn px-3.5 py-1.5 rounded-lg text-xs font-medium bg-warm text-ink border border-black/[0.08] hover:bg-stone transition-all">
+                  AI Researcher at Stanford
+                </button>
+                <button onclick="selectTeamTarget('IDEO', this)" class="team-target-btn px-3.5 py-1.5 rounded-lg text-xs font-medium bg-warm text-ink border border-black/[0.08] hover:bg-stone transition-all">
+                  Partner at IDEO
+                </button>
+              </div>
+            </div>
+
+            <div class="mt-7">
+              <button onclick="triggerAction('Exploring Mesh for Teams...')" class="inline-flex items-center gap-1.5 text-sm font-medium text-peach-dark hover:text-ink transition-colors group">
+                <span class="peach-underline">See Mesh for Teams</span>
+                <span class="transition-transform group-hover:translate-x-1">→</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Team Warm-Intro Card -->
+          <div class="lg:col-span-7 reveal">
+            <div class="rounded-2xl bg-warm border border-black/[0.08] p-5 sm:p-7 shadow-editorial">
+              
+              <div class="flex items-center justify-between pb-4 border-b border-black/[0.07]">
+                <div>
+                  <span class="text-xs text-muted">Team Network Lookup</span>
+                  <h3 id="team-target-heading" class="font-serif font-medium text-xl text-ink mt-0.5">VP of Design at Linear</h3>
+                </div>
+                <span class="inline-flex items-center gap-1.5 text-xs font-medium text-ink bg-peach-tint border border-peach/40 px-3 py-1 rounded-full">
+                  <span class="w-1.5 h-1.5 rounded-full bg-peach-dark"></span>
+                  Warm Intro Available
+                </span>
+              </div>
+
+              <!-- 4 Team Members Grid -->
+              <div class="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5" id="team-members-grid">
+                <!-- Populated dynamically via JS -->
+              </div>
+
+              <div class="mt-5 pt-4 border-t border-black/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p class="text-xs text-muted">
+                  Private messages &amp; notes remain private unless explicitly shared.
+                </p>
+                <button onclick="triggerAction('Warm intro request sent to Nicolina Lindholm!')" class="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-stone text-ink border border-black/[0.12] font-medium text-xs px-4 py-2 rounded-lg transition-colors shrink-0">
+                  Ask for intro →
+                </button>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Social Proof Logo Strip -->
+        <div class="mt-20 pt-12 border-t border-black/[0.07] text-center reveal">
+          <p class="text-xs text-muted tracking-wide mb-8">
+            Used by people &amp; teams at
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-8 sm:gap-14 text-ink/55">
+            <span class="font-sans font-semibold text-xl sm:text-2xl tracking-tight hover:text-ink transition-colors cursor-default">Notion</span>
+            <span class="font-serif italic font-semibold text-2xl sm:text-3xl tracking-tight hover:text-ink transition-colors cursor-default">Disney</span>
+            <span class="font-serif font-medium text-xl sm:text-2xl tracking-wide hover:text-ink transition-colors cursor-default">Stanford</span>
+            <span class="font-mono font-medium text-xl sm:text-2xl tracking-widest hover:text-ink transition-colors cursor-default">IDEO</span>
+            <span class="font-serif font-semibold text-2xl sm:text-[26px] tracking-tight lowercase hover:text-ink transition-colors cursor-default">tumblr</span>
+            <span class="font-serif font-medium text-xl sm:text-2xl tracking-tight hover:text-ink transition-colors cursor-default">McKinsey</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =========================================================
+         EDITORIAL TESTIMONIALS WALL ("Trusted by people who value relationships")
+    ========================================================== -->
+    <section id="testimonials" class="py-20 sm:py-28 bg-white border-t border-black/[0.07]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6">
+        
+        <div class="text-center max-w-[560px] mx-auto reveal">
+          <h2 class="editorial-h2 text-3xl sm:text-[42px] text-ink">
+            Trusted by people who value relationships
+          </h2>
+          <p class="mt-3 text-base text-[#666666]">
+            Thoughtful notes from founders, investors, and builders who rely on Mesh every day.
+          </p>
+        </div>
+
+        <!-- 3-Column Editorial Masonry Wall -->
+        <div class="mt-14 columns-1 md:columns-2 lg:columns-3 gap-5 space-y-5 reveal">
+          
+          <!-- Quote 1: Obsidian note-linking -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “I link every person I meet directly between my Obsidian daily notes and Mesh. Having an automatic timeline of every email, meeting, and subtle career shift makes me feel genuinely present in every conversation.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-peach-tint text-peach-dark font-serif font-medium text-xs flex items-center justify-center">HL</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Henrik Lindström</div>
+                <div class="text-[11px] text-muted">Product Architect &amp; Writer</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quote 2: Nexus AI buddy -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “Nexus AI feels like a quiet, super-attentive buddy who remembers everything I forget. I asked who I knew in Tokyo working on developer tools, and it pulled up three friends I hadn’t spoken to since 2023.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-stone text-ink font-serif font-medium text-xs flex items-center justify-center">SR</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Sofia Reyes</div>
+                <div class="text-[11px] text-muted">Founder, Studio North</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quote 3: Conference business card scan -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “After conferences I used to end up with a stack of crumpled business cards in my coat pocket. Now I snap a photo in Mesh on the spot—it enriches their LinkedIn, logs where we met, and reminds me to follow up Monday morning.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-peach-tint text-peach-dark font-serif font-medium text-xs flex items-center justify-center">AK</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Ananya Kulkarni</div>
+                <div class="text-[11px] text-muted">Partner, Seedcraft Ventures</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quote 4: Contacts+ switch -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “I switched over from Contacts+ after years of messy duplicates and stale job titles. Mesh cleaned up 9,000 contacts in minutes and keeps everything quietly up to date without me ever touching a spreadsheet.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-stone text-ink font-serif font-medium text-xs flex items-center justify-center">TW</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Thomas Weber</div>
+                <div class="text-[11px] text-muted">Managing Director, Zurich</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quote 5: Annual subscription -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “One warm introduction Mesh surfaced for our team paid for ten years of our annual subscription in a single afternoon. It is the calmest, most thoughtfully crafted piece of software on my Mac.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-peach-tint text-peach-dark font-serif font-medium text-xs flex items-center justify-center">CM</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Claire Moreau</div>
+                <div class="text-[11px] text-muted">Co-founder &amp; CEO, Atelier</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quote 6: Thoughtful human memory -->
+          <div class="break-inside-avoid border border-black/[0.07] rounded-xl bg-warm/60 p-6 hover:bg-warm transition-colors">
+            <p class="text-sm text-ink leading-[1.65]">
+              “Enterprise CRMs treat people like pipeline stages. Mesh treats relationships like friendships and long-term trust. That philosophical difference shows in every single detail.”
+            </p>
+            <div class="mt-5 pt-4 border-t border-black/[0.06] flex items-center gap-3">
+              <div class="w-8 h-8 rounded-full bg-stone text-ink font-serif font-medium text-xs flex items-center justify-center">JO</div>
+              <div>
+                <div class="text-xs font-medium text-ink">Julian Okafor</div>
+                <div class="text-[11px] text-muted">Author &amp; Advisor</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         PRESS & AWARDS SHOWCASE
+    ========================================================== -->
+    <section id="press" class="py-20 sm:py-24 bg-warm border-t border-black/[0.07]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 text-center">
+        
+        <!-- Featured In Monochrome Publication Wordmarks -->
+        <div class="reveal">
+          <p class="text-xs text-muted tracking-wide mb-8">
+            Featured In
+          </p>
+          <div class="flex flex-wrap items-center justify-center gap-7 sm:gap-12 text-ink/50">
+            <span class="font-sans font-bold text-base sm:text-lg tracking-wider uppercase hover:text-ink transition-colors cursor-default">Fast Company</span>
+            <span class="font-mono font-semibold text-base sm:text-lg tracking-tight hover:text-ink transition-colors cursor-default">TechCrunch</span>
+            <span class="font-sans font-semibold text-sm sm:text-base tracking-widest uppercase hover:text-ink transition-colors cursor-default">Business Insider</span>
+            <span class="font-serif italic font-medium text-xl sm:text-2xl hover:text-ink transition-colors cursor-default">The Atlantic</span>
+            <span class="font-serif font-semibold text-xl sm:text-2xl hover:text-ink transition-colors cursor-default">The New York Times</span>
+            <span class="font-serif italic text-lg sm:text-xl hover:text-ink transition-colors cursor-default">Entrepreneur</span>
+            <span class="font-sans font-extrabold italic text-base sm:text-lg tracking-widest uppercase hover:text-ink transition-colors cursor-default">VICE</span>
+          </div>
+        </div>
+
+        <!-- 3 Minimalist Award Badges with Serif Numerals -->
+        <div class="mt-16 grid grid-cols-1 md:grid-cols-3 gap-5 max-w-[920px] mx-auto reveal">
+          
+          <!-- 2022 Webby Award Winner -->
+          <div class="bg-white rounded-xl p-6 border border-black/[0.07] text-left flex items-start gap-4">
+            <div class="font-serif text-2xl font-medium text-peach-dark leading-none pt-0.5 shrink-0">
+              2022
+            </div>
+            <div>
+              <div class="text-sm font-medium text-ink">Webby Award Winner</div>
+              <div class="text-xs text-muted mt-1">Work &amp; Productivity</div>
+            </div>
+          </div>
+
+          <!-- 2023 Golden Kitty Winner -->
+          <div class="bg-white rounded-xl p-6 border border-black/[0.07] text-left flex items-start gap-4">
+            <div class="font-serif text-2xl font-medium text-peach-dark leading-none pt-0.5 shrink-0">
+              2023
+            </div>
+            <div>
+              <div class="text-sm font-medium text-ink">Golden Kitty Winner</div>
+              <div class="text-xs text-muted mt-1">Product Demo Video</div>
+            </div>
+          </div>
+
+          <!-- 2026 The Best CRM Apps -->
+          <div class="bg-white rounded-xl p-6 border border-black/[0.07] text-left flex items-start gap-4">
+            <div class="font-serif text-2xl font-medium text-peach-dark leading-none pt-0.5 shrink-0">
+              2026
+            </div>
+            <div>
+              <div class="text-sm font-medium text-ink">The Best CRM Apps</div>
+              <div class="text-xs text-muted mt-1">Business Category</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         BOTTOM EDITORIAL CTA
+    ========================================================== -->
+    <section id="cta" class="py-20 sm:py-28 bg-white border-t border-black/[0.07]">
+      <div class="max-w-[680px] mx-auto px-4 sm:px-6 text-center reveal">
+        <h2 class="editorial-h2 text-3xl sm:text-[46px] text-ink">
+          Over 100 million relationships entrusted to Mesh.
+        </h2>
+        <p class="mt-4 text-base sm:text-[17px] text-[#666666] leading-[1.6] max-w-[520px] mx-auto">
+          Join the executives, founders, and teams who’ve made relationships their competitive advantage.
+        </p>
+        <div class="mt-8 flex flex-col items-center gap-3">
+          <button onclick="triggerAction('Starting your free Mesh account...')" class="group inline-flex items-center gap-2 bg-ink hover:bg-ink/90 text-white font-medium text-sm sm:text-base px-7 py-3.5 rounded-xl transition-all duration-200 shadow-sm hover:shadow-[0_8px_28px_rgba(232,155,98,0.35)] active:scale-[0.98]">
+            Get Mesh Free
+            <span class="text-peach-light transition-transform duration-200 group-hover:translate-x-0.5">→</span>
+          </button>
+          <span class="text-xs text-subtle">Free for personal use · No credit card required</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       CLEAN 4-COLUMN FOOTER (Automattic Inc.)
+  ========================================================== -->
+  <footer id="footer" class="bg-warm border-t border-black/[0.07] pt-16 pb-12">
+    <div class="max-w-[1160px] mx-auto px-4 sm:px-6">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-8 pb-12 border-b border-black/[0.07]">
+        
+        <!-- Brand Column -->
+        <div class="col-span-2">
+          <a href="#" class="flex items-center gap-2.5">
+            <div class="w-7 h-7 rounded-lg bg-ink text-white flex items-center justify-center">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6.5" cy="6.5" r="2.5" />
+                <circle cx="17.5" cy="6.5" r="2.5" />
+                <circle cx="12" cy="17.5" r="2.5" />
+                <path d="M8.7 8.2L10.8 15.1" />
+                <path d="M15.3 8.2L13.2 15.1" />
+                <path d="M9 6.5h6" />
+              </svg>
+            </div>
+            <span class="font-serif font-medium text-xl tracking-tight text-ink">Mesh</span>
+          </a>
+          <p class="mt-3 text-sm text-muted max-w-xs leading-relaxed">
+            Every relationship, organized. Thoughtful relationship software for individuals and teams.
+          </p>
+        </div>
+
+        <!-- Column: Releases -->
+        <div>
+          <h4 class="text-xs font-medium text-ink mb-3.5">Releases</h4>
+          <ul class="space-y-2.5 text-sm text-muted">
+            <li><a href="#integrations" class="hover:text-ink transition-colors">Integrations</a></li>
+            <li><a href="#showcase" class="hover:text-ink transition-colors">Nexus AI</a></li>
+            <li><a href="#teams" class="hover:text-ink transition-colors">Teams</a></li>
+            <li><a href="#cta" class="hover:text-ink transition-colors">100M</a></li>
+          </ul>
+        </div>
+
+        <!-- Column: Resources -->
+        <div>
+          <h4 class="text-xs font-medium text-ink mb-3.5">Resources</h4>
+          <ul class="space-y-2.5 text-sm text-muted">
+            <li><a href="#testimonials" class="hover:text-ink transition-colors">Stories</a></li>
+            <li><a href="#showcase" class="hover:text-ink transition-colors">Our Apps</a></li>
+            <li><a href="#feed" class="hover:text-ink transition-colors">Library</a></li>
+            <li><a href="#integrations" class="hover:text-ink transition-colors">Tutorials</a></li>
+          </ul>
+        </div>
+
+        <!-- Column: Company -->
+        <div>
+          <h4 class="text-xs font-medium text-ink mb-3.5">Company</h4>
+          <ul class="space-y-2.5 text-sm text-muted">
+            <li><a href="#footer" class="hover:text-ink transition-colors">About</a></li>
+            <li><a href="#press" class="hover:text-ink transition-colors">Press</a></li>
+            <li><a href="#cta" class="hover:text-ink transition-colors">Pricing</a></li>
+            <li><a href="#footer" class="hover:text-ink transition-colors">Careers</a></li>
+          </ul>
+        </div>
+
+      </div>
+
+      <!-- Bottom Automattic Legal Row -->
+      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted">
+        <div>
+          © 2026 Automattic Inc. · <a href="#footer" class="hover:text-ink transition-colors">Terms</a> · <a href="#footer" class="hover:text-ink transition-colors">Privacy</a> · <a href="#footer" class="hover:text-ink transition-colors">Security</a>
+        </div>
+        <div class="text-subtle">
+          Crafted with care for human connection.
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       INTERACTIVE SCRIPT
+  ========================================================== -->
+  <script>
+    // 1. Toast Notification Helper
+    let toastTimer;
+    function triggerAction(msg) {
+      const toast = document.getElementById('toast-notification');
+      const toastMsg = document.getElementById('toast-message');
+      toastMsg.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-3');
+      }, 3000);
+    }
+
+    // 2. Mobile Menu Toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', () => {
+      document.getElementById('mobile-menu').classList.toggle('hidden');
+    });
+
+    // 3. Live Relationship Counter (Smoothly ticking up every second)
+    let relationshipCount = 192787823;
+    const counterEl = document.getElementById('live-counter');
+    setInterval(() => {
+      relationshipCount += Math.floor(Math.random() * 4) + 1;
+      counterEl.textContent = relationshipCount.toLocaleString('en-US');
+    }, 1000);
+
+    // 4. Hero App Showcase Data & Live Search
+    const showcasePeople = [
+      {
+        id: 1,
+        name: "Maya Lin",
+        role: "VP of Design",
+        company: "Linear",
+        initials: "ML",
+        avatarStyle: "bg-peach-tint text-peach-dark",
+        badge: "New role · 2d ago",
+        badgeStyle: "bg-peach-tint text-peach-dark border-peach/40",
+        lastInteraction: "Emailed 3 days ago",
+        metContext: "Met at Figma Config · San Francisco",
+        view: "review",
+        keywords: "product designer met at conference linear san francisco maya",
+        notes: "Spoke about tactile software interfaces and design systems. Moved from Staff Product Designer to VP of Design.",
+        aiMemory: "You met Maya at Figma Config in San Francisco. She just moved to VP of Design at Linear — a thoughtful congratulations note would land well right now."
+      },
+      {
+        id: 2,
+        name: "Arjun Mehta",
+        role: "Partner",
+        company: "Sequoia",
+        initials: "AM",
+        avatarStyle: "bg-stone text-ink",
+        badge: "Birthday tomorrow",
+        badgeStyle: "bg-stone text-ink border-black/10",
+        lastInteraction: "Coffee in Menlo Park · 2w ago",
+        metContext: "Stanford GSB Alumni Dinner",
+        view: "review",
+        keywords: "stanford birthday investor arjun venture capital",
+        notes: "Stanford alum ('14). Interested in applied AI tools that preserve human craft. Birthday is tomorrow.",
+        aiMemory: "Arjun’s birthday is tomorrow. You both met through the Stanford alumni network and last had coffee two weeks ago."
+      },
+      {
+        id: 3,
+        name: "Sarah Chen",
+        role: "Staff Product Designer",
+        company: "Stripe",
+        initials: "SC",
+        avatarStyle: "bg-peach-tint text-peach-dark",
+        badge: "Reconnect · 4 mos",
+        badgeStyle: "bg-warm text-muted border-black/10",
+        lastInteraction: "Last spoke 4 months ago",
+        metContext: "Met at conference · Tokyo",
+        view: "groups",
+        keywords: "product designer met at conference stripe sarah reconnect",
+        notes: "Leading checkout craft in SF & Tokyo. Set a quarterly reminder to stay in touch.",
+        aiMemory: "It has been 4 months since you last spoke with Sarah Chen. You both met at a design conference in Tokyo."
+      },
+      {
+        id: 4,
+        name: "David Kim",
+        role: "Co-founder & CEO",
+        company: "Raycast",
+        initials: "DK",
+        avatarStyle: "bg-stone text-ink",
+        badge: "In TechCrunch",
+        badgeStyle: "bg-warm text-ink border-black/10",
+        lastInteraction: "Emailed 6 days ago",
+        metContext: "Stanford HCI Guest Lecture",
+        view: "groups",
+        keywords: "stanford founder news techcrunch david kim",
+        notes: "Featured in TechCrunch yesterday for their new team productivity release.",
+        aiMemory: "David was featured in TechCrunch yesterday. Great excuse to send a short note."
+      }
+    ];
+
+    let activeShowcaseView = 'all';
+    let selectedPersonId = 1;
+
+    function renderShowcase() {
+      const query = document.getElementById('app-search-input').value.toLowerCase().trim();
+      const listEl = document.getElementById('showcase-contact-list');
+      const countEl = document.getElementById('showcase-count');
+
+      const filtered = showcasePeople.filter(p => {
+        const matchesView = activeShowcaseView === 'all' || p.view === activeShowcaseView;
+        const matchesQuery = !query ||
+          p.name.toLowerCase().includes(query) ||
+          p.role.toLowerCase().includes(query) ||
+          p.company.toLowerCase().includes(query) ||
+          p.metContext.toLowerCase().includes(query) ||
+          p.keywords.includes(query);
+        return matchesView && matchesQuery;
+      });
+
+      countEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'person' : 'people'}`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-6 text-center rounded-xl border border-dashed border-black/10 text-xs text-muted">
+            No matching people found. Try <strong class="text-ink">"product designer"</strong> or <strong class="text-ink">"Stanford"</strong>.
+          </div>
+        `;
+        return;
+      }
+
+      if (!filtered.some(p => p.id === selectedPersonId)) {
+        selectedPersonId = filtered[0].id;
+      }
+
+      listEl.innerHTML = filtered.map(person => {
+        const active = person.id === selectedPersonId;
+        return `
+          <div onclick="selectShowcaseContact(${person.id})" class="cursor-pointer p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${active ? 'bg-warm border-black/15 shadow-2xs' : 'bg-white border-black/[0.06] hover:bg-warm/60'}">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded-full ${person.avatarStyle} font-serif font-medium text-xs flex items-center justify-center shrink-0">
+                ${person.initials}
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-medium text-ink truncate">${person.name}</div>
+                <div class="text-[11px] text-muted truncate">${person.role} · ${person.company}</div>
+              </div>
+            </div>
+            <span class="text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 ${person.badgeStyle}">
+              ${person.badge}
+            </span>
+          </div>
+        `;
+      }).join('');
+
+      const current = showcasePeople.find(p => p.id === selectedPersonId) || showcasePeople[0];
+      document.getElementById('showcase-detail-panel').innerHTML = `
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-full ${current.avatarStyle} font-serif font-medium text-sm flex items-center justify-center shrink-0">
+            ${current.initials}
+          </div>
+          <div>
+            <h4 class="font-serif font-medium text-lg text-ink leading-tight">${current.name}</h4>
+            <p class="text-xs text-muted">${current.role} at ${current.company}</p>
+          </div>
+        </div>
+        <div class="mt-4 space-y-2 text-xs">
+          <div class="py-1.5 border-b border-black/[0.06] flex justify-between gap-2">
+            <span class="text-muted">Origin</span>
+            <span class="text-ink font-medium text-right">${current.metContext}</span>
+          </div>
+          <div class="py-1.5 border-b border-black/[0.06] flex justify-between gap-2">
+            <span class="text-muted">Timeline</span>
+            <span class="text-ink font-medium text-right">${current.lastInteraction}</span>
+          </div>
+          <div class="pt-1.5">
+            <span class="text-[11px] text-muted block mb-1">Auto-enriched Note</span>
+            <p class="text-xs text-[#555555] leading-relaxed bg-white p-2.5 rounded-lg border border-black/[0.06]">
+              ${current.notes}
+            </p>
+          </div>
+        </div>
+      `;
+      document.getElementById('showcase-ai-note').textContent = current.aiMemory;
+    }
+
+    function selectShowcaseContact(id) {
+      selectedPersonId = id;
+      renderShowcase();
+    }
+
+    function filterShowcaseView(view, btn) {
+      activeShowcaseView = view;
+      document.querySelectorAll('.showcase-nav-btn').forEach(b => {
+        b.className = "showcase-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-muted hover:text-ink hover:bg-black/[0.03] transition-colors";
+      });
+      btn.className = "showcase-nav-btn w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium bg-white text-ink shadow-2xs border border-black/[0.06]";
+      renderShowcase();
+    }
+
+    function applyQuickSearch(text) {
+      const input = document.getElementById('app-search-input');
+      input.value = text;
+      activeShowcaseView = 'all';
+      renderShowcase();
+    }
+
+    document.getElementById('app-search-input').addEventListener('input', renderShowcase);
+
+    // Cmd+K shortcut to focus search
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = document.getElementById('app-search-input');
+        input.focus();
+        input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+
+    // 5. Feature Section 1: Feed Filter Pills & Cards
+    const feedUpdates = [
+      {
+        category: "Social changes",
+        tag: "Social changes",
+        initials: "ML",
+        avatarBg: "bg-peach-tint text-peach-dark",
+        headline: "Maya Lin started a new role as VP of Design at Linear",
+        time: "2 hours ago",
+        body: "Previously Staff Product Designer. Mesh detected her updated title automatically.",
+        action: "Send congrats"
+      },
+      {
+        category: "Birthdays",
+        tag: "Birthdays",
+        initials: "AM",
+        avatarBg: "bg-stone text-ink",
+        headline: "Arjun Mehta's birthday is tomorrow",
+        time: "Tomorrow",
+        body: "Partner at Sequoia. You last met for coffee in Menlo Park two weeks ago.",
+        action: "Draft note"
+      },
+      {
+        category: "Reconnect Reminders",
+        tag: "Reconnect Reminders",
+        initials: "SC",
+        avatarBg: "bg-peach-tint text-peach-dark",
+        headline: "Reconnect with Sarah Chen — last spoke 4 months ago",
+        time: "Quarterly reminder",
+        body: "Staff Product Designer at Stripe. You met at Figma Config in San Francisco.",
+        action: "Reach out"
+      },
+      {
+        category: "News",
+        tag: "News",
+        initials: "DK",
+        avatarBg: "bg-stone text-ink",
+        headline: "David Kim featured in TechCrunch",
+        time: "Yesterday",
+        body: "Co-founder & CEO at Raycast was quoted on the future of keyboard-first workflows.",
+        action: "Read & reply"
+      },
+      {
+        category: "Events",
+        tag: "Events",
+        initials: "NL",
+        avatarBg: "bg-peach-tint text-peach-dark",
+        headline: "Nicolina Lindholm is attending Config in San Francisco",
+        time: "Next Tuesday",
+        body: "4 other people in your inner circle are also attending this event.",
+        action: "Plan coffee"
+      },
+      {
+        category: "Posts",
+        tag: "Posts",
+        initials: "HL",
+        avatarBg: "bg-stone text-ink",
+        headline: "Henrik Lindström published a new essay on calm software",
+        time: "3 days ago",
+        body: "Shared on his personal blog and X. Matches your shared interest in tools for thought.",
+        action: "Reply to essay"
+      },
+      {
+        category: "Sharing",
+        tag: "Sharing",
+        initials: "AP",
+        avatarBg: "bg-peach-tint text-peach-dark",
+        headline: "Alicia Puma shared 12 design advisors with your team",
+        time: "Today",
+        body: "Added context notes from the Stockholm Design Week gathering.",
+        action: "View group"
+      },
+      {
+        category: "Upcoming",
+        tag: "Upcoming",
+        initials: "MS",
+        avatarBg: "bg-stone text-ink",
+        headline: "1:1 Catch-up with Marcos Sá at 3:00 PM",
+        time: "In 2 hours",
+        body: "Last discussed Q3 product roadmap and hiring referrals.",
+        action: "Open brief"
+      }
+    ];
+
+    function renderFeed(category = 'all') {
+      const grid = document.getElementById('feed-cards-grid');
+      const filtered = category === 'all'
+        ? feedUpdates.slice(0, 6)
+        : feedUpdates.filter(item => item.category === category);
+
+      grid.innerHTML = filtered.map(item => `
+        <div class="bg-warm/60 hover:bg-warm rounded-xl p-5 border border-black/[0.07] transition-all duration-200 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-4">
+              <span class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-white text-peach-dark border border-peach/35">
+                ${item.tag}
+              </span>
+              <span class="text-xs text-subtle">${item.time}</span>
+            </div>
+            <div class="flex items-start gap-3">
+              <div class="w-9 h-9 rounded-full ${item.avatarBg} font-serif font-medium text-xs flex items-center justify-center shrink-0 mt-0.5">
+                ${item.initials}
+              </div>
+              <h3 class="font-medium text-sm text-ink leading-snug">
+                ${item.headline}
+              </h3>
+            </div>
+            <p class="mt-3 text-xs text-muted leading-relaxed">
+              ${item.body}
+            </p>
+          </div>
+          <div class="mt-5 pt-3 border-t border-black/[0.06] flex justify-end">
+            <button onclick="triggerAction('${item.action}: ${item.headline}')" class="text-xs font-medium text-peach-dark hover:text-ink transition-colors">
+              ${item.action} →
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.querySelectorAll('.feed-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        document.querySelectorAll('.feed-pill').forEach(p => {
+          p.className = "feed-pill px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-normal bg-warm text-muted border border-black/[0.07] hover:border-black/20 hover:text-ink transition-all whitespace-nowrap";
+        });
+        pill.className = "feed-pill active px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium bg-ink text-white transition-all whitespace-nowrap";
+        renderFeed(pill.dataset.filter);
+      });
+    });
+
+    // 6. Feature Section 3: Team Warm-Intro Card
+    const teamIntroPaths = {
+      Linear: {
+        heading: "VP of Design at Linear",
+        members: [
+          { name: "Nicolina Lindholm", role: "Design Lead", initials: "NL", bg: "bg-peach-tint text-peach-dark", strength: "Strong connection", note: "14 emails & 3 meetings", strong: true },
+          { name: "Marcos Sá", role: "Engineering", initials: "MS", bg: "bg-stone text-ink", strength: "Knows well", note: "Met at Figma Config", strong: true },
+          { name: "Alicia Puma", role: "Operations", initials: "AP", bg: "bg-stone text-muted", strength: "2nd degree", note: "Connected on LinkedIn", strong: false },
+          { name: "Darren Adams", role: "Growth", initials: "DA", bg: "bg-stone text-muted", strength: "No direct link", note: "—", strong: false }
+        ]
+      },
+      Stanford: {
+        heading: "AI Researcher at Stanford",
+        members: [
+          { name: "Alicia Puma", role: "Operations", initials: "AP", bg: "bg-peach-tint text-peach-dark", strength: "Strong connection", note: "Stanford Alumni fellow", strong: true },
+          { name: "Darren Adams", role: "Growth", initials: "DA", bg: "bg-stone text-ink", strength: "Knows well", note: "Co-hosted Palo Alto dinner", strong: true },
+          { name: "Nicolina Lindholm", role: "Design Lead", initials: "NL", bg: "bg-stone text-muted", strength: "2nd degree", note: "Mutual advisor", strong: false },
+          { name: "Marcos Sá", role: "Engineering", initials: "MS", bg: "bg-stone text-muted", strength: "No direct link", note: "—", strong: false }
+        ]
+      },
+      IDEO: {
+        heading: "Partner at IDEO",
+        members: [
+          { name: "Marcos Sá", role: "Engineering", initials: "MS", bg: "bg-peach-tint text-peach-dark", strength: "Strong connection", note: "Former studio collaborator", strong: true },
+          { name: "Nicolina Lindholm", role: "Design Lead", initials: "NL", bg: "bg-stone text-ink", strength: "Knows well", note: "Spoke together in Copenhagen", strong: true },
+          { name: "Alicia Puma", role: "Operations", initials: "AP", bg: "bg-stone text-muted", strength: "No direct link", note: "—", strong: false },
+          { name: "Darren Adams", role: "Growth", initials: "DA", bg: "bg-stone text-muted", strength: "No direct link", note: "—", strong: false }
+        ]
+      }
+    };
+
+    function selectTeamTarget(key, btn) {
+      if (btn) {
+        document.querySelectorAll('.team-target-btn').forEach(b => {
+          b.className = "team-target-btn px-3.5 py-1.5 rounded-lg text-xs font-medium bg-warm text-ink border border-black/[0.08] hover:bg-stone transition-all";
+        });
+        btn.className = "team-target-btn px-3.5 py-1.5 rounded-lg text-xs font-medium bg-ink text-white transition-all";
+      }
+
+      const data = teamIntroPaths[key];
+      document.getElementById('team-target-heading').textContent = data.heading;
+      document.getElementById('team-members-grid').innerHTML = data.members.map(m => `
+        <div class="p-4 rounded-xl border transition-all ${m.strong ? 'bg-white border-peach/45 shadow-2xs' : 'bg-white/60 border-black/[0.06] opacity-65'}">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-full ${m.bg} font-serif font-medium text-xs flex items-center justify-center shrink-0">
+              ${m.initials}
+            </div>
+            <div>
+              <div class="text-xs sm:text-sm font-medium text-ink">${m.name}</div>
+              <div class="text-[11px] text-muted">${m.role}</div>
+            </div>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-black/[0.06] flex items-center justify-between text-[11px]">
+            <span class="${m.strong ? 'text-peach-dark font-medium' : 'text-subtle'}">${m.strength}</span>
+            <span class="text-muted truncate max-w-[140px]">${m.note}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // 7. Scroll Reveal Observer
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+    // Initial Render
+    window.addEventListener('DOMContentLoaded', () => {
+      renderShowcase();
+      renderFeed('all');
+      selectTeamTarget('Linear');
+    });
+  </script>
+</body>
+</html>

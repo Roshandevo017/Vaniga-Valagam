@@ -26,6 +26,7 @@ export const PLAN_QUOTAS = {
   FREE: { maxBranches: 1, maxUsers: 2, status: "ACTIVE" },
   BASIC: { maxBranches: 3, maxUsers: 10, status: "TRIAL" },
   PREMIUM: { maxBranches: 25, maxUsers: 100, status: "TRIAL" },
+  GOLD: { maxBranches: 999999, maxUsers: 999999, status: "TRIAL" },
 };
 
 const M_REGISTER_OWNER = `
@@ -59,6 +60,9 @@ const M_REGISTER_OWNER = `
     $subscriptionStatus: String!
     $maxBranches: Int!
     $maxUsers: Int!
+    $startsAt: Timestamp
+    $endsAt: Timestamp
+    $trialEndsAt: Timestamp
   ) {
     business_insert(
       data: {
@@ -143,6 +147,9 @@ const M_REGISTER_OWNER = `
         status: $subscriptionStatus
         maxBranches: $maxBranches
         maxUsers: $maxUsers
+        startsAt: $startsAt
+        endsAt: $endsAt
+        trialEndsAt: $trialEndsAt
       }
     )
   }
@@ -416,6 +423,19 @@ export async function registerBusinessAndOwner(input) {
   const roleId = crypto.randomUUID().replace(/-/g, "");
   const membershipId = crypto.randomUUID().replace(/-/g, "");
 
+  // Compute subscription timestamps: only set trialEndsAt for TRIAL plans,
+  // endsAt for ACTIVE (free) plans. Never invent dates for existing records.
+  const now = new Date();
+  const startsAtIso = now.toISOString();
+  let endsAtIso = null;
+  let trialEndsAtIso = null;
+  const validityDays = 30;
+  if (input.quota.status === "TRIAL") {
+    trialEndsAtIso = new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString();
+  } else if (input.quota.status === "ACTIVE") {
+    endsAtIso = new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString();
+  }
+
   try {
     await executeAdminGraphql(M_REGISTER_OWNER, {
       businessId,
@@ -447,6 +467,9 @@ export async function registerBusinessAndOwner(input) {
       subscriptionStatus: input.quota.status,
       maxBranches: input.quota.maxBranches,
       maxUsers: input.quota.maxUsers,
+      startsAt: startsAtIso,
+      endsAt: endsAtIso,
+      trialEndsAt: trialEndsAtIso,
     });
   } catch {
     // Compensating rollback: remove the newly created Firebase Auth user so state stays consistent.

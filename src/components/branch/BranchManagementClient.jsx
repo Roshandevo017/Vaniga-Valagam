@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -14,6 +16,7 @@ import {
 } from "./BranchFormFields";
 
 export function BranchManagementClient() {
+  const { t: ui } = useTranslation();
   const [branches, setBranches] = useState([]);
   const [gstRegistrations, setGstRegistrations] = useState([]);
   const [subscription, setSubscription] = useState(null);
@@ -180,9 +183,9 @@ export function BranchManagementClient() {
       {/* Top Summary & Actions */}
       <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <Badge tone="aqua">Total: {branches.length}</Badge>
-          <Badge tone="success">Active: {activeCount}</Badge>
-          {inactiveCount > 0 ? <Badge tone="neutral">Inactive: {inactiveCount}</Badge> : null}
+          <Badge tone="aqua">{ui("operations.total")}: {branches.length}</Badge>
+          <Badge tone="success">{ui("statuses.ACTIVE")}: {activeCount}</Badge>
+          {inactiveCount > 0 ? <Badge tone="neutral">{ui("statuses.INACTIVE")}: {inactiveCount}</Badge> : null}
           {subscription?.maxBranches ? (
             <span className="text-xs text-ink-muted">
               Plan Limit: {branches.length} / {subscription.maxBranches} ({formatPlanName(subscription.planCode)})
@@ -196,7 +199,7 @@ export function BranchManagementClient() {
             onClick={openCreateModal}
             className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700"
           >
-            + Add Branch
+            + {ui("operations.addBranch")}
           </button>
         ) : null}
       </div>
@@ -204,7 +207,7 @@ export function BranchManagementClient() {
       {/* Search & Filter Toolbar */}
       <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center">
         <div className="flex-1">
-          <input
+          <input aria-label="Search by branch name, code, city, or phone..."
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -258,7 +261,7 @@ export function BranchManagementClient() {
                     <h3 className="mt-2 text-base font-bold text-ink">{branch.name}</h3>
                   </div>
                   <Badge tone={branch.isActive ? "success" : "neutral"}>
-                    {branch.isActive ? "Active" : "Inactive"}
+                    {branch.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                   </Badge>
                 </div>
 
@@ -268,11 +271,11 @@ export function BranchManagementClient() {
                     {branch.country}
                   </p>
                   <p>
-                    Phone: <span className="font-medium text-ink">{branch.phone || "—"}</span>
+                    {ui("landing.public.phone")}: <span className="font-medium text-ink">{branch.phone || "—"}</span>
                     {branch.email ? (
                       <>
                         {" "}
-                        &middot; Email:{" "}
+                        · {ui("landing.public.email")}:{" "}
                         <span className="font-medium text-ink">{branch.email}</span>
                       </>
                     ) : null}
@@ -300,7 +303,7 @@ export function BranchManagementClient() {
                   href={`/dashboard/branch/${branch.id}`}
                   className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-muted"
                 >
-                  View Details
+                  {ui("businessSupport.viewDetails")}
                 </Link>
                 {permissions.canEdit ? (
                   <button
@@ -308,7 +311,7 @@ export function BranchManagementClient() {
                     onClick={() => openEditModal(branch)}
                     className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
                   >
-                    Edit
+                    {ui("common.edit")}
                   </button>
                 ) : null}
                 {permissions.canToggleStatus ? (
@@ -317,7 +320,7 @@ export function BranchManagementClient() {
                     onClick={() => handleToggleStatus(branch)}
                     className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted transition hover:bg-surface-muted"
                   >
-                    {branch.isActive ? "Deactivate" : "Activate"}
+                    {branch.isActive ? ui("announcements.deactivate") : "Activate"}
                   </button>
                 ) : null}
               </div>
@@ -328,61 +331,59 @@ export function BranchManagementClient() {
 
       {/* Create / Edit Modal */}
       {modalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-ink">
-                  {modalMode === "create" ? "Create New Branch" : `Edit Branch · ${editingBranch?.code}`}
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  {modalMode === "create"
-                    ? "Add a store or office location under your business."
-                    : "Update branch profile, contact details, and operating hours."}
-                </p>
-              </div>
+        <ModalDialog labelledBy="BranchManagementClient-title-1" onDismiss={closeModal} className="vv-dialog max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink" id="BranchManagementClient-title-1">
+                {modalMode === "create" ? "Create New Branch" : `Edit Branch · ${editingBranch?.code}`}
+              </h2>
+              <p className="text-xs text-ink-muted">
+                {modalMode === "create"
+                  ? "Add a store or office location under your business."
+                  : "Update branch profile, contact details, and operating hours."}
+              </p>
+            </div>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={closeModal}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              ✕
+            </button>
+          </div>
+
+          <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
+            <BranchFormFields
+              form={form}
+              onChange={setForm}
+              disabled={submitting}
+              canToggleStatus={permissions.canToggleStatus}
+              gstRegistrations={gstRegistrations}
+            />
+
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
               <button
                 type="button"
                 onClick={closeModal}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+                disabled={submitting}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
               >
-                ✕
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+              >
+                {submitting
+                  ? ui("common.saving")
+                  : modalMode === "create"
+                    ? "Create Branch"
+                    : ui("operations.saveChanges")}
               </button>
             </div>
-
-            <form onSubmit={handleFormSubmit} className="mt-5 space-y-5">
-              <BranchFormFields
-                form={form}
-                onChange={setForm}
-                disabled={submitting}
-                canToggleStatus={permissions.canToggleStatus}
-                gstRegistrations={gstRegistrations}
-              />
-
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={submitting}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
-                >
-                  {submitting
-                    ? "Saving..."
-                    : modalMode === "create"
-                      ? "Create Branch"
-                      : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

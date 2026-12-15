@@ -98,6 +98,7 @@ function formatLabel(value) {
 }
 
 export function BusinessSupportClient() {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "create" | "help"
 
@@ -317,7 +318,7 @@ export function BusinessSupportClient() {
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-1.5 shadow-xs">
-          <button
+          <button aria-pressed={activeTab === "overview"}
             type="button"
             onClick={() => setActiveTab("overview")}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
@@ -329,7 +330,7 @@ export function BusinessSupportClient() {
             {t("businessSupport.overviewTab", "Dashboard & Tickets")}
           </button>
           {canManage ? (
-            <button
+            <button aria-pressed={activeTab === "create"}
               type="button"
               onClick={() => setActiveTab("create")}
               className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
@@ -341,7 +342,7 @@ export function BusinessSupportClient() {
               + {t("businessSupport.createTab", "Create Ticket")}
             </button>
           ) : null}
-          <button
+          <button aria-pressed={activeTab === "help"}
             type="button"
             onClick={() => setActiveTab("help")}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
@@ -369,7 +370,7 @@ export function BusinessSupportClient() {
       {activeTab === "overview" ? (
         <div className="space-y-6">
           {/* Metrics Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="vv-metrics">
             <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
               <p className="text-xs font-semibold text-ink-subtle uppercase">
                 {t("businessSupport.totalTickets", "Total Tickets")}
@@ -433,7 +434,7 @@ export function BusinessSupportClient() {
                       {rt.subject}
                     </p>
                     <p className="mt-1 text-[11px] text-ink-subtle">
-                      Updated {new Date(rt.updatedAt || rt.lastMessageAt).toLocaleString()}
+                      {ui("tables.updatedAt")} {new Date(rt.updatedAt || rt.lastMessageAt).toLocaleString(uiLanguage.locale)}
                     </p>
                   </Link>
                 ))}
@@ -470,7 +471,10 @@ export function BusinessSupportClient() {
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <input
+                <input aria-label={t(
+                    "businessSupport.searchPlaceholder",
+                    "Search by ticket #, subject, category..."
+                  )}
                   type="search"
                   value={search}
                   onChange={(e) => {
@@ -483,7 +487,7 @@ export function BusinessSupportClient() {
                   )}
                   className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
                 />
-                <select
+                <select aria-label={ui("operations.allCategories")}
                   value={categoryFilter}
                   onChange={(e) => {
                     setCategoryFilter(e.target.value);
@@ -491,14 +495,14 @@ export function BusinessSupportClient() {
                   }}
                   className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
                 >
-                  <option value="ALL">All Categories</option>
+                  <option value="ALL">{ui("operations.allCategories")}</option>
                   {CATEGORY_OPTIONS.map((c) => (
                     <option key={c.value} value={c.value}>
                       {c.label}
                     </option>
                   ))}
                 </select>
-                <select
+                <select aria-label={ui("operations.allPriorities")}
                   value={priorityFilter}
                   onChange={(e) => {
                     setPriorityFilter(e.target.value);
@@ -506,7 +510,7 @@ export function BusinessSupportClient() {
                   }}
                   className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
                 >
-                  <option value="ALL">All Priorities</option>
+                  <option value="ALL">{ui("operations.allPriorities")}</option>
                   {PRIORITY_OPTIONS.map((p) => (
                     <option key={p.value} value={p.value}>
                       {p.label}
@@ -548,18 +552,18 @@ export function BusinessSupportClient() {
                 ) : null}
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-border text-left text-sm">
                   <thead className="bg-surface-muted/50 text-xs font-semibold uppercase text-ink-muted">
                     <tr>
-                      <th className="px-5 py-3">Ticket ID</th>
-                      <th className="px-5 py-3">Subject</th>
-                      <th className="px-5 py-3">Category</th>
-                      <th className="px-5 py-3">Priority</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3">Created</th>
-                      <th className="px-5 py-3">Updated</th>
-                      <th className="px-5 py-3 text-right">Action</th>
+                      <th scope="col" className="px-5 py-3">{ui("operations.ticketID")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("support.subject")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("operations.category")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("operations.priority")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("operations.status")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("tables.createdAt")}</th>
+                      <th scope="col" className="px-5 py-3">{ui("tables.updatedAt")}</th>
+                      <th scope="col" className="px-5 py-3 text-right">{ui("operations.action")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -590,10 +594,10 @@ export function BusinessSupportClient() {
                           </Badge>
                         </td>
                         <td className="px-5 py-3.5 text-xs text-ink-muted">
-                          {new Date(tk.createdAt).toLocaleDateString()}
+                          {new Date(tk.createdAt).toLocaleDateString(uiLanguage.locale)}
                         </td>
                         <td className="px-5 py-3.5 text-xs text-ink-muted">
-                          {new Date(tk.updatedAt || tk.lastMessageAt).toLocaleDateString()}
+                          {new Date(tk.updatedAt || tk.lastMessageAt).toLocaleDateString(uiLanguage.locale)}
                         </td>
                         <td className="px-5 py-3.5 text-right">
                           <Link
@@ -616,7 +620,7 @@ export function BusinessSupportClient() {
             {totalPages > 1 ? (
               <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-ink-muted">
                 <span>
-                  Page {page} of {totalPages} ({total} total)
+                  {ui("common.pageOf", { page: page, total: totalPages })} ({total} {ui("operations.total")})
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -625,7 +629,7 @@ export function BusinessSupportClient() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="rounded-lg border border-border px-3 py-1 font-semibold hover:bg-surface-muted disabled:opacity-40"
                   >
-                    Previous
+                    {ui("common.previous")}
                   </button>
                   <button
                     type="button"
@@ -633,7 +637,7 @@ export function BusinessSupportClient() {
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     className="rounded-lg border border-border px-3 py-1 font-semibold hover:bg-surface-muted disabled:opacity-40"
                   >
-                    Next
+                    {ui("common.next")}
                   </button>
                 </div>
               </div>
@@ -656,83 +660,93 @@ export function BusinessSupportClient() {
 
           <form onSubmit={handleCreateTicket} className="mt-5 space-y-4">
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Subject *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("support.subject")} *
+                </span>
+                <input
+                  type="text"
+                  required
+                  maxLength={200}
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Brief summary of the issue or request"
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                />
               </label>
-              <input
-                type="text"
-                required
-                maxLength={200}
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                placeholder="Brief summary of the issue or request"
-                className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
-              />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  Category *
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    {ui("operations.category")} *
+                  </span>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                  >
+                    {CATEGORY_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
-                >
-                  {CATEGORY_OPTIONS.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  Priority *
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    {ui("operations.priority")} *
+                  </span>
+                  <select
+                    value={priority}
+                    onChange={(e) => setPriority(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                  >
+                    {PRIORITY_OPTIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <select
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
-                >
-                  {PRIORITY_OPTIONS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  Related Module
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    Related Module
+                  </span>
+                  <select
+                    value={relatedModule}
+                    onChange={(e) => setRelatedModule(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                  >
+                    {RELATED_MODULE_OPTIONS.map((m) => (
+                      <option key={m.value || "none"} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                <select
-                  value={relatedModule}
-                  onChange={(e) => setRelatedModule(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
-                >
-                  {RELATED_MODULE_OPTIONS.map((m) => (
-                    <option key={m.value || "none"} value={m.value}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Description *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("operations.description")} *
+                </span>
+                <textarea
+                  rows={5}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Include steps to reproduce, invoice/branch details, or error messages..."
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                />
               </label>
-              <textarea
-                rows={5}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Include steps to reproduce, invoice/branch details, or error messages..."
-                className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink"
-              />
             </div>
 
             <div>
@@ -774,7 +788,7 @@ export function BusinessSupportClient() {
                       }}
                       className="text-danger-600 hover:underline"
                     >
-                      Remove
+                      {ui("operations.remove")}
                     </button>
                   </div>
                 ) : null}
@@ -795,7 +809,7 @@ export function BusinessSupportClient() {
                   }
                 }}
               >
-                Cancel
+                {ui("common.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -822,7 +836,10 @@ export function BusinessSupportClient() {
               Browse getting-started guides, module documentation, FAQs, and troubleshooting articles.
             </p>
             <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-              <input
+              <input aria-label={t(
+                  "businessSupport.helpSearchPlaceholder",
+                  "Search FAQs, guides, GST, POS, Inventory..."
+                )}
                 type="search"
                 value={helpQuery}
                 onChange={(e) => setHelpQuery(e.target.value)}
@@ -879,7 +896,7 @@ export function BusinessSupportClient() {
                         </p>
                       </div>
                       <span className="text-xs font-bold text-brand-700">
-                        {isOpen ? "Hide" : "Read"}
+                        {isOpen ? "Hide" : ui("operations.read")}
                       </span>
                     </button>
 

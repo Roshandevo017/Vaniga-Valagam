@@ -1,17 +1,17 @@
 const toneStyles = {
-  brand: "bg-brand-50 text-brand-700 border-brand-200",
-  aqua: "bg-aqua-50 text-aqua-600 border-aqua-100",
-  coral: "bg-coral-50 text-coral-600 border-coral-100",
-  success: "bg-success-50 text-success-600 border-emerald-200 dark:border-emerald-800",
-  warning: "bg-warning-50 text-warning-600 border-amber-200 dark:border-amber-800",
-  danger: "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/50 dark:text-red-300 dark:border-red-800",
-  neutral: "bg-surface-subtle text-ink-muted border-border",
+  brand: "bg-brand-50 text-accent border-brand-200",
+  aqua: "bg-brand-50 text-accent border-brand-200",
+  coral: "bg-danger-50 text-danger border-danger-200",
+  success: "bg-success-50 text-success border-success/25",
+  warning: "bg-warning text-surface border-warning",
+  danger: "bg-danger-50 text-danger border-danger-200",
+  neutral: "bg-surface text-ink border-border-strong",
 };
 
 export function Badge({ children, tone = "brand", className = "" }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tracking-wide leading-snug ${toneStyles[tone] || toneStyles.neutral} ${className}`}
+      className={`inline-flex items-center gap-1.5 max-w-full rounded-chip border-2 px-3 py-1 font-mono text-[13px] leading-[1.3] uppercase tracking-[.015em] break-words ${toneStyles[tone] || toneStyles.neutral} ${className}`}
     >
       {children}
     </span>

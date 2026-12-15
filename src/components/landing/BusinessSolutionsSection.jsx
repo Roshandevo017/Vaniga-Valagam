@@ -15,11 +15,11 @@ const BUSINESS_TYPES = [
     tone: "success",
     iconBg: "bg-success-600",
     summary:
-      "Keep fast-moving staples stocked and checkout lines moving with unit-aware inventory and rapid supplier restocking.",
+      "Manage product units, branch stock, POS sales, and supplier purchase orders.",
     benefits: [
       "Track products across PCS, KG, LTR, and BOX units with barcode and SKU lookup.",
-      "Receive automated low-stock alerts at reorder thresholds before essentials run out.",
-      "Record Cash, UPI, and Card payments quickly with instant 1:1 tax invoices.",
+      "Review low-stock notifications at configured reorder thresholds.",
+      "Record payments and generate tax invoices from POS sales.",
     ],
     modules: ["POS & Sales", "Inventory", "Purchase Orders", "Notifications"],
     icon: "M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z",
@@ -31,7 +31,7 @@ const BUSINESS_TYPES = [
     tone: "brand",
     iconBg: "bg-brand-600",
     summary:
-      "Coordinate multi-aisle categories, multiple cashiers, supplier deliveries, and daily branch expenses in one structured system.",
+      "Manage product categories, supplier deliveries, and branch expenses in one workspace.",
     benefits: [
       "Organize large product catalogs into hierarchical categories with snapshot tax rates.",
       "Enforce least-privilege RBAC for Store Managers, Cashiers, Inventory, and Accountants.",
@@ -47,7 +47,7 @@ const BUSINESS_TYPES = [
     tone: "coral",
     iconBg: "bg-coral-600",
     summary:
-      "Deliver personalized shopping experiences with customer segmentation, loyalty rewards, and clean return handling.",
+      "Manage customer segments, loyalty points, discounts, and returns.",
     benefits: [
       "Segment shoppers into Retail, Wholesale, and VIP tiers with tracked loyalty points.",
       "Apply line-item promotional discounts cleanly during POS checkout.",
@@ -63,7 +63,7 @@ const BUSINESS_TYPES = [
     tone: "aqua",
     iconBg: "bg-aqua-600",
     summary:
-      "Manage higher-ticket sales, customer follow-ups, split payments, and supplier procurement with full auditability.",
+      "Manage sales, customer follow-ups, split payments, and supplier purchases.",
     benefits: [
       "Track leads, qualified deals, and customer interaction logs before and after purchase.",
       "Support partial and split payments across Card, UPI, Cash, and Bank Transfer.",
@@ -79,7 +79,7 @@ const BUSINESS_TYPES = [
     tone: "brand",
     iconBg: "bg-brand-600",
     summary:
-      "Keep fast-moving accessories stocked, manage repeat customers, and speed up counter billing across one or more stores.",
+      "Manage product stock, customer records, and POS billing across business branches.",
     benefits: [
       "Maintain unified SKUs and pricing across devices, chargers, and accessories.",
       "Track supplier purchase orders and increment branch stock atomically on receipt.",
@@ -95,7 +95,7 @@ const BUSINESS_TYPES = [
     tone: "coral",
     iconBg: "bg-coral-600",
     summary:
-      "Maintain strict stock visibility, audited inventory adjustments, and reliable supplier replenishment for everyday retail needs.",
+      "Review branch stock, record inventory adjustments, and manage supplier purchase orders.",
     benefits: [
       "Organize products by category with clear reorder thresholds and low-stock alerts.",
       "Record reason-coded stock adjustments for damage, returns, and physical audits.",
@@ -111,9 +111,9 @@ const BUSINESS_TYPES = [
     tone: "warning",
     iconBg: "bg-warning-600",
     summary:
-      "Replace disconnected notebooks and spreadsheets with one approachable workspace for sales, stock, customers, and expenses.",
+      "Use one workspace for sales, stock, customer records, and expenses.",
     benefits: [
-      "Start on the Free plan for a single store and upgrade only as your team grows.",
+      "Manage POS sales, expenses, customers, and reports from the workspace.",
       "Record daily store expenses alongside POS sales for clearer operational visibility.",
       "Manage staff access safely with dedicated roles for cashiers and managers.",
     ],
@@ -127,7 +127,7 @@ const BUSINESS_TYPES = [
     tone: "aqua",
     iconBg: "bg-aqua-600",
     summary:
-      "Scale across locations with a shared catalog and CRM while isolating stock, POS orders, staff access, and expenses per branch.",
+      "Manage a shared catalog and customer records alongside branch-scoped stock, sales, staff access, and expenses.",
     benefits: [
       "Balance inventory across locations with atomic inter-branch stock transfers.",
       "Restrict Store Managers and Sales Staff strictly to their assigned branches.",
@@ -226,7 +226,7 @@ export function BusinessSolutionsSection() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex h-full flex-col justify-between rounded-[var(--radius-xl)] border border-border bg-gradient-to-br from-surface-muted via-surface to-brand-50/40 p-6 shadow-[var(--shadow-card)] sm:p-8"
+                  className="flex h-full flex-col justify-between rounded-2xl border border-border bg-surface p-6 shadow-[var(--shadow-card)] sm:p-8"
                 >
                   <div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -255,7 +255,7 @@ export function BusinessSolutionsSection() {
                           />
                         </svg>
                       </span>
-                      <h3 className="text-2xl font-extrabold tracking-tight text-ink">
+                      <h3 className="text-2xl font-semibold tracking-tight text-ink">
                         {activeBusiness.name}
                       </h3>
                     </div>
@@ -312,27 +312,23 @@ export function BusinessSolutionsSection() {
         </ScrollReveal>
 
         <div className="mt-10 grid gap-6 md:grid-cols-2">
-          <div className="rounded-[var(--radius-xl)] border border-brand-200 bg-brand-50/50 p-6">
-            <Badge tone="brand">Single-Store Simplicity</Badge>
+          <div className="rounded-2xl border border-border bg-surface-muted p-6">
+            <Badge tone="brand">Single-Store Workflows</Badge>
             <h4 className="mt-3 text-lg font-bold text-ink">
-              Start lean without operational clutter
+              Sales, products, and customer records
             </h4>
             <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              Independent grocery, pharmacy, apparel, mobile, and general retail
-              shops can begin on the Free plan with essential POS, catalog, and
-              customer tracking in one clean workspace.
+              Manage POS billing, a product catalog, customer profiles, and business expenses in one workspace.
             </p>
           </div>
 
-          <div className="rounded-[var(--radius-xl)] border border-aqua-100 bg-aqua-50/60 p-6">
-            <Badge tone="aqua">Multi-Branch Governance</Badge>
+          <div className="rounded-2xl border border-border bg-surface-muted p-6">
+            <Badge tone="aqua">Multi-Branch Workflows</Badge>
             <h4 className="mt-3 text-lg font-bold text-ink">
-              Expand to new locations with full isolation
+              Keep branch operations organized
             </h4>
             <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-              Supermarkets and multi-branch chains share a unified catalog and CRM
-              while isolating branch inventory, POS revenue, staff access, and
-              expenses per store location.
+              Share product and customer records across a business while managing inventory, sales, staff access, and expenses by branch.
             </p>
           </div>
         </div>

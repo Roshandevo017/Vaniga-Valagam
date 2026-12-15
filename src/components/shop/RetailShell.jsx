@@ -1,0 +1,780 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
+import { usePublicCart } from "./PublicCartContext";
+import {
+  StoreContext,
+  useStore,
+  Icon,
+  Photo,
+  Drawer,
+  contains,
+} from "./RetailContext";
+
+export default function RetailShell({
+  shop,
+  style,
+  home,
+  products,
+  account,
+  initial,
+  children,
+}) {
+  const router = useRouter();
+  const [query, setQuery] = useState(initial.q);
+  const [view, setView] = useState(
+    initial.saved
+      ? "saved"
+      : initial.category
+        ? "category"
+        : initial.q || initial.catalog
+          ? "all"
+          : "",
+  );
+  const [category, setCategory] = useState(initial.category);
+  const [drawer, show] = useState("");
+  const [profile, setProfile] = useState(null);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMsg, setProfileMsg] = useState("");
+
+  async function openProfile() {
+    show("My Profile");
+    setProfileMsg("");
+    if (profile) return;
+    setProfileBusy(true);
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/account`);
+      if (res.ok) {
+        const data = await res.json();
+        setProfile(data.customer);
+      }
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function saveProfile(e) {
+    e.preventDefault();
+    setProfileBusy(true);
+    setProfileMsg("");
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/account`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setProfile(data.customer);
+        setProfileMsg("Profile & address saved.");
+      } else {
+        setProfileMsg(data.error || "Could not save profile.");
+      }
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/v1/auth/logout", { method: "POST" });
+    window.location.reload();
+  }
+  const [notice, notify] = useState("");
+  const [saved, setSaved] = useState(
+    () =>
+      new Set(account.saved?.filter((id) => products.some((p) => p.id === id))),
+  );
+  const [busy, setBusy] = useState(false);
+  const currency = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: shop.currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  const money = (value) => currency.format(value);
+  const categories = shop.categories.map((c) =>
+    shop.categories.some((parent) => parent.id === c.parentCategoryId)
+      ? c
+      : { ...c, parentName: null, parentCategoryId: null },
+  );
+  const canOrder =
+    shop.operations.acceptingOrders &&
+    (shop.payment.cod.isEnabled || shop.mock);
+  function url(path = "", params = {}) {
+    const args = new URLSearchParams(params);
+    if (shop.branch) args.set("branch", shop.branch);
+    return "/shop/" + shop.slug + path + (args.size ? "?" + args : "");
+  }
+  function browse(next = "", id = "", q = "") {
+    show("");
+    if (!home)
+      return router.push(
+        url(
+          "",
+          id
+            ? { category: id }
+            : next === "saved"
+              ? { saved: 1 }
+              : q
+                ? { q }
+                : next === "all" ? {catalog:1} : {},
+        ),
+      );
+    setView(next);
+    setCategory(id);
+    setQuery(q);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => notify(""), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    const key = "vv-wishlist-" + shop.slug;
+    if (!account.signedIn) {
+      try {
+        const guest = JSON.parse(localStorage.getItem(key) || "[]");
+        if (Array.isArray(guest) && guest.length) {
+          setSaved(new Set(guest.filter((id) => products.some((p) => p.id === id))));
+        }
+      } catch {}
+      return;
+    }
+    try {
+      const guest = JSON.parse(localStorage.getItem(key) || "[]");
+      if (Array.isArray(guest) && guest.length) {
+        localStorage.removeItem(key);
+        const toSync = guest.filter((id) => products.some((p) => p.id === id) && !saved.has(id));
+        if (toSync.length) {
+          Promise.all(
+            toSync.map((productId) =>
+              fetch("/api/v1/public/shop/" + shop.slug + "/engagement", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "wishlist", productId, active: true }),
+              }).catch(() => null),
+            ),
+          ).then(() => {
+            setSaved((prev) => new Set([...prev, ...toSync]));
+          });
+        }
+      }
+    } catch {}
+  }, [account.signedIn, shop.slug]);
+
+  async function toggle(id) {
+    if (busy) return;
+    const active = !saved.has(id);
+    if (!account.signedIn) {
+      const next = new Set(saved);
+      if (active) next.add(id);
+      else next.delete(id);
+      setSaved(next);
+      try {
+        localStorage.setItem("vv-wishlist-" + shop.slug, JSON.stringify([...next]));
+      } catch {}
+      notify(active ? "Saved to wishlist" : "Removed from wishlist");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(
+        "/api/v1/public/shop/" + shop.slug + "/engagement",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "wishlist", productId: id, active }),
+        },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success)
+        throw Error(json.error?.message || "Unable to save item");
+      const next = new Set(saved);
+      if (active) next.add(id);
+      else next.delete(id);
+      setSaved(next);
+      notify(active ? "Saved to wishlist" : "Removed from wishlist");
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const value = {
+    shop,
+    products,
+    account,
+    money,
+    url,
+    home,
+    query,
+    setQuery,
+    view,
+    category,
+    browse,
+    show,
+    saved,
+    toggle,
+    busy,
+    notify,
+    categories,
+    canOrder,
+  };
+  return (
+    <StoreContext.Provider value={value}>
+      <div
+        className="retail"
+        data-buttons={shop.design.components.buttonStyle}
+        data-card={shop.design.productCard.cardStyle}
+        style={style}
+      >
+        <Header />
+        <main>{children}</main>
+        <Footer />
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
+          </div>
+        )}
+        {drawer && (
+          <Drawer title={drawer} close={() => show("")}>
+            {drawer === "My Profile" && account.signedIn ? (
+              <form className="filters" onSubmit={saveProfile}>
+                {profileBusy && !profile ? (
+                  <p>Loading profile...</p>
+                ) : (
+                  <>
+                    <label>
+                      Full Name
+                      <input
+                        required
+                        value={profile?.fullName || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, fullName: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Email
+                      <input disabled value={profile?.email || ""} />
+                    </label>
+                    <label>
+                      Phone
+                      <input
+                        value={profile?.phone || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, phone: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Address Line 1
+                      <input
+                        value={profile?.addressLine1 || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, addressLine1: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Address Line 2
+                      <input
+                        value={profile?.addressLine2 || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, addressLine2: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      City
+                      <input
+                        value={profile?.city || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, city: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      State
+                      <input
+                        value={profile?.state || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, state: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Postal Code
+                      <input
+                        value={profile?.postalCode || ""}
+                        onChange={(e) =>
+                          setProfile({ ...profile, postalCode: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Country
+                      <input
+                        value={profile?.country || "India"}
+                        onChange={(e) =>
+                          setProfile({ ...profile, country: e.target.value })
+                        }
+                      />
+                    </label>
+                    {profileMsg && <p>{profileMsg}</p>}
+                    <button className="action" disabled={profileBusy}>
+                      {profileBusy ? "Saving..." : "Save Profile & Address"}
+                    </button>
+                  </>
+                )}
+              </form>
+            ) : drawer === "My Orders" ? (
+              <>
+                {!account.orders.length && <p>No online orders yet.</p>}
+                {account.orders.map((o) => (
+                  <article key={o.invoiceNumber} className="line">
+                    <b>{o.invoiceNumber}</b>
+                    <p>
+                      {o.status === "CANCELLED"
+                        ? "Cancelled"
+                        : o.fulfillmentStatus}{" "}
+                      · {money(o.totalAmount)}
+                    </p>
+                  </article>
+                ))}
+              </>
+            ) : (
+              <div className="drawerLinks">
+                {!account.signedIn ? (
+                  <>
+                    <Link
+                      className="action"
+                      href={"/customer/login?next=" + encodeURIComponent(url())}
+                    >
+                      Sign in
+                    </Link>
+                    <Link href={"/customer/register?next=" + encodeURIComponent(url())}>
+                      Create account
+                    </Link>
+                    <Link href="/customer/forgot-password">
+                      Forgot password?
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <strong>Signed in</strong>
+                    <Link href={url("/account")}>My Account Dashboard</Link>
+                    <button onClick={openProfile}>My Profile &amp; Address Book</button>
+                    <Link href={url("/account/orders")}>My Orders</Link>
+                    <Link href="/customer/forgot-password">
+                      Account Security (Reset Password)
+                    </Link>
+                    <button onClick={handleLogout}>Sign out</button>
+                  </>
+                )}
+                {account.unavailable && (
+                  <p>Account details are temporarily unavailable.</p>
+                )}
+                {account.orders && (
+                  <button onClick={() => show("My Orders")}>My Orders</button>
+                )}
+                <button onClick={() => browse("saved")}>
+                  Wishlist ({saved.size})
+                </button>
+                <button onClick={() => browse("all")}>All products</button>
+                {categories.map((c) => (
+                  <button key={c.id} onClick={() => browse("category", c.id)}>
+                    {c.parentName ? c.parentName + " / " : ""}
+                    {c.name}
+                  </button>
+                ))}
+                {shop.navPages.map((p) => (
+                  <Link
+                    key={p.id}
+                    onClick={() => show("")}
+                    href={url("/pages/" + p.slug)}
+                  >
+                    {p.title}
+                  </Link>
+                ))}
+                <a href="#store-info" onClick={() => show("")}>
+                  Store information
+                </a>
+                <HeaderPreferences compact />
+              </div>
+            )}
+          </Drawer>
+        )}
+      </div>
+    </StoreContext.Provider>
+  );
+}
+
+function Brand() {
+  const { shop, url, home, browse } = useStore();
+  return (
+    <Link
+      href={url()}
+      className="identity"
+      onClick={(e) => {
+        if (home) {
+          e.preventDefault();
+          browse();
+        }
+      }}
+    >
+      {shop.logoUrl ? (
+        <Photo src={shop.logoUrl} alt="" eager />
+      ) : (
+        <span>{shop.shopName.slice(0, 1)}</span>
+      )}
+      <strong>{shop.shopName}</strong>
+    </Link>
+  );
+}
+
+function Header() {
+  const {
+    shop,
+    products,
+    query,
+    setQuery,
+    home,
+    browse,
+    account,
+    show,
+    saved,
+    url,
+    categories,
+    money,
+  } = useStore();
+  const { itemCount } = usePublicCart();
+  const [menu, setMenu] = useState("");
+  const ref = useRef(null);
+  const results = query.trim()
+    ? products.filter((p) => contains(p, query)).slice(0, 5)
+    : [];
+  const location = shop.activeBranch?.name || shop.contact.city;
+  const config = shop.design.header;
+  useEffect(() => {
+    function outside(e) {
+      if (!ref.current?.contains(e.target)) setMenu("");
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, []);
+  function go(...args) {
+    setMenu("");
+    browse(...args);
+  }
+  const links = [...categories]
+    .sort(
+      (a, b) =>
+        Number(b.isFeatured) - Number(a.isFeatured) ||
+        b.publishedProductCount - a.publishedProductCount,
+    )
+    .slice(0, 4);
+  return (
+    <>
+      {config.showAnnouncementBar && config.announcementText && (
+        <div className="announce">{config.announcementText}</div>
+      )}
+      <header
+        className="mast"
+        ref={ref}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setMenu("");
+        }}
+      >
+        <div className="wrap top">
+          <button
+            className="icon mobile"
+            aria-label="Open menu"
+            onClick={() => {
+              setMenu("");
+              show("Menu");
+            }}
+          >
+            <Icon name="menu" />
+          </button>
+          <Brand />
+          {location && (
+            <span className="location">
+              <Icon name="pin" size={16} />
+              {location}
+            </span>
+          )}
+          {config.showSearch && (
+            <form
+              className="search"
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                go("all", "", query);
+              }}
+            >
+              <button aria-label="Search">
+                <Icon name="search" />
+              </button>
+              <input
+                type="text"
+                aria-label="Search products"
+                placeholder="Search products, brands and categories"
+                autoComplete="off"
+                value={query}
+                onFocus={() => setMenu("search")}
+                onChange={(e) => {
+                  const q = e.target.value;
+                  if (home) browse(q ? "all" : "", "", q);
+                  else setQuery(q);
+                  setMenu("search");
+                }}
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    if (home) go();
+                    else setQuery("");
+                  }}
+                >
+                  <Icon name="close" size={17} />
+                </button>
+              )}
+              {menu === "search" && query.trim() && (
+                <div className="popover">
+                  {results.map((p) => (
+                    <Link
+                      href={url("/product/" + p.id)}
+                      key={p.id}
+                      onClick={() => setMenu("")}
+                    >
+                      <Photo src={p.imageUrl} />
+                      <span>{p.name}</span>
+                      <b>{money(p.sellingPrice)}</b>
+                    </Link>
+                  ))}
+                  <button>
+                    {results.length
+                      ? "View all results →"
+                      : "No matches. Try a different search."}
+                  </button>
+                </div>
+              )}
+            </form>
+          )}
+          <div className="tools">
+            <button
+              className="icon desktop"
+              aria-label="Account"
+              onClick={() => {
+                setMenu("");
+                show("Account");
+              }}
+            >
+              <Icon name="user" />
+              {account.signedIn ? "Account" : "Sign in"}
+            </button>
+            {account.orders && (
+              <button
+                className="desktop"
+                onClick={() => {
+                  setMenu("");
+                  show("My Orders");
+                }}
+              >
+                My Orders
+              </button>
+            )}
+            <button
+              className="icon"
+              aria-label={"Wishlist, " + saved.size + " items"}
+              onClick={() => go("saved")}
+            >
+              <Icon name="heart" />
+              {saved.size > 0 && <sup>{saved.size}</sup>}
+            </button>
+            <Link
+              className="icon"
+              aria-label={"Cart, " + itemCount + " items"}
+              href={url("/cart")}
+            >
+              <Icon name="bag" />
+              <sup>{itemCount}</sup>
+            </Link>
+          </div>
+        </div>
+        <nav className="wrap secondary" aria-label="Shop">
+          <div className="categoryMenu">
+            <button
+              aria-expanded={menu === "categories"}
+              onClick={() => setMenu(menu === "categories" ? "" : "categories")}
+            >
+              <Icon name="grid" size={16} />
+              All Categories
+              <Icon name="down" size={14} />
+            </button>
+            {menu === "categories" && (
+              <div className="popover">
+                <button onClick={() => go("all")}>All products</button>
+                {categories.map((c) => (
+                  <button key={c.id} onClick={() => go("category", c.id)}>
+                    {c.parentName && c.parentName + " / "}
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="navLinks">
+            {links.map((c) => (
+              <button key={c.id} onClick={() => go("category", c.id)}>
+                {c.name}
+              </button>
+            ))}
+            {shop.navPages.map((p) => (
+              <Link key={p.id} href={url("/pages/" + p.slug)}>
+                {p.title}
+              </Link>
+            ))}
+            {shop.description && shop.design.homepageSections.aboutStore.enabled && <a href="#store-info">About Us</a>}
+            {shop.design.footer.showContactInfo &&
+              (shop.contact.phone || shop.contact.email) && (
+                <a href="#store-info">Contact</a>
+              )}
+          </div>
+        </nav>
+        {location && (
+          <div className="mobileLocation">
+            <Icon name="pin" size={14} />
+            {location}
+          </div>
+        )}
+      </header>
+    </>
+  );
+}
+
+export function Trust() {
+  const { shop, money } = useStore();
+  const pickup = shop.shipping.pickup;
+  const method = shop.shipping.methods[0];
+  const features = [];
+  if (shop.shipping.isShippingEnabled && method)
+    features.push([
+      "truck",
+      method.estimatedDeliveryText || shop.deliveryConfig.estimatedDeliveryText,
+      method.freeAbove > 0
+        ? "Free from " + money(method.freeAbove)
+        : method.charge > 0
+          ? "Delivery from " +
+            money(Math.min(...shop.shipping.methods.map((m) => m.charge)))
+          : method.name,
+    ]);
+  if (pickup.isEnabled && pickup.branches.some(b => !shop.activeBranch || b.id === shop.activeBranch.id))
+    features.push([
+      "pin",
+      "Store pickup",
+      pickup.readyInText || pickup.branches[0].name,
+    ]);
+  if (shop.operations.acceptingOrders && shop.payment.cod.isEnabled)
+    features.push([
+      "bag",
+      shop.payment.cod.label,
+      shop.payment.cod.maxOrderAmount
+        ? "Up to " + money(shop.payment.cod.maxOrderAmount)
+        : "Pay on delivery",
+    ]);
+  return (
+    shop.design.homepageSections.storeHighlights.enabled &&
+    features.length > 0 && (
+      <div className="trust">
+        {features.map(([icon, title, text]) => (
+          <div key={icon}>
+            <Icon name={icon} size={24} />
+            <div>
+              <strong>{title}</strong>
+              <p>{text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  );
+}
+
+function Footer() {
+  const { shop, url, browse } = useStore();
+  const { footer, homepageSections } = shop.design;
+  const c = shop.contact;
+  return (
+    <footer id="store-info">
+      <div className="wrap">
+        {homepageSections.aboutStore.enabled && shop.description && (
+          <div className="about">
+            <h2>About {shop.shopName}</h2>
+            <p>{shop.description}</p>
+          </div>
+        )}
+        {footer.showFooter && (
+          <>
+            <div className="footGrid">
+              <div>
+                <Brand />
+                <p>{footer.footerText || shop.tagline}</p>
+              </div>
+              <div>
+                <strong>Shop</strong>
+                <button onClick={() => browse("all")}>All products</button>
+                <Link href={url("/cart")}>Shopping cart</Link>
+                <button onClick={() => browse("saved")}>Wishlist</button>
+              </div>
+              {!!shop.pages.length && (
+                <div>
+                  <strong>Customer service</strong>
+                  {shop.pages.map((p) => (
+                    <Link href={url("/pages/" + p.slug)} key={p.id}>
+                      {p.title}
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {footer.showContactInfo &&
+                (c.phone ||
+                  c.email ||
+                  c.city ||
+                  c.state ||
+                  c.address ||
+                  c.hours) && (
+                  <div>
+                    <strong>Contact</strong>
+                    {c.phone && <a href={"tel:" + c.phone}>{c.phone}</a>}
+                    {c.email && <a href={"mailto:" + c.email}>{c.email}</a>}
+                    <p>
+                      {[c.address, c.city, c.state, c.postalCode]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                    {footer.showOperatingHours && c.hours && <p>{c.hours}</p>}
+                  </div>
+                )}
+            </div>
+            <div className="copyright">
+              © {new Date().getFullYear()} {shop.shopName}. Powered by Vaniga
+              Valagam.
+            </div>
+          </>
+        )}
+        {footer.showFooter && <HeaderPreferences compact />}
+      </div>
+    </footer>
+  );
+}

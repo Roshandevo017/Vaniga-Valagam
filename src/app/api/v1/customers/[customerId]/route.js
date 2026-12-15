@@ -1,5 +1,7 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { isValidUuid } from "@/lib/branch/service";
+import { getCustomerPurchaseHistory } from "@/lib/crm/online-history";
+import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
   canAccessCustomerForSession,
   findDuplicateCustomer,
@@ -40,7 +42,7 @@ export async function GET(_request, context) {
 
     return apiSuccess({
       customer,
-      purchaseHistory: [],
+      purchaseHistory: await getCustomerPurchaseHistory(session, customerId),
       activityHistory: [
         {
           id: `created-${customer.id}`,
@@ -91,6 +93,15 @@ export async function PATCH(request, context) {
       return apiError("FORBIDDEN", "You do not have access to modify this customer.", 403);
     }
 
+    if (body.communicationPreferences !== undefined) {
+      const prefs = body.communicationPreferences;
+      if (!prefs || Object.keys(body).length !== 1 || Object.keys(prefs).some(k => !["email", "sms", "orderUpdates"].includes(k)) || ["email", "sms", "orderUpdates"].some(k => typeof prefs[k] !== "boolean")) return apiError("VALIDATION_ERROR", "Invalid communication preferences.", 422);
+      await executeAdminGraphql(`mutation CustomerPreferences($id: UUID!, $prefs: String!, $actor: UUID!) @transaction {
+        customer_update(id: $id, data: {communicationPreferencesJson: $prefs, updatedAt_expr: "request.time"})
+        platformAuditLog_insert(data: {actorUserId: $actor, action: "CUSTOMER_PREFERENCES_UPDATED", targetType: "CUSTOMER", targetId: $id, summary: "Communication preferences updated", metadataJson: $prefs})
+      }`, { id: existing.id, actor: session.user.id, prefs: JSON.stringify(prefs) });
+      return apiSuccess({ customer: await getCustomerById(existing.id), permissions: perms });
+    }
     const validation = validateCustomerUpdatePayload(body, existing);
     if (!validation.valid) {
       return apiError("VALIDATION_ERROR", validation.message, 422);

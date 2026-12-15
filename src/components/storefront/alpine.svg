@@ -1,0 +1,21 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 560">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#4289bb"/><stop offset=".44" stop-color="#ffe3b8"/><stop offset="1" stop-color="#e17c42"/></linearGradient>
+ <linearGradient id="rock" x2=".3" y2="1"><stop stop-color="#46617c"/><stop offset="1" stop-color="#142d40"/></linearGradient>
+ <filter id="grain"><feTurbulence baseFrequency=".49" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path id="fir" d="M0 0l-5 20 3-1-6 15 4-2-7 20h22L5 33l4 1-7-16 4 2z"/>
+ <g id="grove"><use href="#fir" transform="translate(0 0) scale(0.55)"/><use href="#fir" transform="translate(16 7) scale(1.27)"/><use href="#fir" transform="translate(32 -13) scale(0.94)"/><use href="#fir" transform="translate(48 16) scale(0.61)"/><use href="#fir" transform="translate(64 -17) scale(1.33)"/><use href="#fir" transform="translate(80 14) scale(0.99)"/><use href="#fir" transform="translate(96 -9) scale(0.66)"/><use href="#fir" transform="translate(112 3) scale(1.38)"/><use href="#fir" transform="translate(128 4) scale(1.05)"/><use href="#fir" transform="translate(144 -11) scale(0.72)"/><use href="#fir" transform="translate(160 15) scale(1.44)"/><use href="#fir" transform="translate(176 -17) scale(1.11)"/><use href="#fir" transform="translate(192 16) scale(0.77)"/><use href="#fir" transform="translate(208 -12) scale(1.49)"/><use href="#fir" transform="translate(224 6) scale(1.16)"/><use href="#fir" transform="translate(240 2) scale(0.83)"/><use href="#fir" transform="translate(256 -8) scale(1.55)"/><use href="#fir" transform="translate(272 14) scale(1.22)"/><use href="#fir" transform="translate(288 -17) scale(0.88)"/><use href="#fir" transform="translate(304 17) scale(0.55)"/><use href="#fir" transform="translate(320 -14) scale(1.27)"/><use href="#fir" transform="translate(336 8) scale(0.94)"/><use href="#fir" transform="translate(352 -1) scale(0.61)"/><use href="#fir" transform="translate(368 -6) scale(1.33)"/><use href="#fir" transform="translate(384 12) scale(0.99)"/><use href="#fir" transform="translate(400 -16) scale(0.66)"/><use href="#fir" transform="translate(416 17) scale(1.38)"/><use href="#fir" transform="translate(432 -15) scale(1.05)"/><use href="#fir" transform="translate(448 11) scale(0.72)"/><use href="#fir" transform="translate(464 -4) scale(1.44)"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h440v560H0z"/>
+<circle fill="#fff5d1" cx="314" cy="104" r="48"/>
+<path fill="#ffefd9" opacity=".7" d="M0 92l57-5 30 3 61 3-148 3zm249 29 42-4 38 1 50-5 61 2v6zM0 145l140 3-140 4z"/>
+<path fill="#8293a6" d="M0 209l75-44 74 54 77-23 68 15 74-59 72 48v250H0z"/>
+<path fill="url(#rock)" d="M0 264l58-44 38-58 17-8 47-67 24 38 13 4 39 62 16 4 63 78 125-73v254H0z"/>
+<path fill="#ffeacb" d="M160 87l24 38 13 4 39 62 16 4 63 78-62-48-16-4-43-46 19 34-42-38 8 30-31-44 9-32-35 49 12-32-38 39 17-27z"/>
+<path fill="#aec8d7" d="M160 87l-3 38-35 49 12-32-38 39 17-27zm-12 70 31 44-30-21-36 59 13-46-51 47z"/>
+<path fill="#405a70" d="M440 168L257 319 0 280v280h440z"/>
+<path fill="#cf9164" d="M0 251q75-8 157 49l96 40 187-84v304H0z"/>
+<g fill="#20424a" transform="translate(0 314) rotate(5)"><use href="#grove"/><path d="M0 30h490v250H0z"/></g>
+<g fill="#122f38" transform="translate(0 395) rotate(-14)"><use href="#grove"/><path d="M-100 26h600v300h-600z"/></g>
+<path filter="url(#grain)" opacity=".18" d="M0 0h440v560H0z"/>
+</svg>

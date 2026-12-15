@@ -70,6 +70,8 @@ const Q_POS_BOOTSTRAP = `
       placeOfSupplyState
       supplyType
       transactionType
+      fulfillmentStatus
+      fulfillmentStatus
       deliveryState
       notes
       soldAt
@@ -185,6 +187,7 @@ const Q_GET_SALE_DETAIL = `
       placeOfSupplyState
       supplyType
       transactionType
+      fulfillmentStatus
       deliveryState
       invoiceSnapshotJson
       notes

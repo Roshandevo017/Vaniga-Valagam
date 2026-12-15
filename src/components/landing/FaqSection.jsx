@@ -50,15 +50,15 @@ const FAQ_ITEMS = [
   },
   {
     id: "subscription-plans",
-    question: "Are subscription plans available?",
+    question: "Where can I review my subscription?",
     answer:
-      "Sample Free, Basic, and Premium subscription tiers are planned with monthly and annual billing options. The pricing figures and plan details currently shown on this page are placeholders pending final approval.",
+      "Sign in to your workspace to review your assigned plan, payment records, and subscription invoices. Plan availability and billing details are managed in the platform.",
   },
   {
     id: "get-started",
     question: "How can I get started?",
     answer:
-      "Review the modules and sample plans on this page, then use the Get Started or Contact Sales options once workspace registration is enabled for your business.",
+      "Use Get Started to create a business account, or sign in if your business already has a workspace.",
   },
 ];
 
@@ -81,7 +81,7 @@ export function FaqSection() {
             <Badge tone="aqua">FAQ</Badge>
             <h2
               id="faq-heading"
-              className="mt-4 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl"
+              className="mt-4 text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
             >
               Frequently asked questions
             </h2>

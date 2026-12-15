@@ -1,11 +1,13 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 export function ExpenseDetailClient({ expenseId }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -89,14 +91,14 @@ export function ExpenseDetailClient({ expenseId }) {
                     : "aqua"
               }
             >
-              {expense.status}
+              {localStatus(expense.status)}
             </Badge>
             <Badge tone="brand">{expense.category?.name || "Uncategorized"}</Badge>
           </div>
           <h2 className="mt-2 text-xl font-bold text-ink">{expense.title}</h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Branch: {expense.branch?.code} · {expense.branch?.name} &middot;{" "}
-            {new Date(expense.expenseDate).toLocaleDateString()}
+            {ui("dashboard.branchFilter")}: {expense.branch?.code} · {expense.branch?.name} &middot;{" "}
+            {new Date(expense.expenseDate).toLocaleDateString(uiLanguage.locale)}
           </p>
         </div>
 
@@ -115,7 +117,7 @@ export function ExpenseDetailClient({ expenseId }) {
                 onClick={() => handleAction("APPROVE")}
                 className="rounded-xl bg-success-600 px-3.5 py-2 text-xs font-semibold text-white"
               >
-                Approve
+                {ui("operations.approve")}
               </button>
               <button
                 type="button"
@@ -123,7 +125,7 @@ export function ExpenseDetailClient({ expenseId }) {
                 onClick={() => handleAction("REJECT")}
                 className="rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-danger-700"
               >
-                Reject
+                {ui("operations.reject")}
               </button>
             </>
           ) : null}
@@ -132,13 +134,13 @@ export function ExpenseDetailClient({ expenseId }) {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Amount</p>
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.amount")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">
-            {Number(expense.amount).toFixed(2)}
+            {formatDecimal(Number(expense.amount))}
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Payment Method</p>
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.paymentMethod")}</p>
           <p className="mt-1 text-base font-bold text-ink">{expense.paymentMethod}</p>
         </div>
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
@@ -173,7 +175,7 @@ export function ExpenseDetailClient({ expenseId }) {
             <li key={h.id} className="rounded-lg border border-border p-2.5">
               <span className="font-bold text-ink">{h.action}</span> by{" "}
               {h.actor?.fullName || "System"} &middot;{" "}
-              {new Date(h.createdAt).toLocaleString()}
+              {new Date(h.createdAt).toLocaleString(uiLanguage.locale)}
               {h.notes ? <div className="text-ink-muted">{h.notes}</div> : null}
             </li>
           ))}

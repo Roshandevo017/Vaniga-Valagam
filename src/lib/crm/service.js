@@ -8,6 +8,8 @@ export const LOYALTY_TIERS = ["BRONZE", "SILVER", "GOLD", "PLATINUM"];
 
 const CUSTOMER_FIELDS = `
   id
+  communicationPreferencesJson
+  authUserId
   businessId
   branchId
   fullName
@@ -400,6 +402,11 @@ export async function findDuplicateCustomer(businessId, phone, email, excludeId 
 export async function listCustomersForBusiness(businessId, options = {}) {
   const data = await executeAdminGraphql(Q_LIST_CUSTOMERS_BY_BUSINESS, { businessId });
   let customers = data?.customers || [];
+  if (options.onlineOnly) {
+    const sales = await executeAdminGraphql(`query OnlineCustomerIds($businessId: UUID!) { saleOrders(where: {businessId: {eq: $businessId}, transactionType: {eq: "ONLINE_SHOP"}}) { customerId branchId } }`, { businessId });
+    const ids = new Set((sales.saleOrders || []).filter(o => (!options.restrictToAuthorized || options.authorizedBranchIds?.includes(o.branchId)) && (!options.branchId || options.branchId === "all" || options.branchId === o.branchId)).map(o => o.customerId));
+    customers = customers.filter(c => ids.has(c.id));
+  }
   const branches = data?.branches || [];
 
   if (options.restrictToAuthorized && Array.isArray(options.authorizedBranchIds)) {

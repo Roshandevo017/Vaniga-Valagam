@@ -511,6 +511,11 @@ export interface InventoryItem_Key {
   __typename?: 'InventoryItem_Key';
 }
 
+export interface InventoryReservation_Key {
+  id: UUIDString;
+  __typename?: 'InventoryReservation_Key';
+}
+
 export interface ListAnnouncementDismissalsForUserData {
   announcementDismissals: ({
     id: UUIDString;
@@ -846,6 +851,11 @@ export interface NotificationPreference_Key {
 export interface Notification_Key {
   id: UUIDString;
   __typename?: 'Notification_Key';
+}
+
+export interface OnlineShop_Key {
+  id: UUIDString;
+  __typename?: 'OnlineShop_Key';
 }
 
 export interface PlatformAnnouncement_Key {

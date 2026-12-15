@@ -1,11 +1,13 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { Skeleton } from "@/components/ui/LoadingState";
 
 export function NotificationDetailClient({ notificationId }) {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const [notification, setNotification] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -101,56 +103,56 @@ export function NotificationDetailClient({ notificationId }) {
           type="button"
           disabled={updating}
           onClick={handleToggleRead}
-          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="rounded-xl border border-border-strong bg-white px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-subtle disabled:opacity-60"
         >
           {notification.isRead ? "Mark as Unread" : "Mark as Read"}
         </button>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+      <div className="rounded-2xl border border-border-strong bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-strong pb-4">
           <div>
             <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700">
               {notification.type}
             </span>
-            <h2 className="mt-2 text-xl font-bold text-slate-900">
+            <h2 className="mt-2 text-xl font-bold text-ink">
               {notification.title}
             </h2>
           </div>
           <span
             className={`rounded-full px-3 py-1 text-xs font-semibold ${
               notification.isRead
-                ? "bg-slate-100 text-slate-700"
-                : "bg-emerald-100 text-emerald-700"
+                ? "bg-surface-subtle text-ink-muted"
+                : "bg-success-50 text-success"
             }`}
           >
-            {notification.isRead ? "READ" : "UNREAD"}
+            {notification.isRead ? ui("operations.read") : ui("operations.unread")}
           </span>
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-slate-700">
+        <p className="mt-4 text-sm leading-relaxed text-ink-muted">
           {notification.message}
         </p>
 
-        <dl className="mt-6 grid gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-3">
+        <dl className="mt-6 grid gap-4 border-t border-border-strong pt-4 text-xs sm:grid-cols-3">
           <div>
-            <dt className="font-semibold uppercase text-slate-500">Created At</dt>
-            <dd className="mt-1 text-slate-800">
-              {new Date(notification.createdAt).toLocaleString()}
+            <dt className="font-semibold uppercase text-ink-muted">Created At</dt>
+            <dd className="mt-1 text-ink">
+              {new Date(notification.createdAt).toLocaleString(uiLanguage.locale)}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold uppercase text-slate-500">Branch</dt>
-            <dd className="mt-1 text-slate-800">
+            <dt className="font-semibold uppercase text-ink-muted">{ui("dashboard.branchFilter")}</dt>
+            <dd className="mt-1 text-ink">
               {notification.branch?.name || "All Authorized Branches"}
             </dd>
           </div>
           <div>
-            <dt className="font-semibold uppercase text-slate-500">Read At</dt>
-            <dd className="mt-1 text-slate-800">
+            <dt className="font-semibold uppercase text-ink-muted">Read At</dt>
+            <dd className="mt-1 text-ink">
               {notification.readAt
                 ? new Date(notification.readAt).toLocaleString()
-                : "Unread"}
+                : ui("operations.unread")}
             </dd>
           </div>
         </dl>

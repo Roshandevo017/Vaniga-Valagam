@@ -6,7 +6,7 @@ export function InlineFieldError({ id, error }) {
     <p
       id={id}
       role="alert"
-      className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+      className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-danger-600"
     >
       <svg
         className="h-3.5 w-3.5 shrink-0"
@@ -26,7 +26,7 @@ export function InlineFieldError({ id, error }) {
 
 export function getInvalidFieldClass(hasError) {
   return hasError
-    ? "border-red-500 dark:border-red-500 focus:border-red-500 focus:ring-2 focus:ring-red-500/20"
+    ? "border-danger-600 focus:border-danger-600 focus:ring-2 focus:ring-danger-600/20"
     : "";
 }
 

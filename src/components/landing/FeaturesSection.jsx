@@ -30,7 +30,7 @@ const ICON_TONES = {
   coral: "bg-coral-50 text-coral-600",
   success: "bg-success-50 text-success-600",
   warning: "bg-warning-50 text-warning-600",
-  inverted: "bg-white/15 text-white",
+  inverted: "bg-brand-50 text-brand-700",
 };
 
 function FeatureIcon({ name, tone = "brand" }) {
@@ -65,14 +65,14 @@ const RETAIL_CORE_SECONDARY = [
     tone: "brand",
     title: "Inventory Management",
     description:
-      "Monitor branch-level stock on hand, record audited adjustments, and execute atomic inter-branch transfers with an immutable ledger.",
+      "Review stock on hand by branch, record adjustments, and manage inter-branch transfers with movement history.",
   },
   {
     icon: "purchase",
     tone: "success",
     title: "Purchase Management",
     description:
-      "Create and track supplier purchase orders from draft to receipt, incrementing branch stock atomically on delivery.",
+      "Create supplier purchase orders and record goods received into branch stock.",
   },
 ];
 
@@ -80,7 +80,7 @@ const CUSTOMER_GROWTH_FEATURES = [
   {
     icon: "crm",
     tone: "aqua",
-    cardBg: "bg-aqua-50/70 border-aqua-100",
+    cardBg: "bg-surface-muted border-border",
     title: "Customer CRM",
     description:
       "Unify customer profiles, lead pipelines, sales deals, and call or store-visit interaction logs across your team.",
@@ -88,7 +88,7 @@ const CUSTOMER_GROWTH_FEATURES = [
   {
     icon: "loyalty",
     tone: "coral",
-    cardBg: "bg-coral-50/70 border-coral-100",
+    cardBg: "bg-surface-muted border-border",
     title: "Offers and Loyalty",
     description:
       "Reward repeat buyers with tracked loyalty points, VIP and wholesale customer segments, and line-item retail discounts.",
@@ -96,7 +96,7 @@ const CUSTOMER_GROWTH_FEATURES = [
   {
     icon: "notifications",
     tone: "brand",
-    cardBg: "bg-brand-50/70 border-brand-200",
+    cardBg: "bg-surface-muted border-border",
     title: "Notifications",
     description:
       "Keep managers and staff informed with targeted in-app alerts for low stock, purchase order receipts, and order activity.",
@@ -147,14 +147,14 @@ const INTELLIGENCE_FINANCE_SECONDARY = [
     tone: "warning",
     title: "Expense Management",
     description:
-      "Record and categorize branch operational expenses—rent, utilities, maintenance, and local supplies—with full accountability.",
+      "Record and categorize operating expenses for review by your business team.",
   },
   {
     icon: "subscription",
     tone: "brand",
     title: "Subscription Management",
     description:
-      "Manage Free, Basic, and Premium SaaS plans, monthly or annual billing cycles, branch quotas, and upgrades seamlessly.",
+      "Review your assigned plan, billing history, payment records, and subscription invoices.",
   },
 ];
 
@@ -168,49 +168,49 @@ export function FeaturesSection() {
       <Container>
         <SectionHeading
           headingId="features-heading"
-          eyebrow="Complete Platform Capabilities"
-          title="Fifteen creative modules built for modern retail"
-          description="Every workflow—from point-of-sale billing and supplier procurement to multi-branch governance and customer loyalty—works together in one colorful, cohesive studio."
+          eyebrow="Retail workspace"
+          title="Tools for your day-to-day operations"
+          description="Manage sales, inventory, customers, suppliers, employees, expenses, and reports in Vaniga Valagam."
         />
 
         <div className="mt-14 space-y-16 lg:space-y-20">
-          {/* Category 1: Vibrant Gradient POS Spotlight + 3 Pastel-Accented Cards */}
+          {/* Retail, catalog, and supply chain */}
           <ScrollReveal>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-extrabold text-ink">
-                1. Retail, Catalog &amp; Supply Chain Core
+              <h3 className="text-lg font-semibold text-ink">
+                Sales, catalog &amp; supply chain
               </h3>
               <Badge tone="aqua">POS &amp; Stock Engine</Badge>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-12">
-              <div className="bg-canva-gradient flex flex-col justify-between rounded-[var(--radius-xl)] p-7 text-white shadow-[var(--shadow-elevated)] lg:col-span-6 lg:p-8">
+              <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface-muted p-7 text-ink lg:col-span-6 lg:p-8">
                 <div>
                   <div className="flex items-center justify-between gap-3">
                     <FeatureIcon name="pos" tone="inverted" />
-                    <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white">
-                      Atomic Checkout
+                      <span className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+                      POS billing
                     </span>
                   </div>
-                  <h4 className="mt-6 text-2xl font-extrabold text-white">
+                  <h4 className="mt-6 text-2xl font-semibold tracking-tight text-ink">
                     POS and Sales
                   </h4>
-                  <p className="mt-2.5 text-sm leading-relaxed text-white/90 sm:text-base">
-                    Process counter, phone, and online retail orders with snapshot
+                  <p className="mt-2.5 text-sm leading-relaxed text-ink-muted sm:text-base">
+                    Process retail and POS orders with snapshot
                     pricing, automatic tax calculation, 1:1 invoice generation, and
                     split or partial payments across Cash, Card, UPI, and Bank Transfer.
                   </p>
                 </div>
 
-                <div className="mt-7 rounded-2xl bg-white/15 p-4 backdrop-blur-xs">
-                  <div className="flex items-center justify-between text-[11px] font-semibold tracking-wider text-white/80 uppercase">
+                <div className="mt-7 rounded-2xl border border-border bg-surface p-4">
+                  <div className="flex items-center justify-between text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                     <span>Order &amp; Invoice Flow</span>
                     <span>Branch Scoped</span>
                   </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs font-bold text-ink">
-                    <div className="rounded-xl bg-white px-2 py-2.5">1. Cart &amp; Tax</div>
-                    <div className="rounded-xl bg-white/95 px-2 py-2.5">2. Stock Deduct</div>
-                    <div className="rounded-xl bg-white px-2 py-2.5">3. 1:1 Invoice</div>
+                    <div className="mt-3 grid grid-cols-1 gap-2 text-center text-xs font-semibold text-ink sm:grid-cols-3">
+                    <div className="rounded-xl border border-border bg-surface-muted px-2 py-2.5">Order and tax</div>
+                    <div className="rounded-xl border border-border bg-surface-muted px-2 py-2.5">Payment record</div>
+                    <div className="rounded-xl border border-border bg-surface-muted px-2 py-2.5">Tax invoice</div>
                   </div>
                 </div>
               </div>
@@ -239,8 +239,8 @@ export function FeaturesSection() {
           {/* Category 2: Pastel Trio */}
           <ScrollReveal>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-extrabold text-ink">
-                2. Customer Growth, Loyalty &amp; Alerts
+              <h3 className="text-lg font-semibold text-ink">
+                Customer records &amp; notifications
               </h3>
               <Badge tone="coral">Retention &amp; Engagement</Badge>
             </div>
@@ -266,8 +266,8 @@ export function FeaturesSection() {
           {/* Category 3: Organization & Team Mosaic */}
           <ScrollReveal>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-extrabold text-ink">
-                3. Organization, Branches &amp; Team Governance
+              <h3 className="text-lg font-semibold text-ink">
+                Business, branches &amp; employees
               </h3>
               <Badge tone="neutral">Multi-Tenant &amp; Branch Isolation</Badge>
             </div>
@@ -295,32 +295,32 @@ export function FeaturesSection() {
           {/* Category 4: Deep Studio Dashboard + 3 Contrasting Cards */}
           <ScrollReveal>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-extrabold text-ink">
-                4. Intelligence, Finance &amp; Subscription Control
+              <h3 className="text-lg font-semibold text-ink">
+                Reports, expenses &amp; subscriptions
               </h3>
               <Badge tone="warning">Executive Visibility</Badge>
             </div>
 
             <div className="grid gap-6 lg:grid-cols-12">
-              <div className="flex flex-col justify-between rounded-[var(--radius-xl)] bg-ink p-7 text-white shadow-[var(--shadow-elevated)] lg:col-span-5 lg:p-8">
+              <div className="flex flex-col justify-between rounded-2xl border border-border bg-surface-muted p-7 text-ink lg:col-span-5 lg:p-8">
                 <div>
                   <FeatureIcon name="dashboard" tone="inverted" />
-                  <h4 className="mt-5 text-2xl font-extrabold text-white">Dashboard</h4>
-                  <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
+                  <h4 className="mt-5 text-2xl font-semibold tracking-tight text-ink">Dashboard</h4>
+                  <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
                     Give owners and branch managers an immediate operational pulse
                     across daily POS revenue, stock alerts, active deals, and pending
                     purchase orders—filtered cleanly by branch.
                   </p>
                 </div>
 
-                <div className="mt-7 rounded-2xl border border-slate-700 bg-slate-800/80 p-4">
-                  <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                <div className="mt-7 rounded-2xl border border-border bg-surface p-4">
+                  <p className="text-[11px] font-semibold tracking-wider text-ink-subtle uppercase">
                     Role-Aware Workspace
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-white">
-                    <span className="rounded-full bg-brand-600 px-3 py-1">Owner View</span>
-                    <span className="rounded-full bg-aqua-600 px-3 py-1">Branch View</span>
-                    <span className="rounded-full bg-slate-700 px-3 py-1">Finance View</span>
+                  <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-ink-muted">
+                    <span className="rounded-full border border-border bg-surface-muted px-3 py-1">Business</span>
+                    <span className="rounded-full border border-border bg-surface-muted px-3 py-1">Branch</span>
+                    <span className="rounded-full border border-border bg-surface-muted px-3 py-1">Reports</span>
                   </div>
                 </div>
               </div>

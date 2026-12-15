@@ -1,5 +1,6 @@
 import { hasPermission, USER_ROLES } from "@/lib/auth/rbac";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import { buildStorefrontReport } from "./storefront";
 
 function round2(n) {
   return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -7,6 +8,7 @@ function round2(n) {
 
 const Q_ALL_REPORT_DATA = `
   query GetAllReportData($businessId: UUID!) {
+    onlineShops(where: {businessId: {eq: $businessId}}, limit: 1) { deliveryConfigJson }
     branches(where: { businessId: { eq: $businessId } }) {
       id
       code
@@ -49,6 +51,12 @@ const Q_ALL_REPORT_DATA = `
       id
       branchId
       saleNumber
+      transactionType
+      fulfillmentStatus
+      paymentStatus
+      paidAmount
+      customerId
+      deliveryState
       status
       subtotalAmount
       discountAmount
@@ -223,6 +231,9 @@ export async function generateBusinessReports(businessId, options = {}) {
   const filteredSales = (data?.saleOrders || []).filter(
     (s) =>
       s.status !== "CANCELLED" &&
+      s.fulfillmentStatus !== "CANCELLED" &&
+      (options.channel !== "online" || s.transactionType === "ONLINE_SHOP") &&
+      (options.channel !== "offline" || s.transactionType !== "ONLINE_SHOP") &&
       branchAllowed(s.branchId) &&
       inDateRange(s.soldAt, fromMs, toMs)
   );
@@ -508,6 +519,7 @@ export async function generateBusinessReports(businessId, options = {}) {
         ),
       },
     },
+    storefrontReport: buildStorefrontReport(filteredSales, filteredSaleItems, allProducts, data?.onlineShops?.[0]?.deliveryConfigJson, options),
     salesReport: {
       byDate: Array.from(salesByDateMap.values()).sort((a, b) =>
         a.date.localeCompare(b.date)
@@ -582,7 +594,10 @@ export function buildReportCsv(report, section = "sales") {
   let headers = [];
   let rows = [];
 
-  if (section === "inventory") {
+  if (section === "online") {
+    headers = ["Section", "Group", "Count", "Amount"];
+    rows = Object.entries(report.storefrontReport || {}).filter(([, value]) => Array.isArray(value)).flatMap(([key, value]) => value.map(r => [key, r.label, r.count, r.amount]));
+  } else if (section === "inventory") {
     headers = ["Product", "SKU", "Category", "Branch", "On Hand", "Reserved", "Available", "Reorder Level", "Low Stock"];
     rows = report.inventoryReport.currentStock.map((i) => [
       i.productName,

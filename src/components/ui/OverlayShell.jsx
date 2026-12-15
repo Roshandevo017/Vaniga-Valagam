@@ -5,6 +5,41 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 let activeBodyLocks = 0;
 let previousBodyOverflow = "";
 
+// Printable sheets must remain in the document flow for the A4 print rules.
+export function useInvoiceFocus(open, onClose) {
+  const ref = useRef(null);
+  const close = useRef(onClose);
+  useLayoutEffect(() => { close.current = onClose; }, [onClose]);
+  useLayoutEffect(() => {
+    const sheet = ref.current;
+    if (!open || !sheet) return;
+    const previous = document.activeElement;
+    const controls = () => [...sheet.querySelectorAll("button:enabled, a[href], [tabindex='0']")]
+      .filter(node => node.getClientRects().length);
+    controls()[0]?.focus({ preventScroll: true });
+    function handleKey(event) {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        close.current?.();
+      }
+      if (event.key !== "Tab") return;
+      const items = controls();
+      const first = items[0];
+      const last = items.at(-1);
+      if (document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+    sheet.addEventListener("keydown", handleKey);
+    return () => {
+      sheet.removeEventListener("keydown", handleKey);
+      previous?.focus?.({ preventScroll: true });
+    };
+  }, [open]);
+  return ref;
+}
+
 /**
  * Reference-counted body scroll lock for open drawers and modals.
  * Prevents background page scroll bleeding on desktop and mobile touch devices.

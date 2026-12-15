@@ -31,6 +31,9 @@ export const ROLE_PRIORITY = [
 export const ROLE_DEFAULT_PERMISSIONS = {
   SUPER_ADMIN: ["*", "platform:manage"],
   BUSINESS_OWNER: [
+    "store:settings:manage", "store:products:publish", "store:categories:manage", "store:orders:manage", "store:reviews:manage", "store:offers:manage",
+    "store:payments:manage",
+    "store:refunds:approve",
     "business:read",
     "business:write",
     "branch:manage",
@@ -53,6 +56,9 @@ export const ROLE_DEFAULT_PERMISSIONS = {
     "support:write",
   ],
   BUSINESS_ADMIN: [
+    "store:settings:manage", "store:products:publish", "store:categories:manage", "store:orders:manage", "store:reviews:manage", "store:offers:manage",
+    "store:payments:manage",
+    "store:refunds:approve",
     "business:read",
     "branch:manage",
     "employee:read",
@@ -73,6 +79,7 @@ export const ROLE_DEFAULT_PERMISSIONS = {
     "support:write",
   ],
   BRANCH_MANAGER: [
+    "store:orders:manage",
     "branch:manage",
     "employee:read",
     "employee:manage",
@@ -197,6 +204,17 @@ export const ROUTE_ACCESS_RULES = [
       USER_ROLES.EMPLOYEE,
     ],
     requiredPermission: "pos:write",
+  },
+  {
+    prefix: "/dashboard/shop",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
   },
   {
     prefix: "/dashboard/expenses",
@@ -443,6 +461,18 @@ export const NAVIGATION_ITEMS = [
     permission: "pos:write",
   },
   {
+    label: "Online Shop",
+    href: "/dashboard/shop",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: null,
+  },
+  {
     label: "Expense Management",
     href: "/dashboard/expenses",
     roles: [
@@ -530,6 +560,16 @@ export const NAVIGATION_ITEMS = [
 ];
 
 export const APP_MODULES = [
+  ...[
+    ["STORE_SETTINGS", "Store configuration & settings", "store:settings:manage"],
+    ["STORE_PRODUCTS", "Store product publishing", "store:products:publish"],
+    ["STORE_CATEGORIES", "Store categories", "store:categories:manage"],
+    ["STORE_ORDERS", "Online order management", "store:orders:manage"],
+    ["STORE_PAYMENTS", "Store payment management", "store:payments:manage"],
+    ["STORE_REFUNDS", "Store refund approval", "store:refunds:approve"],
+    ["STORE_REVIEWS", "Store review moderation", "store:reviews:manage"],
+    ["STORE_OFFERS", "Store coupons & offers", "store:offers:manage"],
+  ].map(([code, label, permission]) => ({ code, label, prefix: `/dashboard/shop/${code.toLowerCase()}`, viewPerms: [permission], createPerms: [], editPerms: [permission], deletePerms: [] })),
   { code: "DASHBOARD", label: "Dashboard", prefix: "/dashboard", viewPerms: [], createPerms: [], editPerms: [], deletePerms: [] },
   { code: "BUSINESS", label: "Business", prefix: "/dashboard/business", viewPerms: ["business:read"], createPerms: ["business:write"], editPerms: ["business:write"], deletePerms: [] },
   { code: "BRANCH", label: "Branch", prefix: "/dashboard/branch", viewPerms: ["branch:manage"], createPerms: ["branch:manage"], editPerms: ["branch:manage"], deletePerms: ["branch:manage"] },
@@ -578,6 +618,10 @@ export function applyModuleMatrixToPermissions(basePermissions = [], matrixRows 
       canDelete: Boolean(row.canDelete),
     };
     modulePermissions[row.moduleCode] = flags;
+    if (mod && row.moduleCode.startsWith("STORE_") && (!flags.isVisible || !flags.canView || !flags.canEdit)) {
+      for (const p of [...mod.viewPerms, ...mod.editPerms]) permSet.delete(p);
+      continue;
+    }
     if (!mod) continue;
 
     if (!flags.isVisible || !flags.canView) {
@@ -614,6 +658,7 @@ export function applyModuleMatrixToPermissions(basePermissions = [], matrixRows 
 }
 
 export function getDefaultRouteForRole(role) {
+  if (role === "CUSTOMER") return "/customer/account";
   return ROLE_DEFAULT_ROUTES[role] || "/dashboard/workspace";
 }
 
@@ -629,6 +674,9 @@ export function canAccessPath(
   permissions = [],
   modulePermissions = null
 ) {
+  if (role === "CUSTOMER") {
+    return false;
+  }
   const modCode = resolveModuleCodeForPath(pathname);
   if (modCode && modulePermissions && modulePermissions[modCode]) {
     const modRule = modulePermissions[modCode];

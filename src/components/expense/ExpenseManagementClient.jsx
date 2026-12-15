@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -11,6 +13,7 @@ const INPUT_CLASS =
   "mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
 
 export function ExpenseManagementClient() {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [activeTab, setActiveTab] = useState("expenses"); // "expenses" | "categories" | "summary"
 
   const [expenses, setExpenses] = useState([]);
@@ -238,7 +241,7 @@ export function ExpenseManagementClient() {
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="vv-metrics">
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
           <p className="text-xs font-semibold text-ink-muted">Total Expenses</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalCount}</p>
@@ -246,32 +249,32 @@ export function ExpenseManagementClient() {
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
           <p className="text-xs font-semibold text-ink-muted">Active Spend</p>
           <p className="mt-1 text-2xl font-bold text-ink">
-            {Number(summary.totalRecordedAmount || 0).toFixed(2)}
+            {formatDecimal(Number(summary.totalRecordedAmount || 0))}
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
           <p className="text-xs font-semibold text-ink-muted">Approved Spend</p>
           <p className="mt-1 text-2xl font-bold text-success-700">
-            {Number(summary.approvedAmount || 0).toFixed(2)}
+            {formatDecimal(Number(summary.approvedAmount || 0))}
           </p>
         </div>
         <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Pending Approval</p>
+          <p className="text-xs font-semibold text-ink-muted">{ui("landing.public.pending")}</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">
-            {Number(summary.pendingAmount || 0).toFixed(2)}
+            {formatDecimal(Number(summary.pendingAmount || 0))}
           </p>
         </div>
       </div>
 
       {/* Tabs & Primary Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-border bg-surface p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
           {[
             { id: "expenses", label: "Expenses" },
             { id: "categories", label: `Categories (${categories.length})` },
             { id: "summary", label: "Expense Summary" },
           ].map((t) => (
-            <button
+            <button aria-pressed={activeTab === t.id}
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
@@ -296,14 +299,14 @@ export function ExpenseManagementClient() {
               }}
               className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink"
             >
-              + Add Category
+              + {ui("operations.addCategory")}
             </button>
             <button
               type="button"
               onClick={openCreateExpense}
               className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
             >
-              + Record Expense
+              + {ui("operations.recordExpense")}
             </button>
           </div>
         ) : null}
@@ -311,47 +314,47 @@ export function ExpenseManagementClient() {
 
       {activeTab === "expenses" ? (
         <>
-          <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs md:grid-cols-4">
-            <input
+          <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+            <input aria-label="Search title, ref #, category..."
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search title, ref #, category..."
               className="rounded-xl border border-border px-3.5 py-2 text-sm"
             />
-            <select
+            <select aria-label={ui("operations.allCategories")}
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="rounded-xl border border-border px-3.5 py-2 text-sm"
             >
-              <option value="all">All Categories</option>
+              <option value="all">{ui("operations.allCategories")}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
-            <select
+            <select aria-label={ui("navigation.workspace.allBranches")}
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
               className="rounded-xl border border-border px-3.5 py-2 text-sm"
             >
-              <option value="all">All Branches</option>
+              <option value="all">{ui("navigation.workspace.allBranches")}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code} · {b.name}
                 </option>
               ))}
             </select>
-            <select
+            <select aria-label={ui("operations.allStatuses")}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="rounded-xl border border-border px-3.5 py-2 text-sm"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
+              <option value="ALL">{ui("operations.allStatuses")}</option>
+              <option value="PENDING">{ui("statuses.PENDING")}</option>
+              <option value="APPROVED">{ui("operations.approved")}</option>
+              <option value="REJECTED">{ui("operations.rejected")}</option>
             </select>
           </div>
 
@@ -366,15 +369,15 @@ export function ExpenseManagementClient() {
             </div>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-              <div className="overflow-x-auto">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-border text-left text-sm">
                   <thead className="bg-surface-muted/60 text-xs font-semibold uppercase text-ink-muted">
                     <tr>
-                      <th className="px-5 py-3.5">Expense</th>
-                      <th className="px-5 py-3.5">Category &amp; Branch</th>
-                      <th className="px-5 py-3.5">Amount &amp; Method</th>
-                      <th className="px-5 py-3.5">Status</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.expense")}</th>
+                      <th scope="col" className="px-5 py-3.5">Category &amp; Branch</th>
+                      <th scope="col" className="px-5 py-3.5">Amount &amp; Method</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                      <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -403,7 +406,7 @@ export function ExpenseManagementClient() {
                         </td>
                         <td className="px-5 py-4 text-xs">
                           <div className="font-bold text-ink">
-                            {Number(exp.amount).toFixed(2)}
+                            {formatDecimal(Number(exp.amount))}
                           </div>
                           <div className="text-ink-muted">{exp.paymentMethod}</div>
                         </td>
@@ -417,7 +420,7 @@ export function ExpenseManagementClient() {
                                   : "aqua"
                             }
                           >
-                            {exp.status}
+                            {localStatus(exp.status)}
                           </Badge>
                         </td>
                         <td className="px-5 py-4 text-right">
@@ -426,7 +429,7 @@ export function ExpenseManagementClient() {
                               href={`/dashboard/expenses/${exp.id}`}
                               className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-ink"
                             >
-                              Details
+                              {ui("operations.details")}
                             </Link>
                             {permissions.canWrite ? (
                               <button
@@ -434,7 +437,7 @@ export function ExpenseManagementClient() {
                                 onClick={() => openEditExpense(exp)}
                                 className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-brand-700"
                               >
-                                Edit
+                                {ui("common.edit")}
                               </button>
                             ) : null}
                             {permissions.canApprove && exp.status === "PENDING" ? (
@@ -444,14 +447,14 @@ export function ExpenseManagementClient() {
                                   onClick={() => handleApproval(exp.id, "APPROVE")}
                                   className="rounded-lg bg-success-600 px-3 py-1 text-xs font-semibold text-white"
                                 >
-                                  Approve
+                                  {ui("operations.approve")}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleApproval(exp.id, "REJECT")}
                                   className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-danger-700"
                                 >
-                                  Reject
+                                  {ui("operations.reject")}
                                 </button>
                               </>
                             ) : null}
@@ -476,7 +479,7 @@ export function ExpenseManagementClient() {
                 <div className="flex items-start justify-between">
                   <h3 className="font-bold text-ink">{c.name}</h3>
                   <Badge tone={c.isActive ? "success" : "neutral"}>
-                    {c.isActive ? "Active" : "Inactive"}
+                    {c.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                   </Badge>
                 </div>
                 <p className="mt-1.5 text-xs text-ink-muted">
@@ -499,7 +502,7 @@ export function ExpenseManagementClient() {
                     }}
                     className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-brand-700"
                   >
-                    Edit Category
+                    {ui("operations.editCategory")}
                   </button>
                 </div>
               ) : null}
@@ -515,7 +518,7 @@ export function ExpenseManagementClient() {
               {summary.byCategory.map((row) => (
                 <li key={row.label} className="flex justify-between">
                   <span>{row.label}</span>
-                  <span className="font-bold">{Number(row.amount).toFixed(2)}</span>
+                  <span className="font-bold">{formatDecimal(Number(row.amount))}</span>
                 </li>
               ))}
             </ul>
@@ -526,7 +529,7 @@ export function ExpenseManagementClient() {
               {summary.byBranch.map((row) => (
                 <li key={row.label} className="flex justify-between">
                   <span>{row.label}</span>
-                  <span className="font-bold">{Number(row.amount).toFixed(2)}</span>
+                  <span className="font-bold">{formatDecimal(Number(row.amount))}</span>
                 </li>
               ))}
             </ul>
@@ -537,7 +540,7 @@ export function ExpenseManagementClient() {
               {summary.byDate.map((row) => (
                 <li key={row.date} className="flex justify-between">
                   <span>{row.date}</span>
-                  <span className="font-bold">{Number(row.amount).toFixed(2)}</span>
+                  <span className="font-bold">{formatDecimal(Number(row.amount))}</span>
                 </li>
               ))}
             </ul>
@@ -547,14 +550,14 @@ export function ExpenseManagementClient() {
 
       {/* Expense Modal */}
       {expenseModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-ink">
-              {editingExpense ? "Edit Expense" : "Record Expense"}
-            </h2>
-            <form onSubmit={handleExpenseSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink">Title *</label>
+        <ModalDialog labelledBy="ExpenseManagementClient-title-1" onDismiss={() => setExpenseModalOpen(false)} className="vv-dialog max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
+          <h2 className="text-lg font-bold text-ink" id="ExpenseManagementClient-title-1">
+            {editingExpense ? "Edit Expense" : ui("operations.recordExpense")}
+          </h2>
+          <form onSubmit={handleExpenseSubmit} className="mt-4 space-y-4">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("announcements.announcementTitle")} *</span>
                 <input
                   type="text"
                   required
@@ -564,10 +567,12 @@ export function ExpenseManagementClient() {
                   }
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Branch *</label>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("dashboard.branchFilter")} *</span>
                   <select
                     required
                     value={expenseForm.branchId}
@@ -582,9 +587,11 @@ export function ExpenseManagementClient() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Category</label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.category")}</span>
                   <select
                     value={expenseForm.categoryId}
                     onChange={(e) =>
@@ -592,16 +599,18 @@ export function ExpenseManagementClient() {
                     }
                     className={INPUT_CLASS}
                   >
-                    <option value="">Uncategorized</option>
+                    <option value="">{ui("operations.uncategorized")}</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Amount *</label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.amount")} *</span>
                   <input
                     type="number"
                     min="0.01"
@@ -613,9 +622,11 @@ export function ExpenseManagementClient() {
                     }
                     className={INPUT_CLASS}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Date *</label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.date")} *</span>
                   <input
                     type="date"
                     required
@@ -625,11 +636,13 @@ export function ExpenseManagementClient() {
                     }
                     className={INPUT_CLASS}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Payment Method
-                  </label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.paymentMethod")}
+                  </span>
                   <select
                     value={expenseForm.paymentMethod}
                     onChange={(e) =>
@@ -637,18 +650,20 @@ export function ExpenseManagementClient() {
                     }
                     className={INPUT_CLASS}
                   >
-                    <option value="CASH">Cash</option>
-                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CASH">{ui("operations.cash")}</option>
+                    <option value="BANK_TRANSFER">{ui("operations.bankTransfer")}</option>
                     <option value="UPI">UPI</option>
-                    <option value="CARD">Card</option>
-                    <option value="CHEQUE">Cheque</option>
-                    <option value="OTHER">Other</option>
+                    <option value="CARD">{ui("operations.card")}</option>
+                    <option value="CHEQUE">{ui("operations.cheque")}</option>
+                    <option value="OTHER">{ui("operations.other")}</option>
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
                     Receipt URL
-                  </label>
+                  </span>
                   <input
                     type="url"
                     value={expenseForm.receiptUrl}
@@ -658,10 +673,12 @@ export function ExpenseManagementClient() {
                     placeholder="https://..."
                     className={INPUT_CLASS}
                   />
-                </div>
+                </label>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Description</label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.description")}</span>
                 <textarea
                   rows={2}
                   value={expenseForm.description}
@@ -670,38 +687,38 @@ export function ExpenseManagementClient() {
                   }
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div className="flex justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setExpenseModalOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {submitting ? "Saving..." : "Save Expense"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setExpenseModalOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {submitting ? ui("common.saving") : "Save Expense"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
 
       {/* Category Modal */}
       {catModalOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-ink">
-              {editingCategory ? "Edit Expense Category" : "Create Expense Category"}
-            </h2>
-            <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink">Name *</label>
+        <ModalDialog labelledBy="ExpenseManagementClient-title-2" onDismiss={() => setCatModalOpen(false)} className="vv-dialog w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
+          <h2 className="text-lg font-bold text-ink" id="ExpenseManagementClient-title-2">
+            {editingCategory ? "Edit Expense Category" : "Create Expense Category"}
+          </h2>
+          <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("tables.name")} *</span>
                 <input
                   type="text"
                   required
@@ -709,9 +726,11 @@ export function ExpenseManagementClient() {
                   onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Description</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.description")}</span>
                 <textarea
                   rows={2}
                   value={catForm.description}
@@ -720,26 +739,26 @@ export function ExpenseManagementClient() {
                   }
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div className="flex justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setCatModalOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  Save Category
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                Save Category
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

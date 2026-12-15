@@ -1,5 +1,6 @@
 "use client";
 
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -35,10 +36,10 @@ const ANN_STATUS_TONE = {
 };
 
 const ANN_BANNER_STYLE = {
-  INFO: "border-sky-200 bg-sky-50 text-sky-900",
-  SUCCESS: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  WARNING: "border-amber-300 bg-amber-50 text-amber-900",
-  CRITICAL: "border-red-300 bg-red-50 text-red-900",
+  INFO: "border-brand-200 bg-success-50 text-success",
+  SUCCESS: "border-brand-200 bg-success-50 text-success",
+  WARNING: "border-border-strong bg-warning-50 text-warning",
+  CRITICAL: "border-danger-200 bg-danger-50 text-danger",
 };
 
 function fmtDate(val) {
@@ -63,6 +64,7 @@ function toLocalInputValue(iso) {
 }
 
 export function AdminSupportClient() {
+  const { t: ui } = useTranslation();
   const { t, translateStatus } = useTranslation();
   const flash = useFlash();
   const [activeTab, setActiveTab] = useState("TICKETS");
@@ -113,7 +115,7 @@ export function AdminSupportClient() {
   const [annFormError, setAnnFormError] = useState("");
   const [confirmDeleteAnn, setConfirmDeleteAnn] = useState(null);
   useSyncedFlash(ticketsError || annError || annFormError, "");
-  useBodyScrollLock(Boolean(selectedTicketDetail || annModalOpen || confirmDeleteAnn));
+  useBodyScrollLock(Boolean(selectedTicketDetail));
   const { beginRequest: beginTicketsReq, isCurrent: isCurrentTicketsReq } = useLatestRequest();
   const { beginRequest: beginAnnReq, isCurrent: isCurrentAnnReq } = useLatestRequest();
 
@@ -205,8 +207,6 @@ export function AdminSupportClient() {
     const onKey = (e) => {
       if (e.key === "Escape") {
         setSelectedTicketDetail(null);
-        setAnnModalOpen(false);
-        setConfirmDeleteAnn(null);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -420,7 +420,7 @@ export function AdminSupportClient() {
     <div className="space-y-6">
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-border pb-3">
-        <button
+        <button aria-pressed={activeTab === "TICKETS"}
           type="button"
           onClick={() => setActiveTab("TICKETS")}
           className={`rounded-xl px-4 py-2 text-sm font-bold transition ${
@@ -431,7 +431,7 @@ export function AdminSupportClient() {
         >
           {t("support.ticketsTab", "Support Tickets")}
         </button>
-        <button
+        <button aria-pressed={activeTab === "ANNOUNCEMENTS"}
           type="button"
           onClick={() => setActiveTab("ANNOUNCEMENTS")}
           className={`rounded-xl px-4 py-2 text-sm font-bold transition ${
@@ -450,131 +450,145 @@ export function AdminSupportClient() {
           <Card className="p-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[200px] flex-1">
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Search</label>
-                <input
-                  type="text"
-                  value={tSearch}
-                  onChange={(e) => {
-                    setTSearch(e.target.value);
-                    setTPage(1);
-                  }}
-                  placeholder="Ticket ID, business, subject, user..."
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("common.search")}</span>
+                  <input
+                    type="text"
+                    value={tSearch}
+                    onChange={(e) => {
+                      setTSearch(e.target.value);
+                      setTPage(1);
+                    }}
+                    placeholder="Ticket ID, business, subject, user..."
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  />
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Status</label>
-                <select
-                  value={tStatus}
-                  onChange={(e) => {
-                    setTStatus(e.target.value);
-                    setTPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="ALL">All Statuses</option>
-                  <option value="OPEN">Open</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="WAITING_FOR_USER">Waiting for User</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="CLOSED">Closed</option>
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.status")}</span>
+                  <select
+                    value={tStatus}
+                    onChange={(e) => {
+                      setTStatus(e.target.value);
+                      setTPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="ALL">{ui("operations.allStatuses")}</option>
+                    <option value="OPEN">{ui("businessSupport.openTickets")}</option>
+                    <option value="IN_PROGRESS">{ui("businessSupport.inProgressTickets")}</option>
+                    <option value="WAITING_FOR_USER">{ui("businessSupport.waitingTickets")}</option>
+                    <option value="RESOLVED">{ui("businessSupport.resolvedTickets")}</option>
+                    <option value="CLOSED">{ui("statuses.CLOSED")}</option>
+                  </select>
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Priority</label>
-                <select
-                  value={tPriority}
-                  onChange={(e) => {
-                    setTPriority(e.target.value);
-                    setTPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="ALL">All Priorities</option>
-                  <option value="CRITICAL">Critical</option>
-                  <option value="URGENT">Urgent</option>
-                  <option value="HIGH">High</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="LOW">Low</option>
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.priority")}</span>
+                  <select
+                    value={tPriority}
+                    onChange={(e) => {
+                      setTPriority(e.target.value);
+                      setTPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="ALL">{ui("operations.allPriorities")}</option>
+                    <option value="CRITICAL">{ui("statuses.CRITICAL")}</option>
+                    <option value="URGENT">{ui("statuses.URGENT")}</option>
+                    <option value="HIGH">{ui("statuses.HIGH")}</option>
+                    <option value="MEDIUM">{ui("statuses.MEDIUM")}</option>
+                    <option value="LOW">{ui("statuses.LOW")}</option>
+                  </select>
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Category</label>
-                <select
-                  value={tCategory}
-                  onChange={(e) => {
-                    setTCategory(e.target.value);
-                    setTPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="ALL">All Categories</option>
-                  {(ticketsData?.categories || []).map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.category")}</span>
+                  <select
+                    value={tCategory}
+                    onChange={(e) => {
+                      setTCategory(e.target.value);
+                      setTPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="ALL">{ui("operations.allCategories")}</option>
+                    {(ticketsData?.categories || []).map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">From</label>
-                <input
-                  type="date"
-                  value={tFromDate}
-                  onChange={(e) => {
-                    setTFromDate(e.target.value);
-                    setTPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.fromDate")}</span>
+                  <input
+                    type="date"
+                    value={tFromDate}
+                    onChange={(e) => {
+                      setTFromDate(e.target.value);
+                      setTPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  />
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">To</label>
-                <input
-                  type="date"
-                  value={tToDate}
-                  onChange={(e) => {
-                    setTToDate(e.target.value);
-                    setTPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.toDate")}</span>
+                  <input
+                    type="date"
+                    value={tToDate}
+                    onChange={(e) => {
+                      setTToDate(e.target.value);
+                      setTPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  />
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Sort</label>
-                <select
-                  value={tSort}
-                  onChange={(e) => setTSort(e.target.value)}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="updated_desc">Last Updated</option>
-                  <option value="created_desc">Newest Created</option>
-                  <option value="created_asc">Oldest Created</option>
-                  <option value="priority_desc">Highest Priority</option>
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.sort")}</span>
+                  <select
+                    value={tSort}
+                    onChange={(e) => setTSort(e.target.value)}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="updated_desc">{ui("operations.lastUpdated")}</option>
+                    <option value="created_desc">Newest Created</option>
+                    <option value="created_asc">Oldest Created</option>
+                    <option value="priority_desc">Highest Priority</option>
+                  </select>
+                </label>
               </div>
             </div>
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="min-w-full divide-y divide-border text-left text-xs">
                 <thead className="bg-surface-muted/70 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
                   <tr>
-                    <th className="px-4 py-3">Ticket ID</th>
-                    <th className="px-4 py-3">Business & User</th>
-                    <th className="px-4 py-3">Subject & Category</th>
-                    <th className="px-4 py-3">Priority</th>
-                    <th className="px-4 py-3">Created</th>
-                    <th className="px-4 py-3">Last Updated</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.ticketID")}</th>
+                    <th scope="col" className="px-4 py-3">Business & User</th>
+                    <th scope="col" className="px-4 py-3">Subject & Category</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.priority")}</th>
+                    <th scope="col" className="px-4 py-3">{ui("tables.createdAt")}</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.lastUpdated")}</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{ui("operations.action")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-surface">
@@ -622,7 +636,7 @@ export function AdminSupportClient() {
                             disabled={drawerLoading}
                             onClick={() => openTicketDrawer(t.id)}
                           >
-                            View & Reply
+                            {ui("support.viewAndReply")}
                           </Button>
                         </td>
                       </tr>
@@ -634,7 +648,7 @@ export function AdminSupportClient() {
 
             <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-ink-muted">
               <span>
-                Showing {tickets.length} of {tTotal} tickets (Page {tPage} of {tTotalPages})
+                {ui("common.showingOf", { count: tickets.length, total: tTotal })} tickets ({ui("common.pageOf", { page: tPage, total: tTotalPages })})
               </span>
               <div className="flex gap-2">
                 <Button
@@ -644,7 +658,7 @@ export function AdminSupportClient() {
                   disabled={tPage <= 1}
                   onClick={() => setTPage((p) => Math.max(1, p - 1))}
                 >
-                  Previous
+                  {ui("common.previous")}
                 </Button>
                 <Button
                   type="button"
@@ -653,7 +667,7 @@ export function AdminSupportClient() {
                   disabled={tPage >= tTotalPages}
                   onClick={() => setTPage((p) => Math.min(tTotalPages, p + 1))}
                 >
-                  Next
+                  {ui("common.next")}
                 </Button>
               </div>
             </div>
@@ -665,74 +679,80 @@ export function AdminSupportClient() {
           <Card className="p-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[200px] flex-1">
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Search</label>
-                <input
-                  type="text"
-                  value={aSearch}
-                  onChange={(e) => {
-                    setASearch(e.target.value);
-                    setAPage(1);
-                  }}
-                  placeholder="Title, message, creator..."
-                  className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                />
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("common.search")}</span>
+                  <input
+                    type="text"
+                    value={aSearch}
+                    onChange={(e) => {
+                      setASearch(e.target.value);
+                      setAPage(1);
+                    }}
+                    placeholder="Title, message, creator..."
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  />
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Status</label>
-                <select
-                  value={aStatus}
-                  onChange={(e) => {
-                    setAStatus(e.target.value);
-                    setAPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="ALL">All Statuses</option>
-                  <option value="PUBLISHED">Published</option>
-                  <option value="SCHEDULED">Scheduled</option>
-                  <option value="DRAFT">Draft</option>
-                  <option value="EXPIRED">Expired</option>
-                  <option value="INACTIVE">Inactive</option>
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.status")}</span>
+                  <select
+                    value={aStatus}
+                    onChange={(e) => {
+                      setAStatus(e.target.value);
+                      setAPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="ALL">{ui("operations.allStatuses")}</option>
+                    <option value="PUBLISHED">{ui("statuses.PUBLISHED")}</option>
+                    <option value="SCHEDULED">{ui("statuses.SCHEDULED")}</option>
+                    <option value="DRAFT">{ui("statuses.DRAFT")}</option>
+                    <option value="EXPIRED">{ui("statuses.EXPIRED")}</option>
+                    <option value="INACTIVE">{ui("statuses.INACTIVE")}</option>
+                  </select>
+                </label>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-ink-muted">Type</label>
-                <select
-                  value={aType}
-                  onChange={(e) => {
-                    setAType(e.target.value);
-                    setAPage(1);
-                  }}
-                  className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  <option value="ALL">All Types</option>
-                  <option value="INFO">Info</option>
-                  <option value="SUCCESS">Success</option>
-                  <option value="WARNING">Warning</option>
-                  <option value="CRITICAL">Critical</option>
-                </select>
+                <label className="block min-w-0">
+                  <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.type")}</span>
+                  <select
+                    value={aType}
+                    onChange={(e) => {
+                      setAType(e.target.value);
+                      setAPage(1);
+                    }}
+                    className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="ALL">{ui("operations.allTypes")}</option>
+                    <option value="INFO">{ui("statuses.INFO")}</option>
+                    <option value="SUCCESS">{ui("statuses.SUCCESS")}</option>
+                    <option value="WARNING">{ui("statuses.WARNING")}</option>
+                    <option value="CRITICAL">{ui("statuses.CRITICAL")}</option>
+                  </select>
+                </label>
               </div>
 
               <Button type="button" variant="primary" size="sm" onClick={openCreateAnnModal}>
-                + New Announcement
+                + {ui("announcements.newAnnouncement")}
               </Button>
             </div>
           </Card>
 
           <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="min-w-full divide-y divide-border text-left text-xs">
                 <thead className="bg-surface-muted/70 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
                   <tr>
-                    <th className="px-4 py-3">Announcement</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Target Audience</th>
-                    <th className="px-4 py-3">Window</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Created By</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
+                    <th scope="col" className="px-4 py-3">Announcement</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.type")}</th>
+                    <th scope="col" className="px-4 py-3">{ui("announcements.targetAudience")}</th>
+                    <th scope="col" className="px-4 py-3">Window</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                    <th scope="col" className="px-4 py-3">Created By</th>
+                    <th scope="col" className="px-4 py-3 text-right">{ui("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-surface">
@@ -764,7 +784,7 @@ export function AdminSupportClient() {
                         </td>
                         <td className="px-4 py-3 text-ink-muted">
                           {a.targetAudience === "ALL"
-                            ? "All Businesses"
+                            ? ui("operations.allBusinesses")
                             : a.targetAudience === "PLAN"
                             ? `Plan: ${a.targetPlanCode}`
                             : `${a.targetBusinessIds?.length || 0} Selected Businesses`}
@@ -782,7 +802,7 @@ export function AdminSupportClient() {
                         <td className="px-4 py-3 text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
                             <Button type="button" variant="outline" size="sm" onClick={() => openEditAnnModal(a)}>
-                              Edit
+                              {ui("common.edit")}
                             </Button>
                             {a.effectiveStatus === "PUBLISHED" || a.effectiveStatus === "SCHEDULED" ? (
                               <Button
@@ -791,7 +811,7 @@ export function AdminSupportClient() {
                                 size="sm"
                                 onClick={() => handleAnnouncementAction(a.id, "DEACTIVATE")}
                               >
-                                Deactivate
+                                {ui("announcements.deactivate")}
                               </Button>
                             ) : (
                               <Button
@@ -809,7 +829,7 @@ export function AdminSupportClient() {
                               size="sm"
                               onClick={() => setConfirmDeleteAnn(a)}
                             >
-                              Delete
+                              {ui("common.delete")}
                             </Button>
                           </div>
                         </td>
@@ -822,7 +842,7 @@ export function AdminSupportClient() {
 
             <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-ink-muted">
               <span>
-                Showing {announcements.length} of {aTotal} announcements (Page {aPage} of {aTotalPages})
+                {ui("common.showingOf", { count: announcements.length, total: aTotal })} announcements ({ui("common.pageOf", { page: aPage, total: aTotalPages })})
               </span>
               <div className="flex gap-2">
                 <Button
@@ -832,7 +852,7 @@ export function AdminSupportClient() {
                   disabled={aPage <= 1}
                   onClick={() => setAPage((p) => Math.max(1, p - 1))}
                 >
-                  Previous
+                  {ui("common.previous")}
                 </Button>
                 <Button
                   type="button"
@@ -841,7 +861,7 @@ export function AdminSupportClient() {
                   disabled={aPage >= aTotalPages}
                   onClick={() => setAPage((p) => Math.min(aTotalPages, p + 1))}
                 >
-                  Next
+                  {ui("common.next")}
                 </Button>
               </div>
             </div>
@@ -856,7 +876,7 @@ export function AdminSupportClient() {
           onClick={() => setSelectedTicketDetail(null)}
         >
           <div
-            className="flex h-full w-full max-w-2xl flex-col bg-surface shadow-2xl"
+            className="flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-[var(--shadow-elevated)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4 border-b border-border p-5">
@@ -886,7 +906,7 @@ export function AdminSupportClient() {
                 onClick={() => setSelectedTicketDetail(null)}
                 className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
               >
-                Close
+                {ui("common.close")}
               </button>
             </div>
 
@@ -897,32 +917,36 @@ export function AdminSupportClient() {
               {/* Controls */}
               <div className="grid gap-3 rounded-xl border border-border bg-surface-muted/40 p-3.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-ink-muted">Status</label>
-                  <select
-                    value={selectedTicketDetail.ticket.status}
-                    onChange={(e) => handleTicketMetaChange("status", e.target.value)}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
-                  >
-                    <option value="OPEN">Open</option>
-                    <option value="IN_PROGRESS">In Progress</option>
-                    <option value="WAITING_FOR_USER">Waiting for User</option>
-                    <option value="RESOLVED">Resolved</option>
-                    <option value="CLOSED">Closed</option>
-                  </select>
+                  <label className="block min-w-0">
+                    <span className="mb-1 block text-xs font-bold text-ink-muted">{ui("operations.status")}</span>
+                    <select
+                      value={selectedTicketDetail.ticket.status}
+                      onChange={(e) => handleTicketMetaChange("status", e.target.value)}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                    >
+                      <option value="OPEN">{ui("businessSupport.openTickets")}</option>
+                      <option value="IN_PROGRESS">{ui("businessSupport.inProgressTickets")}</option>
+                      <option value="WAITING_FOR_USER">{ui("businessSupport.waitingTickets")}</option>
+                      <option value="RESOLVED">{ui("businessSupport.resolvedTickets")}</option>
+                      <option value="CLOSED">{ui("statuses.CLOSED")}</option>
+                    </select>
+                  </label>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-ink-muted">Priority</label>
-                  <select
-                    value={selectedTicketDetail.ticket.priority}
-                    onChange={(e) => handleTicketMetaChange("priority", e.target.value)}
-                    className="w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
-                  >
-                    <option value="LOW">Low</option>
-                    <option value="MEDIUM">Medium</option>
-                    <option value="HIGH">High</option>
-                    <option value="CRITICAL">Critical</option>
-                    <option value="URGENT">Urgent</option>
-                  </select>
+                  <label className="block min-w-0">
+                    <span className="mb-1 block text-xs font-bold text-ink-muted">{ui("operations.priority")}</span>
+                    <select
+                      value={selectedTicketDetail.ticket.priority}
+                      onChange={(e) => handleTicketMetaChange("priority", e.target.value)}
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink"
+                    >
+                      <option value="LOW">{ui("statuses.LOW")}</option>
+                      <option value="MEDIUM">{ui("statuses.MEDIUM")}</option>
+                      <option value="HIGH">{ui("statuses.HIGH")}</option>
+                      <option value="CRITICAL">{ui("statuses.CRITICAL")}</option>
+                      <option value="URGENT">{ui("statuses.URGENT")}</option>
+                    </select>
+                  </label>
                 </div>
               </div>
 
@@ -930,7 +954,7 @@ export function AdminSupportClient() {
               <div className="rounded-xl border border-border p-4 text-xs">
                 <div className="flex items-center justify-between text-ink-subtle">
                   <span className="font-bold uppercase">Initial Description ({selectedTicketDetail.ticket.category})</span>
-                  <span>Created {fmtDate(selectedTicketDetail.ticket.createdAt)}</span>
+                  <span>{ui("tables.createdAt")} {fmtDate(selectedTicketDetail.ticket.createdAt)}</span>
                 </div>
                 <p className="mt-2 whitespace-pre-wrap text-sm text-ink">
                   {selectedTicketDetail.ticket.description}
@@ -960,7 +984,7 @@ export function AdminSupportClient() {
                       key={m.id}
                       className={`rounded-xl border p-3.5 text-xs ${
                         m.isInternalNote
-                          ? "border-amber-300 bg-amber-50/70"
+                          ? "border-border-strong bg-warning-50/70"
                           : m.senderRole === "SUPER_ADMIN"
                           ? "border-brand-200 bg-brand-50/50"
                           : "border-border bg-surface"
@@ -971,9 +995,9 @@ export function AdminSupportClient() {
                           <span className="font-bold text-ink">{m.sender?.fullName || m.senderRole}</span>
                           <Badge tone={m.isInternalNote ? "warning" : m.senderRole === "SUPER_ADMIN" ? "brand" : "neutral"}>
                             {m.isInternalNote
-                              ? "Internal Admin Note (Private)"
+                              ? ui("support.internalNoteLabel")
                               : m.senderRole === "SUPER_ADMIN"
-                              ? "Super Admin"
+                              ? ui("roles.SUPER_ADMIN")
                               : "Business User"}
                           </Badge>
                         </div>
@@ -998,7 +1022,7 @@ export function AdminSupportClient() {
 
             {/* Reply Composer */}
             <form onSubmit={handleSendReply} className="border-t border-border bg-surface-muted/30 p-4">
-              <textarea
+              <textarea aria-label={isInternalNote ? "Write a private internal note (not visible to business users)..." : "Write a reply to the business user..."}
                 rows={3}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
@@ -1013,10 +1037,10 @@ export function AdminSupportClient() {
                     onChange={(e) => setIsInternalNote(e.target.checked)}
                     className="h-4 w-4 rounded border-border"
                   />
-                  Internal Admin Note (Private)
+                  {ui("support.internalNoteLabel")}
                 </label>
                 <Button type="submit" variant="primary" size="sm" disabled={replySubmitting || !replyText.trim()}>
-                  {replySubmitting ? "Sending..." : isInternalNote ? "Save Internal Note" : "Send Reply"}
+                  {replySubmitting ? "Sending..." : isInternalNote ? ui("support.saveInternalNote") : ui("businessSupport.sendReply")}
                 </Button>
               </div>
             </form>
@@ -1026,30 +1050,24 @@ export function AdminSupportClient() {
 
       {/* CREATE / EDIT ANNOUNCEMENT MODAL */}
       {annModalOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          onClick={() => setAnnModalOpen(false)}
-        >
-          <div
-            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="text-lg font-extrabold text-ink">
-                {editingAnnId ? "Edit Announcement" : "Create Announcement"}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setAnnModalOpen(false)}
-                className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-ink-muted"
-              >
-                Close
-              </button>
-            </div>
+        <ModalDialog labelledBy="AdminSupportClient-title-1" onDismiss={() => setAnnModalOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h3 className="text-lg font-extrabold text-ink" id="AdminSupportClient-title-1">
+              {editingAnnId ? ui("announcements.editAnnouncement") : ui("announcements.createAnnouncement")}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setAnnModalOpen(false)}
+              className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-ink-muted"
+            >
+              {ui("common.close")}
+            </button>
+          </div>
 
-            <div className="mt-4 space-y-4 text-xs">
-              <div>
-                <label className="mb-1 block font-bold text-ink-muted">Title</label>
+          <div className="mt-4 space-y-4 text-xs">
+            <div>
+              <label className="block min-w-0">
+                <span className="mb-1 block font-bold text-ink-muted">{ui("announcements.announcementTitle")}</span>
                 <input
                   type="text"
                   value={annForm.title}
@@ -1057,10 +1075,12 @@ export function AdminSupportClient() {
                   placeholder="Scheduled maintenance, new GST update, etc."
                   className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
                 />
-              </div>
+              </label>
+            </div>
 
-              <div>
-                <label className="mb-1 block font-bold text-ink-muted">Message</label>
+            <div>
+              <label className="block min-w-0">
+                <span className="mb-1 block font-bold text-ink-muted">{ui("announcements.announcementMessage")}</span>
                 <textarea
                   rows={3}
                   value={annForm.message}
@@ -1068,40 +1088,46 @@ export function AdminSupportClient() {
                   placeholder="Enter the announcement message shown on business dashboards..."
                   className="w-full rounded-xl border border-border bg-surface p-3 text-sm text-ink"
                 />
-              </div>
+              </label>
+            </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">Announcement Type</label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="mb-1 block font-bold text-ink-muted">{ui("announcements.type")}</span>
                   <select
                     value={annForm.announcementType}
                     onChange={(e) => setAnnForm((f) => ({ ...f, announcementType: e.target.value }))}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
                   >
-                    <option value="INFO">Info</option>
-                    <option value="SUCCESS">Success</option>
-                    <option value="WARNING">Warning</option>
-                    <option value="CRITICAL">Critical</option>
+                    <option value="INFO">{ui("statuses.INFO")}</option>
+                    <option value="SUCCESS">{ui("statuses.SUCCESS")}</option>
+                    <option value="WARNING">{ui("statuses.WARNING")}</option>
+                    <option value="CRITICAL">{ui("statuses.CRITICAL")}</option>
                   </select>
-                </div>
+                </label>
+              </div>
 
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">Target Audience</label>
+              <div>
+                <label className="block min-w-0">
+                  <span className="mb-1 block font-bold text-ink-muted">{ui("announcements.targetAudience")}</span>
                   <select
                     value={annForm.targetAudience}
                     onChange={(e) => setAnnForm((f) => ({ ...f, targetAudience: e.target.value }))}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
                   >
-                    <option value="ALL">All Businesses</option>
-                    <option value="SELECTED_BUSINESSES">Selected Businesses</option>
-                    <option value="PLAN">Businesses on Selected Plan</option>
+                    <option value="ALL">{ui("operations.allBusinesses")}</option>
+                    <option value="SELECTED_BUSINESSES">{ui("announcements.selectedBusinesses")}</option>
+                    <option value="PLAN">{ui("announcements.selectedPlan")}</option>
                   </select>
-                </div>
+                </label>
               </div>
+            </div>
 
-              {annForm.targetAudience === "PLAN" ? (
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">Subscription Plan</label>
+            {annForm.targetAudience === "PLAN" ? (
+              <div>
+                <label className="block min-w-0">
+                  <span className="mb-1 block font-bold text-ink-muted">{ui("operations.subscriptionPlan")}</span>
                   <select
                     value={annForm.targetPlanCode}
                     onChange={(e) => setAnnForm((f) => ({ ...f, targetPlanCode: e.target.value }))}
@@ -1113,140 +1139,136 @@ export function AdminSupportClient() {
                       </option>
                     ))}
                   </select>
-                </div>
-              ) : null}
+                </label>
+              </div>
+            ) : null}
 
-              {annForm.targetAudience === "SELECTED_BUSINESSES" ? (
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">Select Target Businesses</label>
-                  <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-border p-2.5">
-                    {(annData?.businesses || []).map((b) => {
-                      const checked = annForm.targetBusinessIds.includes(b.id);
-                      return (
-                        <label key={b.id} className="flex items-center gap-2 text-xs text-ink">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) =>
-                              setAnnForm((f) => ({
-                                ...f,
-                                targetBusinessIds: e.target.checked
-                                  ? [...f.targetBusinessIds, b.id]
-                                  : f.targetBusinessIds.filter((id) => id !== b.id),
-                              }))
-                            }
-                          />
-                          {b.name}
-                        </label>
-                      );
-                    })}
-                  </div>
+            {annForm.targetAudience === "SELECTED_BUSINESSES" ? (
+              <div>
+                <label className="mb-1 block font-bold text-ink-muted">Select Target Businesses</label>
+                <div className="max-h-36 space-y-1 overflow-y-auto rounded-xl border border-border p-2.5">
+                  {(annData?.businesses || []).map((b) => {
+                    const checked = annForm.targetBusinessIds.includes(b.id);
+                    return (
+                      <label key={b.id} className="flex items-center gap-2 text-xs text-ink">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) =>
+                            setAnnForm((f) => ({
+                              ...f,
+                              targetBusinessIds: e.target.checked
+                                ? [...f.targetBusinessIds, b.id]
+                                : f.targetBusinessIds.filter((id) => id !== b.id),
+                            }))
+                          }
+                        />
+                        {b.name}
+                      </label>
+                    );
+                  })}
                 </div>
-              ) : null}
+              </div>
+            ) : null}
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">Start Date & Time</label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="mb-1 block font-bold text-ink-muted">Start Date & Time</span>
                   <input
                     type="datetime-local"
                     value={annForm.startsAt}
                     onChange={(e) => setAnnForm((f) => ({ ...f, startsAt: e.target.value }))}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
                   />
-                </div>
-                <div>
-                  <label className="mb-1 block font-bold text-ink-muted">End Date & Time (Optional)</label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="mb-1 block font-bold text-ink-muted">End Date & Time (Optional)</span>
                   <input
                     type="datetime-local"
                     value={annForm.endsAt}
                     onChange={(e) => setAnnForm((f) => ({ ...f, endsAt: e.target.value }))}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
                   />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={annForm.isDismissible}
-                  onChange={(e) => setAnnForm((f) => ({ ...f, isDismissible: e.target.checked }))}
-                />
-                Allow business users to dismiss this banner
-              </label>
-
-              {/* Live Banner Preview */}
-              <div>
-                <p className="mb-1.5 font-bold uppercase tracking-wider text-ink-subtle">Live Banner Preview</p>
-                <div
-                  className={`rounded-xl border px-4 py-3 ${
-                    ANN_BANNER_STYLE[annForm.announcementType] || ANN_BANNER_STYLE.INFO
-                  }`}
-                >
-                  <p className="text-sm font-bold">{annForm.title || "Announcement Title Preview"}</p>
-                  <p className="mt-0.5 text-xs opacity-90">
-                    {annForm.message || "Your announcement message will appear here for targeted businesses."}
-                  </p>
-                </div>
+                </label>
               </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={annSaving}
-                onClick={() => handleSaveAnnouncement("DRAFT")}
+            <label className="flex items-center gap-2 font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={annForm.isDismissible}
+                onChange={(e) => setAnnForm((f) => ({ ...f, isDismissible: e.target.checked }))}
+              />
+              Allow business users to dismiss this banner
+            </label>
+
+            {/* Live Banner Preview */}
+            <div>
+              <p className="mb-1.5 font-bold uppercase tracking-wider text-ink-subtle">{ui("announcements.livePreview")}</p>
+              <div
+                className={`rounded-xl border px-4 py-3 ${
+                  ANN_BANNER_STYLE[annForm.announcementType] || ANN_BANNER_STYLE.INFO
+                }`}
               >
-                Save as Draft
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={annSaving}
-                onClick={() => handleSaveAnnouncement("SCHEDULE")}
-              >
-                Schedule
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                disabled={annSaving}
-                onClick={() => handleSaveAnnouncement("PUBLISH_NOW")}
-              >
-                {annSaving ? "Saving..." : "Publish Now"}
-              </Button>
+                <p className="text-sm font-bold">{annForm.title || "Announcement Title Preview"}</p>
+                <p className="mt-0.5 text-xs opacity-90">
+                  {annForm.message || "Your announcement message will appear here for targeted businesses."}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+
+          <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={annSaving}
+              onClick={() => handleSaveAnnouncement("DRAFT")}
+            >
+              {ui("announcements.saveDraft")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={annSaving}
+              onClick={() => handleSaveAnnouncement("SCHEDULE")}
+            >
+              {ui("announcements.schedule")}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={annSaving}
+              onClick={() => handleSaveAnnouncement("PUBLISH_NOW")}
+            >
+              {annSaving ? ui("common.saving") : ui("announcements.publishNow")}
+            </Button>
+          </div>
+        </ModalDialog>
       ) : null}
 
       {/* DELETE CONFIRMATION MODAL */}
       {confirmDeleteAnn ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onClick={() => setConfirmDeleteAnn(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-base font-extrabold text-ink">Delete Announcement?</h3>
-            <p className="mt-2 text-xs text-ink-muted">
-              Are you sure you want to permanently delete &ldquo;{confirmDeleteAnn.title}&rdquo;? This action cannot be undone.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDeleteAnn(null)}>
-                Cancel
-              </Button>
-              <Button type="button" variant="primary" size="sm" onClick={handleDeleteAnnouncement}>
-                Confirm Delete
-              </Button>
-            </div>
+        <ModalDialog labelledBy="AdminSupportClient-title-2" onDismiss={() => setConfirmDeleteAnn(null)} className="vv-dialog w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-base font-extrabold text-ink" id="AdminSupportClient-title-2">Delete Announcement?</h3>
+          <p className="mt-2 text-xs text-ink-muted">
+            Are you sure you want to permanently delete &ldquo;{confirmDeleteAnn.title}&rdquo;? This action cannot be undone.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setConfirmDeleteAnn(null)}>
+              {ui("common.cancel")}
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={handleDeleteAnnouncement}>
+              Confirm Delete
+            </Button>
           </div>
-        </div>
+        </ModalDialog>
       ) : null}
     </div>
   );

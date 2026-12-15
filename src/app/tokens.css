@@ -1,0 +1,116 @@
+/* Shared by the storefront and application. Keep the reference swatches
+   invariant so the storefront's inverse sections retain their own contrast. */
+:root {
+  --paper: #f0efe3;
+  --ink: #232323;
+  --blue: #0b4fff;
+  --line: #e2e1d3;
+  --muted: #c3c2b2;
+  --fog: #d8dade;
+  --mono: 'Courier New',monospace;
+  --sans: Arial,sans-serif;
+  --prompt: #fefdf5;
+  --popover: #fffef7;
+  --night: #161616;
+  --panel: #303030;
+  --blue-light: #b1c4ff;
+  --error: #a32516;
+  --control-duration: .25s;
+  --flow-ease: cubic-bezier(.22,.8,.24,1);
+  --content-width: min(1232px,94%);
+  --heading-tracking: -.055em;
+  --copy-tracking: -.02em;
+  --image-shade: linear-gradient(transparent 31%,#081727e8);
+  --scrim: #10132099;
+}
+
+@theme static {
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --color-background: var(--paper);
+  --color-surface: var(--prompt);
+  --color-elevated: var(--popover);
+  --color-surface-muted: var(--paper);
+  --color-surface-subtle: #e5e4d6;
+  --color-ink: var(--ink);
+  --color-ink-muted: color-mix(in srgb, var(--ink) 32%, #77766b);
+  --color-ink-subtle: var(--color-ink-muted);
+  --color-border: var(--line);
+  --color-border-strong: var(--muted);
+  --color-control-border: #77766b;
+  --color-primary: var(--blue);
+  --color-on-primary: white;
+  --color-primary-hover: var(--ink);
+  --color-accent: var(--blue);
+  --color-focus: #2d62ff;
+  --color-disabled: var(--fog);
+  --color-on-disabled: var(--color-ink-muted);
+
+  /* The reference uses blue for completion and red for validation.
+     Warning uses the inverse treatment with a visible label. */
+  --color-success: var(--color-accent);
+  --color-warning: var(--color-ink);
+  --color-danger: var(--error);
+  --color-success-50: var(--color-brand-50);
+  --color-success-300: var(--color-brand-300);
+  --color-success-600: var(--color-success);
+  --color-success-700: var(--color-success);
+  --color-warning-50: var(--color-surface-subtle);
+  --color-warning-600: var(--color-warning);
+  --color-warning-700: var(--color-warning);
+  --color-danger-50: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
+  --color-danger-200: color-mix(in srgb, var(--color-danger) 32%, var(--color-surface));
+  --color-danger-500: var(--color-danger);
+  --color-danger-600: var(--color-danger);
+  --color-danger-700: var(--color-danger);
+
+  /* Existing utility names remain usable during the module migrations. */
+  --color-brand-50: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface));
+  --color-brand-100: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
+  --color-brand-200: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
+  --color-brand-300: var(--blue-light);
+  --color-brand-400: var(--color-accent);
+  --color-brand-500: var(--blue);
+  --color-brand-600: var(--blue);
+  --color-brand-700: var(--color-primary-hover);
+  --color-brand-900: var(--color-ink);
+  --color-aqua-50: var(--color-brand-50);
+  --color-aqua-100: var(--color-brand-100);
+  --color-aqua-500: var(--blue);
+  --color-aqua-600: var(--color-accent);
+  --color-coral-50: var(--color-danger-50);
+  --color-coral-100: var(--color-danger-200);
+  --color-coral-500: var(--error);
+  --color-coral-600: var(--color-danger);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 12px;
+  --radius-2xl: 20px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-chip: 40px;
+  --shadow-card: 0 10px 28px #0001;
+  --shadow-elevated: 0 12px 30px #0002;
+  --shadow-prompt: 0 52px 60px -22px #0003,0 12px 27px #0002;
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-background: var(--night);
+  --color-surface: var(--ink);
+  --color-elevated: var(--panel);
+  --color-surface-muted: var(--night);
+  --color-surface-subtle: var(--panel);
+  --color-ink: var(--paper);
+  --color-ink-muted: var(--muted);
+  --color-border: #ffffff40;
+  --color-border-strong: #ffffff44;
+  --color-control-border: #aaa99b;
+  --color-primary-hover: #080331;
+  --color-accent: var(--blue-light);
+  --color-focus: var(--blue-light);
+  --color-disabled: var(--panel);
+  --color-danger: color-mix(in srgb, var(--error) 38%, var(--prompt));
+}

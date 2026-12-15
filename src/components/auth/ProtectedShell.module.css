@@ -1,0 +1,157 @@
+.shell {
+  --rail: 248px;
+  --gutter: clamp(16px, 3vw, 40px);
+  --bar: 72px;
+  min-height: 100dvh;
+  background: var(--color-background);
+}
+.rail, .drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  height: 100dvh;
+  max-height: none;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+.rail { display: none; width: var(--rail); z-index: 30; }
+.drawer {
+  width: min(336px, 88vw);
+  max-width: none;
+  box-shadow: var(--shadow-prompt);
+}
+.drawer::backdrop { background: var(--scrim); }
+.sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.identity {
+  flex: none;
+  padding: 0 16px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.brand {
+  min-height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -.07em;
+  overflow-wrap: anywhere;
+}
+.brand:not(:lang(en)) { font-size: 18px; letter-spacing: normal; line-height: 1.5; }
+/* Same striped mark as the storefront, scaled to the navigation rail. */
+.brand::before {
+  content: "";
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background: repeating-linear-gradient(0deg,var(--blue) 0 6px,transparent 6px 8.25px);
+  transform: skew(-20deg);
+  clip-path: polygon(0 0,100% 0,100% 33%,78% 33%,78% 69%,38% 69%,38% 100%,0 100%);
+}
+.group {
+  margin: 0 0 6px;
+  padding-inline: 12px;
+  font: 400 12px/1.4 var(--font-mono);
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+.item, .icon {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--control-duration), color var(--control-duration);
+}
+.item { padding: 9px 12px; gap: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.icon { justify-content: center; flex: none; width: 44px; cursor: pointer; }
+.item:hover, .icon:hover, .icon[aria-expanded=true] { background: var(--color-surface-subtle); }
+.item[aria-current] { color: var(--color-on-primary); background: var(--color-primary); }
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-background);
+  border-bottom: 1px solid var(--color-border);
+  padding-inline: var(--gutter);
+}
+.bar, .content {
+  width: 100%;
+  max-width: 1232px;
+  margin-inline: auto;
+  min-width: 0;
+}
+.bar, .controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bar { min-height: var(--bar); justify-content: space-between; }
+.controls { flex: none; }
+.bell {
+  position: absolute;
+  inset: 100% var(--gutter) auto auto;
+  width: min(368px, 100% - 2 * var(--gutter));
+  max-height: calc(100dvh - var(--bar) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-elevated);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-elevated);
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.main { min-width: 0; scroll-margin-top: var(--bar); padding: clamp(20px,3vw,40px) var(--gutter); }
+.heading {
+  font-size: clamp(34px,3.6vw,52px);
+  line-height: 1.06;
+  font-weight: 500;
+  letter-spacing: var(--heading-tracking);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.heading:not(:lang(en)) {
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+.billing .heading { font-size: 28px; }
+.billing .main { padding-top: 16px; }
+.billing .content, .billing .bar { max-width: none; }
+@media (min-width: 64rem) {
+  .rail { display: block; }
+  .body { margin-left: var(--rail); }
+  .item { min-height: 40px; }
+  .controls { position: relative; }
+  .bell { top: calc(100% + 14px); right: 0; width: 368px; }
+}
+@media (min-width: 80rem) {
+  .shell { --rail: 272px; }
+}
+@media (max-width: 39.999rem) {
+  .shell { --bar: 64px; }
+  .header { padding-inline: 8px; }
+  .controls { gap: 4px; }
+  .icon { border: 1px solid var(--color-border-strong); background: var(--color-surface); }
+}
+@media (max-height: 34rem) {
+  .sidebar { display: block; }
+  .header { position: relative; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] { animation: reveal var(--control-duration) var(--flow-ease); }
+  @keyframes reveal { from { transform: translateX(-24px); opacity: 0; } }
+}
+@media print {
+  .rail, .header, .drawer { display: none; }
+  .body { margin: 0; }
+  .main { padding: 0; }
+}

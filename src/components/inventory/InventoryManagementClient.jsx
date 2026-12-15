@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -7,9 +9,10 @@ import { InlineLoadingBar, TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 const INPUT_CLASS =
-  "mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted/60";
+  "mt-1.5 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle shadow-xs transition-colors focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted/60";
 
 export function InventoryManagementClient() {
+  const { currentLanguage: uiLanguage, t: ui, translateStatus: localStatus } = useTranslation();
   const [activeTab, setActiveTab] = useState("overview"); // "overview" | "transfers" | "history"
 
   const [items, setItems] = useState([]);
@@ -355,28 +358,28 @@ export function InventoryManagementClient() {
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Stock On Hand</p>
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.stockOnHand")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalOnHand}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Available Units</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.availableUnits")}</p>
           <p className="mt-1 text-2xl font-bold text-success-700">{summary.totalAvailable}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Reserved Units</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.reservedUnits")}</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">{summary.totalReserved}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Low Stock Alerts</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("dashboard.lowStockAlerts")}</p>
           <p className="mt-1 text-2xl font-bold text-danger-700">{summary.lowStockCount}</p>
         </div>
       </div>
 
       {/* Low-Stock Alert Banner */}
       {summary.lowStockCount > 0 ? (
-        <div className="flex flex-col gap-2 rounded-2xl border border-amber-500/40 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 rounded-2xl border border-border-strong/40 bg-warning-50 px-4 py-3 text-sm text-warning sm:flex-row sm:items-center sm:justify-between">
           <span>
             <strong>Low Stock Alert:</strong> {summary.lowStockCount} product-branch
             record(s) are at or below their reorder level.
@@ -396,13 +399,13 @@ export function InventoryManagementClient() {
 
       {/* Tabs & Actions */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-border bg-surface p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
           {[
-            { id: "overview", label: "Stock Overview" },
-            { id: "transfers", label: "Stock Transfers" },
-            { id: "history", label: "Movement History" },
+            { id: "overview", label: ui("operations.stockOverview") },
+            { id: "transfers", label: ui("operations.stockTransfers") },
+            { id: "history", label: ui("operations.movementHistory") },
           ].map((t) => (
-            <button
+            <button aria-pressed={activeTab === t.id}
               key={t.id}
               type="button"
               onClick={() => setActiveTab(t.id)}
@@ -422,16 +425,16 @@ export function InventoryManagementClient() {
             <button
               type="button"
               onClick={openTransferModal}
-              className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
+              className="whitespace-nowrap rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
             >
-              Transfer Stock
+              {ui("operations.transferStock")}
             </button>
             <button
               type="button"
               onClick={() => openAdjustmentModal()}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
+              className="whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
             >
-              + Adjust Stock
+              + {ui("operations.adjustStock")}
             </button>
           </div>
         ) : null}
@@ -439,34 +442,34 @@ export function InventoryManagementClient() {
 
       {activeTab === "overview" ? (
         <>
-          <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs md:grid-cols-3">
-            <input
+          <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+            <input aria-label="Search product, SKU, barcode, or branch..."
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search product, SKU, barcode, or branch..."
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
-            <select
+            <select aria-label={ui("navigation.workspace.allBranches")}
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
-              <option value="all">All Branches</option>
+              <option value="all">{ui("navigation.workspace.allBranches")}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code} · {b.name}
                 </option>
               ))}
             </select>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-ink">
+            <label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-ink">
               <input
                 type="checkbox"
                 checked={lowStockOnly}
                 onChange={(e) => setLowStockOnly(e.target.checked)}
                 className="h-4 w-4 rounded border-border"
               />
-              Low Stock Only
+              {ui("operations.lowStockOnly")}
             </label>
           </div>
 
@@ -480,18 +483,18 @@ export function InventoryManagementClient() {
               </p>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-              <div className="overflow-x-auto">
+            <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-border text-left text-sm">
                   <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                     <tr>
-                      <th className="px-5 py-3.5">Product</th>
-                      <th className="px-5 py-3.5">Branch</th>
-                      <th className="px-5 py-3.5">On Hand</th>
-                      <th className="px-5 py-3.5">Reserved</th>
-                      <th className="px-5 py-3.5">Available</th>
-                      <th className="px-5 py-3.5">Reorder</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.product")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("dashboard.branchFilter")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.onHand")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.reserved")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.available")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.reorder")}</th>
+                      <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -519,7 +522,7 @@ export function InventoryManagementClient() {
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-ink">{item.reorderLevel}</span>
                             {item.isLowStock ? (
-                              <Badge tone="danger">Low Stock</Badge>
+                              <Badge tone="danger">{ui("operations.lowStock")}</Badge>
                             ) : (
                               <Badge tone="success">Healthy</Badge>
                             )}
@@ -534,7 +537,7 @@ export function InventoryManagementClient() {
                                 min={1}
                                 step={1}
                                 aria-label={`Add stock quantity for ${item.product?.name || "product"}`}
-                                placeholder="Qty"
+                                placeholder={ui("operations.quantity")}
                                 value={rowQuantities[item.id] ?? ""}
                                 onChange={(e) => {
                                   const raw = e.target.value;
@@ -544,7 +547,7 @@ export function InventoryManagementClient() {
                                     [item.id]: raw,
                                   }));
                                 }}
-                                className="w-20 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
+                                className="w-20 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                               />
                               <button
                                 type="button"
@@ -565,7 +568,7 @@ export function InventoryManagementClient() {
                                 }
                                 className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                               >
-                                Adjust
+                                {ui("operations.adjust")}
                               </button>
                             </div>
                           ) : null}
@@ -579,21 +582,21 @@ export function InventoryManagementClient() {
           )}
         </>
       ) : activeTab === "transfers" ? (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+        <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           {transfers.length === 0 ? (
             <div className="p-8 text-center text-sm text-ink-muted">
               No stock transfers recorded yet.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="min-w-full divide-y divide-border text-left text-sm">
                 <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                   <tr>
-                    <th className="px-5 py-3.5">Product</th>
-                    <th className="px-5 py-3.5">Route</th>
-                    <th className="px-5 py-3.5">Qty</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
+                    <th scope="col" className="px-5 py-3.5">{ui("operations.product")}</th>
+                    <th scope="col" className="px-5 py-3.5">Route</th>
+                    <th scope="col" className="px-5 py-3.5">{ui("operations.quantity")}</th>
+                    <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                    <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -620,7 +623,7 @@ export function InventoryManagementClient() {
                                 : "aqua"
                           }
                         >
-                          {t.status}
+                          {localStatus(t.status)}
                         </Badge>
                       </td>
                       <td className="px-5 py-4 text-right">
@@ -631,14 +634,14 @@ export function InventoryManagementClient() {
                               onClick={() => handleTransferAction(t.id, "CONFIRM")}
                               className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white"
                             >
-                              Confirm
+                              {ui("common.confirm")}
                             </button>
                             <button
                               type="button"
                               onClick={() => handleTransferAction(t.id, "CANCEL")}
                               className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted"
                             >
-                              Cancel
+                              {ui("common.cancel")}
                             </button>
                           </div>
                         ) : (
@@ -655,14 +658,14 @@ export function InventoryManagementClient() {
       ) : (
         /* History Tab */
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs">
+          <div className="flex flex-wrap gap-3 rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
             <select
               value={movementTypeFilter}
               onChange={(e) => {
                 setMovementTypeFilter(e.target.value);
                 setHistoryPage(1);
               }}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
               <option value="ALL">All Movement Types</option>
               <option value="ADJUSTMENT_IN">Adjustment In</option>
@@ -673,29 +676,29 @@ export function InventoryManagementClient() {
             </select>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+          <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
             {movements.length === 0 ? (
               <div className="p-8 text-center text-sm text-ink-muted">
                 No stock movements recorded yet.
               </div>
             ) : (
               <>
-                <div className="overflow-x-auto">
+                <div tabIndex={0} className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-border text-left text-sm">
                     <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                       <tr>
-                        <th className="px-5 py-3.5">Timestamp</th>
-                        <th className="px-5 py-3.5">Product &amp; Branch</th>
-                        <th className="px-5 py-3.5">Type</th>
-                        <th className="px-5 py-3.5">Change</th>
-                        <th className="px-5 py-3.5">User &amp; Reason</th>
+                        <th scope="col" className="px-5 py-3.5">Timestamp</th>
+                        <th scope="col" className="px-5 py-3.5">Product &amp; Branch</th>
+                        <th scope="col" className="px-5 py-3.5">{ui("operations.type")}</th>
+                        <th scope="col" className="px-5 py-3.5">Change</th>
+                        <th scope="col" className="px-5 py-3.5">User &amp; Reason</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {movements.map((m) => (
                         <tr key={m.id}>
                           <td className="px-5 py-3.5 text-xs text-ink-muted">
-                            {m.createdAt ? new Date(m.createdAt).toLocaleString() : "—"}
+                            {m.createdAt ? new Date(m.createdAt).toLocaleString(uiLanguage.locale) : "—"}
                           </td>
                           <td className="px-5 py-3.5">
                             <div className="font-semibold text-ink">{m.product?.name}</div>
@@ -721,10 +724,10 @@ export function InventoryManagementClient() {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-ink-muted">
+                <div className="flex flex-col gap-3 border-t border-border px-4 py-3 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-5">
                   <span>
-                    Page {historyPagination.page} of {historyPagination.totalPages} (
-                    {historyPagination.totalCount} total)
+                    {ui("common.pageOf", { page: historyPagination.page, total: historyPagination.totalPages })} (
+                    {historyPagination.totalCount} {ui("operations.total")})
                   </span>
                   <div className="flex gap-2">
                     <button
@@ -733,7 +736,7 @@ export function InventoryManagementClient() {
                       onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
                       className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
                     >
-                      Previous
+                      {ui("common.previous")}
                     </button>
                     <button
                       type="button"
@@ -743,7 +746,7 @@ export function InventoryManagementClient() {
                       }
                       className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
                     >
-                      Next
+                      {ui("common.next")}
                     </button>
                   </div>
                 </div>
@@ -755,21 +758,21 @@ export function InventoryManagementClient() {
 
       {/* Stock Adjustment Modal */}
       {adjOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-lg font-bold text-ink">Record Stock Adjustment</h2>
-              <button
-                type="button"
-                onClick={() => setAdjOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleAdjustmentSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink">Branch</label>
+        <ModalDialog labelledBy="InventoryManagementClient-title-1" onDismiss={() => setAdjOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-lg font-bold text-ink" id="InventoryManagementClient-title-1">{ui("operations.recordStockAdjustment")}</h2>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={() => setAdjOpen(false)}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
+            >
+              ✕
+            </button>
+          </div>
+          <form onSubmit={handleAdjustmentSubmit} className="mt-4 space-y-4">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("dashboard.branchFilter")}</span>
                 <select
                   required
                   value={adjForm.branchId}
@@ -782,9 +785,11 @@ export function InventoryManagementClient() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Product</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.product")}</span>
                 <select
                   required
                   value={adjForm.productId}
@@ -797,10 +802,12 @@ export function InventoryManagementClient() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Operation</label>
+              </label>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.operation")}</span>
                   <select
                     value={adjForm.type}
                     onChange={(e) => setAdjForm({ ...adjForm, type: e.target.value })}
@@ -810,10 +817,12 @@ export function InventoryManagementClient() {
                     <option value="REMOVE">Reduce Stock (-)</option>
                     <option value="REORDER_LEVEL">Set Reorder Level</option>
                   </select>
-                </div>
-                {adjForm.type !== "REORDER_LEVEL" ? (
-                  <div>
-                    <label className="block text-xs font-semibold text-ink">Quantity</label>
+                </label>
+              </div>
+              {adjForm.type !== "REORDER_LEVEL" ? (
+                <div>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">{ui("operations.quantity")}</span>
                     <input
                       type="number"
                       inputMode="numeric"
@@ -828,13 +837,15 @@ export function InventoryManagementClient() {
                       }}
                       className={INPUT_CLASS}
                     />
-                  </div>
-                ) : null}
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">
+                  </label>
+                </div>
+              ) : null}
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">
                   Reorder Level (optional)
-                </label>
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -846,9 +857,11 @@ export function InventoryManagementClient() {
                   placeholder="Low stock alert threshold"
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Reason</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.reason")}</span>
                 <input
                   type="text"
                   required={adjForm.type !== "REORDER_LEVEL"}
@@ -858,46 +871,46 @@ export function InventoryManagementClient() {
                   placeholder="e.g., Opening stock, Damaged goods, Supplier delivery"
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div className="flex justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setAdjOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {submitting ? "Saving..." : "Apply Adjustment"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setAdjOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {submitting ? ui("common.saving") : "Apply Adjustment"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
 
       {/* Stock Transfer Modal */}
       {transferOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-lg font-bold text-ink">Create Stock Transfer</h2>
-              <button
-                type="button"
-                onClick={() => setTransferOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleTransferSubmit} className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Source Branch</label>
+        <ModalDialog labelledBy="InventoryManagementClient-title-2" onDismiss={() => setTransferOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-lg font-bold text-ink" id="InventoryManagementClient-title-2">{ui("operations.createStockTransfer")}</h2>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={() => setTransferOpen(false)}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
+            >
+              ✕
+            </button>
+          </div>
+          <form onSubmit={handleTransferSubmit} className="mt-4 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.sourceBranch")}</span>
                   <select
                     required
                     value={transferForm.sourceBranchId}
@@ -912,11 +925,13 @@ export function InventoryManagementClient() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Destination Branch
-                  </label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.destinationBranch")}
+                  </span>
                   <select
                     required
                     value={transferForm.destinationBranchId}
@@ -934,10 +949,12 @@ export function InventoryManagementClient() {
                       </option>
                     ))}
                   </select>
-                </div>
+                </label>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Product</label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.product")}</span>
                 <select
                   required
                   value={transferForm.productId}
@@ -952,9 +969,11 @@ export function InventoryManagementClient() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Quantity</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.quantity")}</span>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -972,9 +991,11 @@ export function InventoryManagementClient() {
                   }}
                   className={INPUT_CLASS}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Notes</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.notes")}</span>
                 <input
                   type="text"
                   maxLength={255}
@@ -985,40 +1006,40 @@ export function InventoryManagementClient() {
                   placeholder="Optional transfer notes"
                   className={INPUT_CLASS}
                 />
-              </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={Boolean(transferForm.confirmImmediately)}
-                  onChange={(e) =>
-                    setTransferForm({
-                      ...transferForm,
-                      confirmImmediately: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                Confirm &amp; complete transfer immediately
               </label>
-              <div className="flex justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setTransferOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {submitting ? "Submitting..." : "Submit Transfer"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={Boolean(transferForm.confirmImmediately)}
+                onChange={(e) =>
+                  setTransferForm({
+                    ...transferForm,
+                    confirmImmediately: e.target.checked,
+                  })
+                }
+                className="h-4 w-4 rounded border-border"
+              />
+              Confirm &amp; complete transfer immediately
+            </label>
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setTransferOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {submitting ? ui("common.submitting") : "Submit Transfer"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

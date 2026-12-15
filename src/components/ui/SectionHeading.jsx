@@ -12,15 +12,15 @@ export function SectionHeading({
     align === "center" ? "mx-auto text-center items-center" : "text-left items-start";
 
   return (
-    <div className={`flex max-w-2xl flex-col gap-3.5 ${alignment}`}>
+    <div className={`flex max-w-2xl flex-col gap-3 ${alignment}`}>
       {eyebrow ? <Badge tone={eyebrowTone}>{eyebrow}</Badge> : null}
       <h2
         id={headingId}
-        className="text-3xl font-extrabold tracking-tight text-ink sm:text-4xl lg:text-[2.625rem] lg:leading-[1.15]"
+        className="text-[clamp(34px,3.6vw,52px)] font-medium tracking-(--heading-tracking) text-ink text-balance leading-[.95]"
       >
         {title}
       </h2>
-      <p className="text-base leading-relaxed text-ink-muted sm:text-lg">
+      <p className="text-base tracking-(--copy-tracking) leading-relaxed text-ink-muted sm:text-[17px]">
         {description}
       </p>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -57,6 +59,7 @@ const EXPORT_DOC_OPTIONS = [
 ];
 
 export function PosTerminalClient() {
+  const { formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const { session: authSession } = useAuth();
   const [activeTab, setActiveTab] = useState("pos"); // "pos" | "sales"
 
@@ -651,38 +654,41 @@ export function PosTerminalClient() {
   return (
     <div className="space-y-5">
       {/* Mode Switch & Branch Selector */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-border bg-surface p-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
           <button
             type="button"
+            aria-pressed={activeTab === "pos"}
             onClick={() => setActiveTab("pos")}
             className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
               activeTab === "pos" ? "bg-brand-600 text-white" : "text-ink-muted"
             }`}
           >
-            POS Counter
+            {ui("operations.pOSCounter")}
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "sales"}
             onClick={() => setActiveTab("sales")}
             className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
               activeTab === "sales" ? "bg-brand-600 text-white" : "text-ink-muted"
             }`}
           >
-            Sales &amp; Invoices ({sales.length})
+            {ui("operations.salesInvoices")} ({sales.length})
           </button>
         </div>
 
         <select
+          aria-label={ui("dashboard.branchFilter")}
           value={selectedBranchId}
           onChange={(e) => {
             setSelectedBranchId(e.target.value);
           }}
-          className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-ink"
+          className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink shadow-xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
-              Branch: {b.code} · {b.name}
+              {ui("dashboard.branchFilter")}: {b.code} · {b.name}
               {b.state ? ` (${b.state})` : ""}
               {b.gstRegistration?.gstin ? ` · ${b.gstRegistration.gstin}` : ""}
             </option>
@@ -691,15 +697,18 @@ export function PosTerminalClient() {
       </div>
 
       {activeTab === "pos" ? (
-        <div className="grid gap-6 lg:grid-cols-12">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,42%)]">
           {/* Product Catalog */}
-          <div className="space-y-4 lg:col-span-7">
-            <input
+          <div id="pos-products" tabIndex={-1} className="scroll-mt-28 space-y-4">
+            <a href="#pos-bill" className="sticky top-[calc(var(--bar)+0.5rem)] z-10 inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-on-primary xl:hidden">
+              {ui("operations.currentBill")} ({cart.length})
+            </a>
+            <input aria-label={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
               type="search"
               value={productQuery}
               onChange={(e) => setProductQuery(e.target.value)}
-              placeholder="Scan barcode or search product by name / SKU..."
-              className="w-full rounded-xl border border-border bg-surface px-4 py-2.5 text-sm text-ink shadow-xs"
+              placeholder={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
+              className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-ink shadow-xs placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
 
             {loading && products.length === 0 ? (
@@ -710,7 +719,7 @@ export function PosTerminalClient() {
               />
             ) : filteredProducts.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-sm text-ink-muted">
-                No matching active products found.
+                {ui("operations.noMatchingActiveProductsFound")}
               </div>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -721,7 +730,7 @@ export function PosTerminalClient() {
                       key={p.id}
                       type="button"
                       onClick={() => addToCart(p)}
-                      className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 text-left shadow-xs transition hover:border-brand-600"
+                      className="flex min-h-32 min-w-0 flex-col justify-between rounded-[var(--radius-xl)] border border-border bg-surface p-4 text-left shadow-[var(--shadow-card)] transition hover:border-brand-300 hover:shadow-[var(--shadow-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
                     >
                       <div>
                         <div className="flex items-start justify-between gap-2">
@@ -729,14 +738,14 @@ export function PosTerminalClient() {
                             {p.sku}
                           </span>
                           <Badge tone={avail > 0 ? "success" : "danger"}>
-                            Stock: {avail}
+                            {ui("operations.stock")}: {avail}
                           </Badge>
                         </div>
                         <div className="mt-1.5 font-bold text-ink">{p.name}</div>
                       </div>
-                      <div className="mt-3 flex items-center justify-between text-xs">
+                      <div className="mt-3 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="text-sm font-bold text-brand-700">
-                          {Number(p.sellingPrice || 0).toFixed(2)}
+                          {formatDecimal(Number(p.sellingPrice || 0))}
                         </span>
                         <span className="text-ink-muted">
                           {p.taxRate ? `Tax ${p.taxRate}%` : "No Tax"}
@@ -750,59 +759,66 @@ export function PosTerminalClient() {
           </div>
 
           {/* Cart & Billing */}
-          <div className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-xs lg:col-span-5">
-            <h2 className="text-base font-bold text-ink">Current Bill</h2>
+          <div id="pos-bill" tabIndex={-1} className="scroll-mt-28 space-y-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-ink">{ui("operations.currentBill")}</h2>
+              <a className="inline-flex min-h-11 items-center text-accent xl:hidden" href="#pos-products">{ui("navigation.items.products")}</a>
+            </div>
 
             <div>
-              <label className="block text-xs font-semibold text-ink">Customer</label>
-              <select
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-              >
-                <option value="">Walk-in Customer</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.fullName} ({c.phone})
-                  </option>
-                ))}
-              </select>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.customer")}</span>
+                <select
+                  value={customerId}
+                  onChange={(e) => setCustomerId(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                >
+                  <option value="">{ui("operations.walkInCustomer")}</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName} ({c.phone})
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             {cart.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-ink-muted">
-                Tap products on the left to add them to the cart.
+                {ui("operations.selectAProductToAddItToTheBill")}
               </div>
             ) : (
               <div className="space-y-2.5">
                 {cart.map((item) => (
                   <div
                     key={item.productId}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-border p-3"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/40 p-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-ink">
+                      <div className="text-sm font-bold text-ink">
                         {item.name}
                       </div>
                       <div className="text-[11px] text-ink-muted">
-                        {item.unitPrice.toFixed(2)} &times; {item.quantity}
+                        {formatDecimal(item.unitPrice)} &times; {item.quantity}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.productId, item.quantity - 1)}
-                        className="h-7 w-7 rounded-lg border border-border text-xs font-bold"
+                        aria-label={`Decrease ${item.name} quantity`}
+                        className="h-11 w-11 rounded-control border border-border bg-surface text-xs font-bold text-ink transition hover:border-brand-300 hover:text-brand-700"
                       >
                         -
                       </button>
-                      <span className="w-6 text-center text-xs font-bold">
+                      <span className="min-w-6 text-center text-xs font-bold">
                         {item.quantity}
                       </span>
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.productId, item.quantity + 1)}
-                        className="h-7 w-7 rounded-lg border border-border text-xs font-bold"
+                        aria-label={`Increase ${item.name} quantity`}
+                        className="h-11 w-11 rounded-control border border-border bg-surface text-xs font-bold text-ink transition hover:border-brand-300 hover:text-brand-700"
                       >
                         +
                       </button>
@@ -814,49 +830,53 @@ export function PosTerminalClient() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-ink">
-                  Order Discount
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.orderDiscount")}
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={orderDiscount}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw.startsWith("-")) return;
+                      setOrderDiscount(raw);
+                    }}
+                    onBlur={(e) => {
+                      const raw = e.target.value;
+                      const num = raw === "" ? 0 : Number(raw);
+                      setOrderDiscount(
+                        Number.isFinite(num) && num >= 0 ? String(num) : "0"
+                      );
+                    }}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  />
                 </label>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step="0.01"
-                  value={orderDiscount}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    if (raw.startsWith("-")) return;
-                    setOrderDiscount(raw);
-                  }}
-                  onBlur={(e) => {
-                    const raw = e.target.value;
-                    const num = raw === "" ? 0 : Number(raw);
-                    setOrderDiscount(
-                      Number.isFinite(num) && num >= 0 ? String(num) : "0"
-                    );
-                  }}
-                  className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
-                />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-ink">
-                  Payment Method
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.paymentMethod")}
+                  </span>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  >
+                    <option value="CASH">{ui("operations.cash")}</option>
+                    <option value="UPI">UPI</option>
+                    <option value="CARD">{ui("operations.card")}</option>
+                    <option value="BANK_TRANSFER">{ui("operations.bankTransfer")}</option>
+                    <option value="OTHER">{ui("operations.other")}</option>
+                  </select>
                 </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
-                >
-                  <option value="CASH">Cash</option>
-                  <option value="UPI">UPI</option>
-                  <option value="CARD">Card</option>
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
-                  <option value="OTHER">Other</option>
-                </select>
               </div>
             </div>
 
-            <input
+            <input aria-label="Payment Ref # (optional)"
               type="text"
               value={referenceNumber}
               onChange={(e) => setReferenceNumber(e.target.value)}
@@ -879,71 +899,79 @@ export function PosTerminalClient() {
               {transactionType === "DELIVERY" ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
-                      Ship-To / Delivery State
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                        Ship-To / Delivery State
+                      </span>
+                      <select
+                        value={deliveryState}
+                        onChange={(e) => setDeliveryState(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      >
+                        <option value="">Same as Supplying Branch</option>
+                        {INDIAN_STATES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
                     </label>
-                    <select
-                      value={deliveryState}
-                      onChange={(e) => setDeliveryState(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                    >
-                      <option value="">Same as Supplying Branch</option>
-                      {INDIAN_STATES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
-                      Bill-To State (3rd Party)
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                        Bill-To State (3rd Party)
+                      </span>
+                      <select
+                        value={billToState}
+                        onChange={(e) => setBillToState(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      >
+                        <option value="">Same as Ship-To (Direct Delivery)</option>
+                        {INDIAN_STATES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
                     </label>
-                    <select
-                      value={billToState}
-                      onChange={(e) => setBillToState(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                    >
-                      <option value="">Same as Ship-To (Direct Delivery)</option>
-                      {INDIAN_STATES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </div>
               ) : null}
               {transactionType === "EXPORT" ? (
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
-                      Export / SEZ Treatment
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                        Export / SEZ Treatment
+                      </span>
+                      <select
+                        value={exportDocType}
+                        onChange={(e) => setExportDocType(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      >
+                        <option value="LUT_BOND">Under LUT / Bond (0% Zero-Rated)</option>
+                        <option value="IGST_PAID">With Payment of IGST</option>
+                      </select>
                     </label>
-                    <select
-                      value={exportDocType}
-                      onChange={(e) => setExportDocType(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                    >
-                      <option value="LUT_BOND">Under LUT / Bond (0% Zero-Rated)</option>
-                      <option value="IGST_PAID">With Payment of IGST</option>
-                    </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-ink-muted">
-                      Supporting Document
+                    <label className="block min-w-0">
+                      <span className="mb-1 block text-[11px] font-semibold text-ink-muted">
+                        Supporting Document
+                      </span>
+                      <select
+                        value={exportDocNumber || "LUT-DECLARED"}
+                        onChange={(e) => setExportDocNumber(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      >
+                        {EXPORT_DOC_OPTIONS.map((doc) => (
+                          <option key={doc.value} value={doc.value}>
+                            {doc.label}
+                          </option>
+                        ))}
+                      </select>
                     </label>
-                    <select
-                      value={exportDocNumber || "LUT-DECLARED"}
-                      onChange={(e) => setExportDocNumber(e.target.value)}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
-                    >
-                      {EXPORT_DOC_OPTIONS.map((doc) => (
-                        <option key={doc.value} value={doc.value}>
-                          {doc.label}
-                        </option>
-                      ))}
-                    </select>
                   </div>
                 </div>
               ) : null}
@@ -953,7 +981,7 @@ export function PosTerminalClient() {
             <div className="space-y-2 rounded-xl border border-border p-3 text-xs">
               <div className="font-semibold text-ink">Promo Code (Optional)</div>
               <div className="flex gap-2">
-                <input
+                <input aria-label="Enter promo code (optional)"
                   type="text"
                   value={offerCodeInput}
                   onChange={(e) => setOfferCodeInput(e.target.value.toUpperCase())}
@@ -966,7 +994,7 @@ export function PosTerminalClient() {
                   onClick={() => handleApplyOffer(offerCodeInput)}
                   className="rounded-lg bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                 >
-                  Apply
+                  {ui("operations.apply")}
                 </button>
               </div>
               {offers.length > 0 ? (
@@ -994,9 +1022,9 @@ export function PosTerminalClient() {
                   {appliedOffers.map((o) => (
                     <span
                       key={o.code}
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800"
+                      className="inline-flex items-center gap-1 rounded-full bg-success-50 px-2.5 py-0.5 font-semibold text-success"
                     >
-                      {o.code} (-{o.discountAmount.toFixed(2)})
+                      {o.code} (-{formatDecimal(o.discountAmount)})
                       <button
                         type="button"
                         onClick={() =>
@@ -1004,7 +1032,7 @@ export function PosTerminalClient() {
                             prev.filter((item) => item.code !== o.code)
                           )
                         }
-                        className="ml-1 text-emerald-900 hover:underline"
+                        className="ml-1 text-success hover:underline"
                       >
                         &times;
                       </button>
@@ -1020,7 +1048,7 @@ export function PosTerminalClient() {
                       Loyalty Points (Avail: {selectedCustomer.loyaltyPoints || 0})
                     </span>
                     <span className="text-ink-muted">
-                      1 pt = ₹{Number(loyaltyConfig.redeemValuePerPoint || 0).toFixed(2)}
+                      1 pt = ₹{formatDecimal(Number(loyaltyConfig.redeemValuePerPoint || 0))}
                     </span>
                   </div>
                   <input
@@ -1036,11 +1064,11 @@ export function PosTerminalClient() {
               ) : null}
             </div>
 
-            <div className="space-y-1 rounded-xl border border-border bg-surface-muted/40 p-3.5 text-xs">
+            <div className="space-y-1 rounded-xl border border-border bg-surface-muted/60 p-3.5 text-xs">
               {liveQuote?.valid ? (
                 <div className="mb-2 space-y-0.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] text-ink-muted">
                   <div>
-                    <span className="font-semibold text-ink">Supplier:</span>{" "}
+                    <span className="font-semibold text-ink">{ui("operations.supplier")}:</span>{" "}
                     {business?.name ? `${business.name} · ` : ""}
                     {branches.find((b) => b.id === selectedBranchId)?.code || "—"} (
                     {liveQuote.supplierState || "—"})
@@ -1065,85 +1093,85 @@ export function PosTerminalClient() {
                 </div>
               ) : null}
               {liveQuote?.quoteWarning ? (
-                <div className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-medium text-amber-800">
+                <div className="mb-2 rounded-lg border border-border-strong bg-warning-50 px-2.5 py-1.5 text-[11px] font-medium text-warning">
                   {liveQuote.quoteWarning}
                 </div>
               ) : null}
               <div className="flex justify-between">
-                <span>Subtotal</span>
+                <span>{ui("operations.subtotal")}</span>
                 <span>
-                  {(liveQuote?.valid ? liveQuote.subtotalAmount : subtotalAmount).toFixed(2)}
+                  {formatDecimal(liveQuote?.valid ? liveQuote.subtotalAmount : subtotalAmount)}
                 </span>
               </div>
               {(liveQuote?.valid ? liveQuote.totalDiscount : totalDiscountDisplay) > 0 ? (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Total Discounts</span>
+                <div className="flex justify-between text-success">
+                  <span>{ui("operations.totalDiscounts")}</span>
                   <span>
-                    -{(liveQuote?.valid ? liveQuote.totalDiscount : totalDiscountDisplay).toFixed(2)}
+                    -{formatDecimal(liveQuote?.valid ? liveQuote.totalDiscount : totalDiscountDisplay)}
                   </span>
                 </div>
               ) : null}
               <div className="flex justify-between text-ink-muted">
-                <span>Taxable Value</span>
+                <span>{ui("operations.taxableValue")}</span>
                 <span>
-                  {(liveQuote?.valid ? liveQuote.taxableValue : taxableAmount).toFixed(2)}
+                  {formatDecimal(liveQuote?.valid ? liveQuote.taxableValue : taxableAmount)}
                 </span>
               </div>
               {liveQuote?.valid ? (
                 liveQuote.supplyType === "INTER_STATE" ? (
                   <div className="flex justify-between">
                     <span>IGST</span>
-                    <span>{liveQuote.igstAmount.toFixed(2)}</span>
+                    <span>{formatDecimal(liveQuote.igstAmount)}</span>
                   </div>
                 ) : (
                   <>
                     <div className="flex justify-between">
                       <span>CGST</span>
-                      <span>{liveQuote.cgstAmount.toFixed(2)}</span>
+                      <span>{formatDecimal(liveQuote.cgstAmount)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span>SGST</span>
-                      <span>{liveQuote.sgstAmount.toFixed(2)}</span>
+                      <span>{formatDecimal(liveQuote.sgstAmount)}</span>
                     </div>
                   </>
                 )
               ) : (
                 <div className="flex justify-between">
-                  <span>Tax</span>
-                  <span>{computedTaxTotal.toFixed(2)}</span>
+                  <span>{ui("operations.tax")}</span>
+                  <span>{formatDecimal(computedTaxTotal)}</span>
                 </div>
               )}
               {(liveQuote?.valid ? liveQuote.redeemDiscount : loyaltyRedeemValue) > 0 ? (
-                <div className="flex justify-between text-amber-700">
-                  <span>Loyalty Redemption ({redeemPoints} pts)</span>
+                <div className="flex justify-between text-warning">
+                  <span>Loyalty Redemption ({redeemPoints} {ui("operations.loyaltyPoints")})</span>
                   <span>
-                    -{(liveQuote?.valid ? liveQuote.redeemDiscount : loyaltyRedeemValue).toFixed(2)}
+                    -{formatDecimal(liveQuote?.valid ? liveQuote.redeemDiscount : loyaltyRedeemValue)}
                   </span>
                 </div>
               ) : null}
-              <div className="flex justify-between border-t border-border pt-1.5 text-sm font-bold text-ink">
-                <span>Grand Total</span>
-                <span>{(liveQuote?.valid ? liveQuote.totalAmount : finalTotal).toFixed(2)}</span>
+              <div className="flex justify-between border-t border-border pt-2.5 text-base font-bold text-ink">
+                <span>{ui("operations.grandTotal")}</span>
+                <span>{formatDecimal(liveQuote?.valid ? liveQuote.totalAmount : finalTotal)}</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <button
                 type="button"
                 disabled={submitting || cart.length === 0}
                 onClick={() => handleCheckout("PENDING")}
                 className="rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-ink hover:bg-surface-muted disabled:opacity-50"
               >
-                Hold (Pending)
+                {ui("operations.holdPending")}
               </button>
               <button
                 type="button"
                 disabled={submitting || cart.length === 0}
                 onClick={() => handleCheckout("COMPLETED")}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-[var(--shadow-card)] transition hover:bg-brand-700 disabled:opacity-50"
               >
                 {submitting ? <Spinner size="xs" /> : null}
-                {submitting ? "Processing..." : "Complete Sale"}
+                {submitting ? ui("common.processing") : ui("operations.completeSale")}
               </button>
             </div>
           </div>
@@ -1151,38 +1179,38 @@ export function PosTerminalClient() {
       ) : (
         /* Sales & Invoices Tab */
         <div className="space-y-4">
-          <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:grid-cols-2">
-            <input
+          <div className="grid gap-3 rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:grid-cols-2">
+            <input aria-label="Search Sale #, Invoice #, or Customer..."
               type="search"
               value={salesQuery}
               onChange={(e) => setSalesQuery(e.target.value)}
               placeholder="Search Sale #, Invoice #, or Customer..."
-              className="rounded-xl border border-border px-3.5 py-2 text-sm"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
-            <select
+            <select aria-label={ui("operations.allStatuses")}
               value={salesStatusFilter}
               onChange={(e) => setSalesStatusFilter(e.target.value)}
-              className="rounded-xl border border-border px-3.5 py-2 text-sm"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="PENDING">Pending</option>
+              <option value="ALL">{ui("operations.allStatuses")}</option>
+              <option value="COMPLETED">{ui("operations.completed")}</option>
+              <option value="PENDING">{ui("statuses.PENDING")}</option>
               <option value="PARTIALLY_RETURNED">Partially Returned</option>
-              <option value="RETURNED">Returned</option>
-              <option value="CANCELLED">Cancelled</option>
+              <option value="RETURNED">{ui("operations.returned")}</option>
+              <option value="CANCELLED">{ui("statuses.CANCELLED")}</option>
             </select>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-            <div className="overflow-x-auto">
+          <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+            <div tabIndex={0} className="overflow-x-auto">
               <table className="min-w-full divide-y divide-border text-left text-sm">
                 <thead className="bg-surface-muted/60 text-xs font-semibold uppercase text-ink-muted">
                   <tr>
-                    <th className="px-5 py-3.5">Sale / Invoice</th>
-                    <th className="px-5 py-3.5">Customer &amp; Branch</th>
-                    <th className="px-5 py-3.5">Total / Paid</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5 text-right">Actions</th>
+                    <th scope="col" className="px-5 py-3.5">Sale / Invoice</th>
+                    <th scope="col" className="px-5 py-3.5">Customer &amp; Branch</th>
+                    <th scope="col" className="px-5 py-3.5">Total / Paid</th>
+                    <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                    <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -1200,10 +1228,10 @@ export function PosTerminalClient() {
                       </td>
                       <td className="px-5 py-3.5 text-xs">
                         <div className="font-bold text-ink">
-                          {Number(s.totalAmount).toFixed(2)}
+                          {formatDecimal(Number(s.totalAmount))}
                         </div>
                         <div className="text-ink-muted">
-                          Paid: {Number(s.paidAmount).toFixed(2)}
+                          {ui("operations.paid")}: {formatDecimal(Number(s.paidAmount))}
                         </div>
                       </td>
                       <td className="px-5 py-3.5">
@@ -1216,7 +1244,7 @@ export function PosTerminalClient() {
                                 : "neutral"
                           }
                         >
-                          {s.status}
+                          {localStatus(s.status)}
                         </Badge>
                       </td>
                       <td className="px-5 py-3.5 text-right">
@@ -1226,7 +1254,7 @@ export function PosTerminalClient() {
                             onClick={() => openSaleReceipt(s.id)}
                             className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-ink"
                           >
-                            Receipt
+                            {ui("operations.receipt")}
                           </button>
                           {s.status === "PENDING" ? (
                             <>
@@ -1235,7 +1263,7 @@ export function PosTerminalClient() {
                                 onClick={() => handlePendingAction(s.id, "COMPLETE")}
                                 className="rounded-lg bg-brand-600 px-3 py-1 text-xs font-semibold text-white"
                               >
-                                Complete
+                                {ui("operations.complete")}
                               </button>
                               {permissions.canRefund ? (
                                 <button
@@ -1243,7 +1271,7 @@ export function PosTerminalClient() {
                                   onClick={() => handlePendingAction(s.id, "CANCEL")}
                                   className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-danger-700"
                                 >
-                                  Cancel
+                                  {ui("common.cancel")}
                                 </button>
                               ) : null}
                             </>
@@ -1255,7 +1283,7 @@ export function PosTerminalClient() {
                               onClick={() => openReturnModal(s.id)}
                               className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-brand-700"
                             >
-                              Return
+                              {ui("operations.return")}
                             </button>
                           ) : null}
                         </div>
@@ -1278,74 +1306,74 @@ export function PosTerminalClient() {
 
       {/* Return Modal */}
       {returnDetail ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-ink">
-              Process Return · {returnDetail.sale.saleNumber}
-            </h3>
-            <form onSubmit={handleReturnSubmit} className="mt-4 space-y-3">
-              {(returnDetail.items || [])
-                .filter((i) => i.quantity - i.quantityReturned > 0)
-                .map((i) => {
-                  const max = i.quantity - i.quantityReturned;
-                  return (
-                    <div key={i.id} className="flex items-center justify-between gap-3">
-                      <div className="text-xs">
-                        <div className="font-semibold text-ink">{i.product?.name}</div>
-                        <div className="text-ink-muted">Returnable: {max}</div>
-                      </div>
-                      <input
-                        type="number"
-                        min={0}
-                        max={max}
-                        value={returnQtyMap[i.id] ?? 0}
-                        onChange={(e) =>
-                          setReturnQtyMap({
-                            ...returnQtyMap,
-                            [i.id]: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="w-24 rounded-lg border border-border px-2.5 py-1.5 text-sm"
-                      />
+        <ModalDialog labelledBy="PosTerminalClient-title-1" onDismiss={() => setReturnDetail(null)} className="vv-dialog max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-lg font-bold text-ink" id="PosTerminalClient-title-1">
+            {ui("operations.return")} · {returnDetail.sale.saleNumber}
+          </h3>
+          <form onSubmit={handleReturnSubmit} className="mt-4 space-y-3">
+            {(returnDetail.items || [])
+              .filter((i) => i.quantity - i.quantityReturned > 0)
+              .map((i) => {
+                const max = i.quantity - i.quantityReturned;
+                return (
+                  <div key={i.id} className="flex items-center justify-between gap-3">
+                    <div className="text-xs">
+                      <div className="font-semibold text-ink">{i.product?.name}</div>
+                      <div className="text-ink-muted">Returnable: {max}</div>
                     </div>
-                  );
-                })}
-              <select
-                value={returnMethod}
-                onChange={(e) => setReturnMethod(e.target.value)}
-                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
+                    <input
+                      type="number"
+                      min={0}
+                      max={max}
+                      aria-label={`${ui("operations.return")} · ${i.product?.name || i.id}`}
+                      value={returnQtyMap[i.id] ?? 0}
+                      onChange={(e) =>
+                        setReturnQtyMap({
+                          ...returnQtyMap,
+                          [i.id]: Number(e.target.value) || 0,
+                        })
+                      }
+                      className="w-24 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                    />
+                  </div>
+                );
+              })}
+            <select
+              aria-label={ui("operations.refund")}
+              value={returnMethod}
+              onChange={(e) => setReturnMethod(e.target.value)}
+              className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            >
+              <option value="CASH">{ui("operations.cash")} · {ui("operations.refund")}</option>
+              <option value="UPI">UPI · {ui("operations.refund")}</option>
+              <option value="CARD">{ui("operations.card")} · {ui("operations.refund")}</option>
+              <option value="OTHER">Store Credit / Other</option>
+            </select>
+            <input aria-label={ui("operations.returnReason")}
+              type="text"
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder={ui("operations.returnReason")}
+              className="w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+            <div className="flex justify-end gap-3 pt-3">
+              <button
+                type="button"
+                onClick={() => setReturnDetail(null)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
               >
-                <option value="CASH">Cash Refund</option>
-                <option value="UPI">UPI Refund</option>
-                <option value="CARD">Card Refund</option>
-                <option value="OTHER">Store Credit / Other</option>
-              </select>
-              <input
-                type="text"
-                value={returnReason}
-                onChange={(e) => setReturnReason(e.target.value)}
-                placeholder="Reason for return"
-                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
-              />
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setReturnDetail(null)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  Confirm Return &amp; Restore Stock
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {ui("operations.restoreReturn")}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

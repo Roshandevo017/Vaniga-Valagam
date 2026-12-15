@@ -1,14 +1,21 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import { PhoneInput } from "@/components/common/PhoneInput";
 
 const INPUT_CLASS =
-  "mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted";
+  "mt-1.5 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle shadow-xs transition-colors focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted/60 disabled:text-ink-muted";
+
+const EMAIL_REGEX = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+const PHONE_REGEX = /^\+?[1-9]\d{7,14}$/;
+const MIN_PASSWORD_LENGTH = 8;
 
 function emptyEmployeeForm(defaultBranchId = "", defaultRoleCode = "EMPLOYEE") {
   return {
@@ -22,7 +29,52 @@ function emptyEmployeeForm(defaultBranchId = "", defaultRoleCode = "EMPLOYEE") {
   };
 }
 
+function validateField(name, value, formData, isCreate) {
+  switch (name) {
+    case "fullName": {
+      const trimmed = String(value || "").trim();
+      if (!trimmed) return "Full name is required.";
+      if (trimmed.length < 2) return "Full name must be at least 2 characters.";
+      if (trimmed.length > 120) return "Full name must not exceed 120 characters.";
+      return null;
+    }
+    case "email": {
+      const normalized = String(value || "").trim().toLowerCase();
+      if (!normalized) return "Email is required.";
+      if (normalized.length > 255) return "Email is too long.";
+      if (normalized.includes("..")) return "Enter a valid email address.";
+      if (!EMAIL_REGEX.test(normalized)) return "Enter a valid email address (e.g., staff@example.com).";
+      return null;
+    }
+    case "phone": {
+      // Phone validation is handled by the PhoneInput component (E.164 format).
+      return null;
+    }
+    case "password": {
+      if (!isCreate) return null; // Password only validated on create
+      if (!value) return null; // Optional - will be generated
+      if (String(value).length < MIN_PASSWORD_LENGTH) return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+      return null;
+    }
+    case "roleCode": {
+      if (!value) return "Role is required.";
+      return null;
+    }
+    case "branchId": {
+      // Branch validation is handled by backend (UUID format)
+      return null;
+    }
+    case "isActive": {
+      if (typeof value !== "boolean") return "Employee status (isActive) must be a boolean.";
+      return null;
+    }
+    default:
+      return null;
+  }
+}
+
 export function EmployeeManagementClient({ currentUserId }) {
+  const { t: ui } = useTranslation();
   const [employees, setEmployees] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
   const [branches, setBranches] = useState([]);
@@ -48,7 +100,22 @@ export function EmployeeManagementClient({ currentUserId }) {
   const [form, setForm] = useState(emptyEmployeeForm());
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [formErrors, setFormErrors] = useState({});
   useSyncedFlash(error || formError, feedback);
+
+  const validateFieldOnChange = useCallback((name, value) => {
+    const error = validateField(name, value, form, modalMode === "create");
+    setFormErrors((prev) => {
+      if (error) {
+        if (prev[name] === error) return prev;
+        return { ...prev, [name]: error };
+      }
+      if (!prev[name]) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  }, [form, modalMode]);
 
   const { beginRequest, isCurrent } = useLatestRequest();
 
@@ -103,6 +170,7 @@ export function EmployeeManagementClient({ currentUserId }) {
     setEditingEmployee(null);
     setForm(emptyEmployeeForm(defaultBranch, "EMPLOYEE"));
     setFormError("");
+    setFormErrors({});
     setFeedback("");
   }
 
@@ -119,6 +187,7 @@ export function EmployeeManagementClient({ currentUserId }) {
       isActive: emp.isActive !== false,
     });
     setFormError("");
+    setFormErrors({});
     setFeedback("");
   }
 
@@ -126,16 +195,37 @@ export function EmployeeManagementClient({ currentUserId }) {
     setModalMode(null);
     setEditingEmployee(null);
     setFormError("");
+    setFormErrors({});
   }
 
   async function handleFormSubmit(e) {
     e.preventDefault();
-    setSubmitting(true);
     setFormError("");
+    setFormErrors({});
     setFeedback("");
 
+    const isCreate = modalMode === "create";
+    const validationErrors = {};
+    const nameErr = validateField("fullName", form.fullName, form, isCreate);
+    if (nameErr) validationErrors.fullName = nameErr;
+    const emailErr = validateField("email", form.email, form, isCreate);
+    if (emailErr) validationErrors.email = emailErr;
+    const phoneErr = validateField("phone", form.phone, form, isCreate);
+    if (phoneErr) validationErrors.phone = phoneErr;
+    const pwdErr = validateField("password", form.password, form, isCreate);
+    if (pwdErr) validationErrors.password = pwdErr;
+    const roleErr = validateField("roleCode", form.roleCode, form, isCreate);
+    if (roleErr) validationErrors.roleCode = roleErr;
+
+    if (Object.keys(validationErrors).length > 0) {
+      setFormErrors(validationErrors);
+      setFormError("Please fix the validation errors below.");
+      return;
+    }
+
+    setSubmitting(true);
+
     try {
-      const isCreate = modalMode === "create";
       const url = isCreate
         ? "/api/v1/employees"
         : `/api/v1/employees/${editingEmployee.membershipId}`;
@@ -160,7 +250,32 @@ export function EmployeeManagementClient({ currentUserId }) {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setFormError(json?.error?.message || "Unable to save employee.");
+        const errorMessage = json?.error?.message;
+        if (errorMessage && typeof errorMessage === "object") {
+          setFormErrors(errorMessage);
+          setFormError("Please fix the validation errors below.");
+        } else if (typeof errorMessage === "string") {
+          const lowerMsg = errorMessage.toLowerCase();
+          const fieldErrs = {};
+          if (lowerMsg.includes("email")) {
+            fieldErrs.email = errorMessage;
+          }
+          if (lowerMsg.includes("phone")) {
+            fieldErrs.phone = errorMessage;
+          }
+          if (lowerMsg.includes("role")) {
+            fieldErrs.roleCode = errorMessage;
+          }
+          if (lowerMsg.includes("branch")) {
+            fieldErrs.branchId = errorMessage;
+          }
+          if (Object.keys(fieldErrs).length > 0) {
+            setFormErrors(fieldErrs);
+          }
+          setFormError(errorMessage);
+        } else {
+          setFormError("Unable to save employee.");
+        }
         return;
       }
 
@@ -207,11 +322,11 @@ export function EmployeeManagementClient({ currentUserId }) {
   return (
     <div className="space-y-6">
       {/* Top Summary & Actions */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <Badge tone="aqua">Showing: {employees.length}</Badge>
-          <Badge tone="success">Active: {activeCount}</Badge>
-          {inactiveCount > 0 ? <Badge tone="neutral">Inactive: {inactiveCount}</Badge> : null}
+          <Badge tone="aqua">{ui("operations.showing")}: {employees.length}</Badge>
+          <Badge tone="success">{ui("statuses.ACTIVE")}: {activeCount}</Badge>
+          {inactiveCount > 0 ? <Badge tone="neutral">{ui("statuses.INACTIVE")}: {inactiveCount}</Badge> : null}
           {subscription?.maxUsers ? (
             <span className="text-xs text-ink-muted">
               Plan User Limit: {totalCount} / {subscription.maxUsers} ({formatPlanName(subscription.planCode)})
@@ -223,16 +338,16 @@ export function EmployeeManagementClient({ currentUserId }) {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700"
+            className="inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-[var(--shadow-card)] transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
           >
-            + Add Employee
+            + {ui("operations.addEmployee")}
           </button>
         ) : null}
       </div>
 
       {/* Search & Filters */}
-      <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs md:grid-cols-4">
-        <input
+      <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+        <input aria-label="Search name, email, or phone..."
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -240,26 +355,26 @@ export function EmployeeManagementClient({ currentUserId }) {
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
         />
 
-        <select
+        <select aria-label={ui("operations.allRoles")}
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
         >
-          <option value="ALL">All Roles</option>
-          <option value="BUSINESS_OWNER">Business Owner</option>
-          <option value="BUSINESS_ADMIN">Business Admin</option>
-          <option value="BRANCH_MANAGER">Branch Manager</option>
-          <option value="CASHIER">Cashier</option>
-          <option value="SALES_STAFF">Sales Staff</option>
-          <option value="EMPLOYEE">Employee</option>
+          <option value="ALL">{ui("operations.allRoles")}</option>
+          <option value="BUSINESS_OWNER">{ui("roles.BUSINESS_OWNER")}</option>
+          <option value="BUSINESS_ADMIN">{ui("roles.BUSINESS_ADMIN")}</option>
+          <option value="BRANCH_MANAGER">{ui("roles.BRANCH_MANAGER")}</option>
+          <option value="CASHIER">{ui("roles.CASHIER")}</option>
+          <option value="SALES_STAFF">{ui("roles.SALES_STAFF")}</option>
+          <option value="EMPLOYEE">{ui("roles.EMPLOYEE")}</option>
         </select>
 
-        <select
+        <select aria-label={ui("navigation.workspace.allBranches")}
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value)}
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
         >
-          <option value="all">All Branches</option>
+          <option value="all">{ui("navigation.workspace.allBranches")}</option>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.code} · {b.name}
@@ -290,7 +405,7 @@ export function EmployeeManagementClient({ currentUserId }) {
         <TableSkeleton rows={5} columns={5} />
       ) : employees.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-          <h3 className="text-base font-bold text-ink">No employees found</h3>
+          <h3 className="text-base font-bold text-ink">{ui("operations.noEmployeesFound")}</h3>
           <p className="mt-1 text-sm text-ink-muted">
             {search || roleFilter !== "ALL" || branchFilter !== "all" || statusFilter !== "all"
               ? "Try adjusting your search or filter criteria."
@@ -298,16 +413,16 @@ export function EmployeeManagementClient({ currentUserId }) {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border text-left text-sm">
               <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                 <tr>
-                  <th className="px-5 py-3.5">Employee</th>
-                  <th className="px-5 py-3.5">Role</th>
-                  <th className="px-5 py-3.5">Assigned Branch</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("roles.EMPLOYEE")}</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.role")}</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.assignedBranch")}</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                  <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -330,7 +445,7 @@ export function EmployeeManagementClient({ currentUserId }) {
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <Badge tone="brand">{emp.roleName}</Badge>
+                        <Badge tone="brand">{emp.roleCode ? ui(`roles.${emp.roleCode}`, emp.roleName) : emp.roleName}</Badge>
                       </td>
                       <td className="px-5 py-4 text-xs text-ink">
                         {emp.branchCode
@@ -339,7 +454,7 @@ export function EmployeeManagementClient({ currentUserId }) {
                       </td>
                       <td className="px-5 py-4">
                         <Badge tone={emp.isActive ? "success" : "neutral"}>
-                          {emp.isActive ? "Active" : "Inactive"}
+                          {emp.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                         </Badge>
                       </td>
                       <td className="px-5 py-4 text-right">
@@ -350,7 +465,7 @@ export function EmployeeManagementClient({ currentUserId }) {
                               onClick={() => openEditModal(emp)}
                               className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                             >
-                              Manage
+                              {ui("operations.manage")}
                             </button>
                             {!isSelf ? (
                               <button
@@ -358,7 +473,7 @@ export function EmployeeManagementClient({ currentUserId }) {
                                 onClick={() => handleToggleStatus(emp)}
                                 className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
                               >
-                                {emp.isActive ? "Deactivate" : "Activate"}
+                                {emp.isActive ? ui("announcements.deactivate") : "Activate"}
                               </button>
                             ) : null}
                           </div>
@@ -377,35 +492,40 @@ export function EmployeeManagementClient({ currentUserId }) {
 
       {/* Create / Edit Modal */}
       {modalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-ink">
-                  {modalMode === "create"
-                    ? "Add Employee"
-                    : `Manage Employee · ${editingEmployee?.fullName}`}
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  {modalMode === "create"
-                    ? "Provision credentials in Firebase Authentication and assign branch & role."
-                    : "Update profile details, branch assignment, role, and account status."}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
-              >
-                ✕
-              </button>
+        <ModalDialog labelledBy="EmployeeManagementClient-title-1" onDismiss={closeModal} className="vv-dialog max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div>
+              <h2 className="text-lg font-bold text-ink" id="EmployeeManagementClient-title-1">
+                {modalMode === "create"
+                  ? ui("operations.addEmployee")
+                  : `Manage Employee · ${editingEmployee?.fullName}`}
+              </h2>
+              <p className="text-xs text-ink-muted">
+                {modalMode === "create"
+                  ? "Provision credentials in Firebase Authentication and assign branch & role."
+                  : "Update profile details, branch assignment, role, and account status."}
+              </p>
             </div>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={closeModal}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              ✕
+            </button>
+          </div>
 
-            <form onSubmit={handleFormSubmit} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink">
-                  Full Name <span className="text-danger-600">*</span>
-                </label>
+          <form onSubmit={handleFormSubmit} className="mt-5 space-y-4">
+            {formError && (
+              <div className="rounded-lg bg-danger-50 border border-danger-200 p-3 text-sm text-danger-700" role="alert">
+                {formError}
+              </div>
+            )}
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">
+                  {ui("operations.fullName")} <span className="text-danger-600">*</span>
+                </span>
                 <input
                   type="text"
                   required
@@ -414,89 +534,132 @@ export function EmployeeManagementClient({ currentUserId }) {
                   disabled={submitting}
                   value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                  onBlur={(e) => validateFieldOnChange("fullName", e.target.value)}
                   placeholder="e.g., Karthik Sundaram"
-                  className={INPUT_CLASS}
+                  className={`${INPUT_CLASS} ${formErrors.fullName ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""}`}
+                  aria-invalid={formErrors.fullName ? "true" : "false"}
+                  aria-describedby={formErrors.fullName ? "fullName-error" : undefined}
                 />
-              </div>
+              </label>
+              {formErrors.fullName && (
+                <p id="fullName-error" className="mt-1 text-xs text-danger-600" role="alert">
+                  {formErrors.fullName}
+                </p>
+              )}
+            </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Email <span className="text-danger-600">*</span>
-                  </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("landing.public.email")} <span className="text-danger-600">*</span>
+                  </span>
                   <input
                     type="email"
                     required
                     disabled={submitting}
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onBlur={(e) => validateFieldOnChange("email", e.target.value)}
                     placeholder="staff@example.com"
-                    className={INPUT_CLASS}
+                    className={`${INPUT_CLASS} ${formErrors.email ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""}`}
+                    aria-invalid={formErrors.email ? "true" : "false"}
+                    aria-describedby={formErrors.email ? "email-error" : undefined}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Phone</label>
-                  <input
-                    type="tel"
-                    disabled={submitting}
-                    value={form.phone}
-                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="+919876543210"
-                    className={INPUT_CLASS}
-                  />
-                </div>
+                </label>
+                {formErrors.email && (
+                  <p id="email-error" className="mt-1 text-xs text-danger-600" role="alert">
+                    {formErrors.email}
+                  </p>
+                )}
               </div>
+              <div>
+                <label className="block text-xs font-semibold text-ink">{ui("landing.public.phone")}</label>
+                <PhoneInput
+                  value={form.phone}
+                  onChange={(val) => setForm({ ...form, phone: val || "" })}
+                  label={ui("landing.public.phone")}
+                  disabled={submitting}
+                  defaultCountryCode="IN"
+                  error={formErrors.phone || null}
+                />
+              </div>
+            </div>
 
-              {modalMode === "create" ? (
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
+            {modalMode === "create" ? (
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
                     Initial Password (Firebase Auth)
-                  </label>
+                  </span>
                   <input
                     type="password"
                     minLength={8}
                     disabled={submitting}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    onBlur={(e) => validateFieldOnChange("password", e.target.value)}
                     placeholder="Leave blank to generate secure temporary password"
-                    className={INPUT_CLASS}
+                    className={`${INPUT_CLASS} ${formErrors.password ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""}`}
+                    aria-invalid={formErrors.password ? "true" : "false"}
+                    aria-describedby={formErrors.password ? "password-error" : undefined}
                   />
-                  <p className="mt-1 text-[11px] text-ink-subtle">
-                    Stored only in Firebase Authentication — never stored in PostgreSQL.
+                </label>
+                {formErrors.password && (
+                  <p id="password-error" className="mt-1 text-xs text-danger-600" role="alert">
+                    {formErrors.password}
                   </p>
-                </div>
-              ) : null}
+                )}
+                <p className="mt-1 text-[11px] text-ink-subtle">
+                  Stored only in Firebase Authentication — never stored in PostgreSQL.
+                </p>
+              </div>
+            ) : null}
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Role <span className="text-danger-600">*</span>
-                  </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.role")} <span className="text-danger-600">*</span>
+                  </span>
                   <select
                     required
                     disabled={submitting}
                     value={form.roleCode}
                     onChange={(e) => setForm({ ...form, roleCode: e.target.value })}
-                    className={INPUT_CLASS}
+                    onBlur={(e) => validateFieldOnChange("roleCode", e.target.value)}
+                    className={`${INPUT_CLASS} ${formErrors.roleCode ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""}`}
+                    aria-invalid={formErrors.roleCode ? "true" : "false"}
+                    aria-describedby={formErrors.roleCode ? "roleCode-error" : undefined}
                   >
                     {permissions.assignableRoles.map((r) => (
                       <option key={r.code} value={r.code}>
-                        {r.label}
+                        {ui(`roles.${r.code}`, r.label)}
                       </option>
                     ))}
                   </select>
-                </div>
+                </label>
+                {formErrors.roleCode && (
+                  <p id="roleCode-error" className="mt-1 text-xs text-danger-600" role="alert">
+                    {formErrors.roleCode}
+                  </p>
+                )}
+              </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Assigned Branch {!permissions.isBusinessWide ? "*" : ""}
-                  </label>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.assignedBranch")} {!permissions.isBusinessWide ? "*" : ""}
+                  </span>
                   <select
                     required={!permissions.isBusinessWide}
                     disabled={submitting}
                     value={form.branchId}
                     onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                    className={INPUT_CLASS}
+                    onBlur={(e) => validateFieldOnChange("branchId", e.target.value)}
+                    className={`${INPUT_CLASS} ${formErrors.branchId ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""}`}
+                    aria-invalid={formErrors.branchId ? "true" : "false"}
+                    aria-describedby={formErrors.branchId ? "branchId-error" : undefined}
                   >
                     {permissions.isBusinessWide ? (
                       <option value="">All / Unassigned</option>
@@ -507,46 +670,56 @@ export function EmployeeManagementClient({ currentUserId }) {
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-ink">
-                  <input
-                    type="checkbox"
-                    disabled={submitting || editingEmployee?.userId === currentUserId}
-                    checked={Boolean(form.isActive)}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="h-4 w-4 rounded border-border text-brand-600 focus:ring-brand-600"
-                  />
-                  Account Active (syncs with Firebase Authentication)
                 </label>
+                {formErrors.branchId && (
+                  <p id="branchId-error" className="mt-1 text-xs text-danger-600" role="alert">
+                    {formErrors.branchId}
+                  </p>
+                )}
               </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  disabled={submitting}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
-                >
-                  {submitting
-                    ? "Saving..."
-                    : modalMode === "create"
-                      ? "Create Employee"
-                      : "Save Changes"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div>
+              <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  disabled={submitting || editingEmployee?.userId === currentUserId}
+                  checked={Boolean(form.isActive)}
+                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                  className="h-4 w-4 rounded border-border text-brand-600 focus:ring-brand-600"
+                />
+                Account Active (syncs with Firebase Authentication)
+              </label>
+              {formErrors.isActive && (
+                <p className="mt-1 text-xs text-danger-600" role="alert">
+                  {formErrors.isActive}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={closeModal}
+                disabled={submitting}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+              >
+                {submitting
+                  ? ui("common.saving")
+                  : modalMode === "create"
+                    ? "Create Employee"
+                    : ui("operations.saveChanges")}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

@@ -121,6 +121,7 @@ export const PRICING_TIERS = [
       "Multi-Branch Inventory & Ledger",
       "Suppliers & Purchase Orders",
       "Branch Sales & Inventory Reports",
+      "Online Shop Storefront",
     ],
   },
   {
@@ -136,6 +137,24 @@ export const PRICING_TIERS = [
       "Atomic Inter-Branch Stock Transfers",
       "Low-Stock Alerts & Custom Segmentation",
       "Consolidated Multi-Branch Analytics",
+      "Online Shop Storefront",
+    ],
+  },
+  {
+    id: "gold",
+    name: "Gold",
+    tagline: "For high-volume retail chains needing advanced controls.",
+    monthlyPrice: 7499,
+    annualPrice: 5999,
+    ctaLabel: "Choose Gold",
+    limits: "Unlimited Branches · Unlimited Users · Priority Support",
+    features: [
+      "Everything in Premium, plus:",
+      "Dedicated Account Manager",
+      "Advanced Role-Based Access Control",
+      "Priority Support SLA",
+      "Custom Reports & Exports",
+      "Multi-Region Inventory",
     ],
   },
 ];

@@ -465,3 +465,322 @@ query ListAnnouncementDismissalsForUser($businessId: UUID!, $userId: UUID!) @aut
     dismissedAt
   }
 }
+
+
+# Online Shop Queries
+
+query GetOnlineShopByBusiness($businessId: UUID!) @auth(level: NO_ACCESS) {
+  onlineShops(where: { businessId: { eq: $businessId } }, limit: 1) {
+    id
+    businessId
+    slug
+    shopName
+    isEnabled
+    isPublished
+    fulfillmentBranchId
+    logoUrl
+    bannerUrl
+    deliveryConfigJson
+    createdAt
+    updatedAt
+    fulfillmentBranch {
+      id
+      code
+      name
+      addressLine1
+      city
+      state
+      postalCode
+      phone
+      email
+    }
+  }
+}
+
+query GetOnlineShopBySlug($slug: String!) @auth(level: PUBLIC) {
+  onlineShops(where: { slug: { eq: $slug } }, limit: 1) {
+    id
+    businessId
+    slug
+    shopName
+    isEnabled
+    isPublished
+    fulfillmentBranchId
+    logoUrl
+    bannerUrl
+    deliveryConfigJson
+    createdAt
+    updatedAt
+    business {
+      id
+      name
+      slug
+      logoUrl
+      email
+      phone
+      addressLine1
+      city
+      state
+      postalCode
+      currency
+      taxIdentifier
+    }
+    fulfillmentBranch {
+      id
+      code
+      name
+      addressLine1
+      city
+      state
+      postalCode
+      phone
+      email
+    }
+  }
+}
+
+query ListPublishedProductsForShop($businessId: UUID!, $categoryId: UUID) @auth(level: PUBLIC) {
+  products(
+    where: {
+      _and: [
+        { businessId: { eq: $businessId } },
+        { isActive: { eq: true } },
+        { isPublished: { eq: true } }
+      ]
+    }
+  ) {
+    id
+    businessId
+    branchId
+    categoryId
+    name
+    sku
+    barcode
+    description
+    brand
+    unit
+    productType
+    sellingPrice
+    taxRate
+    taxInclusive
+    hsnCode
+    taxClassification
+    imageUrl
+    variantsJson
+    isActive
+    isPublished
+    publishedAt
+    createdAt
+    updatedAt
+    category {
+      id
+      name
+    }
+  }
+}
+
+query GetPublishedProductById($id: UUID!) @auth(level: PUBLIC) {
+  product(id: $id) {
+    id
+    businessId
+    branchId
+    categoryId
+    name
+    sku
+    barcode
+    description
+    brand
+    unit
+    productType
+    sellingPrice
+    taxRate
+    taxInclusive
+    hsnCode
+    taxClassification
+    imageUrl
+    variantsJson
+    isActive
+    isPublished
+    publishedAt
+    createdAt
+    updatedAt
+    category {
+      id
+      name
+    }
+  }
+}
+
+query GetInventoryForShop($businessId: UUID!, $branchId: UUID!) @auth(level: NO_ACCESS) {
+  inventoryItems(
+    where: {
+      _and: [
+        { businessId: { eq: $businessId } },
+        { branchId: { eq: $branchId } }
+      ]
+    }
+  ) {
+    id
+    businessId
+    branchId
+    productId
+    quantityOnHand
+    reservedQuantity
+    reorderLevel
+    product {
+      id
+      name
+      sku
+      sellingPrice
+      isPublished
+    }
+  }
+}
+
+query GetOnlineOrdersForBusiness($businessId: UUID!, $status: String) @auth(level: NO_ACCESS) {
+  saleOrders(
+    where: {
+      _and: [
+        { businessId: { eq: $businessId } },
+        { transactionType: { eq: "ONLINE_SHOP" } }
+      ]
+    }
+  ) {
+    id
+    businessId
+    branchId
+    customerId
+    saleNumber
+    invoiceNumber
+    idempotencyKey
+    customerName
+    status
+    paymentStatus
+    fulfillmentStatus
+    subtotalAmount
+    discountAmount
+    taxAmount
+    totalAmount
+    paidAmount
+    customerPhone
+    customerEmail
+    shippingAddressJson
+    transactionType
+    soldAt
+    createdAt
+    updatedAt
+    customer {
+      id
+      fullName
+      phone
+      email
+    }
+    branch {
+      id
+      code
+      name
+    }
+    saleItems_on_saleOrder {
+      id
+      productId
+      quantity
+      unitPrice
+      discountAmount
+      lineTotal
+      product {
+        id
+        name
+        sku
+        imageUrl
+      }
+    }
+    salePayments_on_saleOrder {
+      id
+      amount
+      paymentMethod
+      referenceNumber
+      paidAt
+    }
+  }
+}
+
+query GetOnlineOrderById($id: UUID!) @auth(level: NO_ACCESS) {
+  saleOrder(id: $id) {
+    id
+    businessId
+    branchId
+    customerId
+    saleNumber
+    invoiceNumber
+    idempotencyKey
+    customerName
+    status
+    paymentStatus
+    fulfillmentStatus
+    subtotalAmount
+    discountAmount
+    taxAmount
+    totalAmount
+    paidAmount
+    customerPhone
+    customerEmail
+    shippingAddressJson
+    transactionType
+    soldAt
+    createdAt
+    updatedAt
+    customer {
+      id
+      fullName
+      phone
+      email
+    }
+    branch {
+      id
+      code
+      name
+    }
+    saleItems_on_saleOrder {
+      id
+      productId
+      quantity
+      unitPrice
+      discountAmount
+      lineTotal
+      product {
+        id
+        name
+        sku
+        imageUrl
+      }
+    }
+    salePayments_on_saleOrder {
+      id
+      amount
+      paymentMethod
+      referenceNumber
+      paidAt
+    }
+  }
+}
+
+query GetInventoryReservationsForOrder($saleOrderId: UUID!) @auth(level: NO_ACCESS) {
+  inventoryReservations(where: { saleOrderId: { eq: $saleOrderId } }) {
+    id
+    businessId
+    branchId
+    productId
+    saleOrderId
+    saleItemId
+    quantity
+    status
+    expiresAt
+    createdAt
+    updatedAt
+    product {
+      id
+      name
+      sku
+    }
+  }
+}

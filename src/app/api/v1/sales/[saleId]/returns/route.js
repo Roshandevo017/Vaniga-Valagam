@@ -41,6 +41,9 @@ export async function POST(request, context) {
     if (!canAccessSaleForSession(session, existing.sale)) {
       return apiError("FORBIDDEN", "You do not have access to process returns for this sale.", 403);
     }
+    if (existing.sale.transactionType === "ONLINE_SHOP") {
+      return apiError("ONLINE_RETURN_WORKFLOW_REQUIRED", "Use Online Store returns for approval and mock refunds.", 409);
+    }
 
     const result = await processSaleReturn(session, saleId, body);
     if (!result.ok) {

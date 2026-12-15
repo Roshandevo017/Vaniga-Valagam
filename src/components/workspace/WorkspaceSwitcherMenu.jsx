@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { BusinessSearch } from "./BusinessSearch";
 
 function getInitials(name) {
@@ -8,12 +10,12 @@ function getInitials(name) {
     .trim()
     .split(/\s+/)
     .filter(Boolean);
+  if (!words.length) return "B";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
 }
 
 export function WorkspaceSwitcherMenu({
-  isOpen,
   loading,
   switching,
   error,
@@ -26,25 +28,7 @@ export function WorkspaceSwitcherMenu({
 }) {
   const [query, setQuery] = useState("");
   const searchInputRef = useRef(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setQuery("");
-      const t = setTimeout(() => searchInputRef.current?.focus(), 40);
-      return () => clearTimeout(t);
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
+  const { t } = useTranslation();
 
   const q = query.trim().toLowerCase();
   const filtered = q
@@ -56,24 +40,31 @@ export function WorkspaceSwitcherMenu({
   const isSuperAdminActive = activeWorkspace?.type === "SUPER_ADMIN";
 
   return (
-    <div
-      role="dialog"
-      aria-label="Switch workspace"
-      className="absolute right-0 bottom-full left-0 z-50 mb-2 overflow-hidden rounded-2xl border border-border bg-surface shadow-xl transition-all duration-150"
+    <ModalDialog
+      initialFocusRef={searchInputRef}
+      label={t("navigation.workspace.switcherTitle")}
+      onDismiss={onClose}
+      className="m-auto max-h-[88dvh] w-[min(26rem,92vw)] overflow-y-auto overscroll-contain rounded-card border border-border bg-elevated p-4 text-ink shadow-prompt backdrop:bg-(--scrim)"
     >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-medium">{t("navigation.workspace.switcherTitle")}</h2>
+        <button type="button" disabled={switching} onClick={onClose} aria-label={t("common.close")} className="size-11 shrink-0 rounded-control text-2xl hover:bg-surface-subtle">&times;</button>
+      </div>
+      <BusinessSearch value={query} onChange={setQuery} inputRef={searchInputRef} />
       {isSuperAdmin ? (
         <div className="border-b border-border p-2">
           <button
             type="button"
-            disabled={switching}
+            disabled={loading || switching}
+            aria-current={isSuperAdminActive || undefined}
             onClick={onSelectSuperAdmin}
-            className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors ${
+            className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-control px-3 py-2 text-left text-sm font-semibold transition-colors ${
               isSuperAdminActive
-                ? "bg-brand-600 text-white"
-                : "text-ink hover:bg-brand-50 hover:text-brand-700"
+                ? "bg-primary text-on-primary"
+                : "text-ink hover:bg-brand-50 hover:text-accent"
             }`}
           >
-            <span className="flex items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-2">
               <svg
                 className="h-4 w-4 shrink-0"
                 viewBox="0 0 24 24"
@@ -87,29 +78,25 @@ export function WorkspaceSwitcherMenu({
                   d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
                 />
               </svg>
-              <span className="truncate">Super Admin Console</span>
+              <span className="[overflow-wrap:anywhere]">{t("navigation.workspace.superAdminConsole")}</span>
             </span>
             {isSuperAdminActive ? (
-              <span className="text-[10px] font-bold uppercase">Active</span>
+              <span className="text-[10px] font-bold uppercase">{t("navigation.workspace.current")}</span>
             ) : null}
           </button>
         </div>
       ) : null}
 
-      <div className="border-b border-border/70 p-2">
-        <BusinessSearch value={query} onChange={setQuery} inputRef={searchInputRef} />
-      </div>
-
-      <div className="sidebar-scroll max-h-56 overflow-y-auto p-1.5">
+      <div aria-busy={loading || switching} className="mt-2 space-y-1">
         {loading ? (
           <div className="px-3 py-4 text-center text-xs text-ink-subtle">
-            Loading businesses...
+            {t("common.loading")}
           </div>
         ) : error ? (
-          <div className="px-3 py-3 text-center text-xs text-rose-600">{error}</div>
+          <div role="alert" className="px-3 py-3 text-center text-sm text-danger">{error}</div>
         ) : filtered.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs text-ink-subtle">
-            No matching businesses found.
+            {t("navigation.workspace.noBusinesses")}
           </div>
         ) : (
           filtered.map((biz) => {
@@ -120,10 +107,11 @@ export function WorkspaceSwitcherMenu({
                 key={biz.id}
                 type="button"
                 disabled={switching}
+                aria-current={isActive || undefined}
                 onClick={() => onSelectBusiness(biz)}
-                className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-control px-3 py-2 text-left text-sm transition-colors ${
                   isActive
-                    ? "bg-brand-50 font-bold text-brand-700"
+                    ? "bg-brand-50 font-bold text-accent"
                     : "font-medium text-ink hover:bg-surface-subtle"
                 }`}
               >
@@ -131,25 +119,25 @@ export function WorkspaceSwitcherMenu({
                   {biz.logoUrl ? (
                     <img
                       src={biz.logoUrl}
-                      alt={biz.name}
+                      alt=""
                       className="h-6 w-6 shrink-0 rounded-lg object-cover"
                     />
                   ) : (
                     <span
                       className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${
                         isActive
-                          ? "bg-brand-600 text-white"
+                          ? "bg-primary text-on-primary"
                           : "bg-surface-subtle text-ink-muted"
                       }`}
                     >
                       {getInitials(biz.name)}
                     </span>
                   )}
-                  <span className="truncate">{biz.name}</span>
+                  <span className="[overflow-wrap:anywhere]">{biz.name}</span>
                 </span>
                 {isActive ? (
                   <svg
-                    className="h-3.5 w-3.5 shrink-0 text-brand-700"
+                    className="h-3.5 w-3.5 shrink-0 text-accent"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -163,6 +151,6 @@ export function WorkspaceSwitcherMenu({
           })
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

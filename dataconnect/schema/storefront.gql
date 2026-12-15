@@ -1,0 +1,44 @@
+# Additive storefront records. Shared customers/products/orders remain canonical.
+type ProductReview @table(name: "product_reviews") @index(fields: ["businessId", "productId"]) @unique(fields: ["businessId", "customerId", "productId"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID!
+  customer: Customer! @ref(fields: "customerId", references: "id")
+  customerId: UUID!
+  product: Product! @ref(fields: "productId", references: "id")
+  productId: UUID!
+  rating: Int!
+  content: String! @col(dataType: "text")
+  status: String! @default(value: "PENDING")
+  businessReply: String @col(dataType: "text")
+  reportCount: Int! @default(value: 0)
+  createdAt: Timestamp! @default(expr: "request.time")
+  updatedAt: Timestamp! @default(expr: "request.time")
+}
+
+type CustomerWishlist @table(name: "customer_wishlists") @unique(fields: ["businessId", "customerId", "productId"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID!
+  customer: Customer! @ref(fields: "customerId", references: "id")
+  customerId: UUID!
+  product: Product! @ref(fields: "productId", references: "id")
+  productId: UUID!
+  isActive: Boolean! @default(value: true)
+  createdAt: Timestamp! @default(expr: "request.time")
+  updatedAt: Timestamp! @default(expr: "request.time")
+}
+
+type StoreDomain @table(name: "store_domains") {
+  id: UUID! @default(expr: "uuidV4()")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID!
+  hostname: String! @unique
+  verificationToken: String!
+  verificationStatus: String! @default(value: "PENDING")
+  sslStatus: String! @default(value: "UNSUPPORTED")
+  isActive: Boolean! @default(value: false)
+  isPrimary: Boolean! @default(value: false)
+  createdAt: Timestamp! @default(expr: "request.time")
+  updatedAt: Timestamp! @default(expr: "request.time")
+}

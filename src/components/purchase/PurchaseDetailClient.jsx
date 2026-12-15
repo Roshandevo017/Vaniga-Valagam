@@ -1,11 +1,14 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 export function PurchaseDetailClient({ purchaseId }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -171,21 +174,21 @@ export function PurchaseDetailClient({ purchaseId }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-xs font-bold text-ink">{order.purchaseNumber}</span>
-            <Badge tone="brand">{order.status}</Badge>
+            <Badge tone="brand">{localStatus(order.status)}</Badge>
             <Badge tone={order.paymentStatus === "PAID" ? "success" : "aqua"}>
-              {order.paymentStatus}
+              {localStatus(order.paymentStatus)}
             </Badge>
           </div>
           <h2 className="mt-2 text-xl font-bold text-ink">
             {order.supplier?.companyName} &middot; {order.branch?.code}
           </h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Ref: {order.referenceNumber || "—"} &middot; Created:{" "}
-            {order.createdAt ? new Date(order.createdAt).toLocaleString() : "—"}
+            Ref: {order.referenceNumber || "—"} · {ui("tables.createdAt")}:{" "}
+            {order.createdAt ? new Date(order.createdAt).toLocaleString(uiLanguage.locale) : "—"}
           </p>
         </div>
 
@@ -203,7 +206,7 @@ export function PurchaseDetailClient({ purchaseId }) {
               onClick={() => handleWorkflow("SUBMIT")}
               className="rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white"
             >
-              Submit
+              {ui("forms.submit")}
             </button>
           ) : null}
           {["DRAFT", "SUBMITTED"].includes(order.status) && permissions?.canApprove ? (
@@ -213,7 +216,7 @@ export function PurchaseDetailClient({ purchaseId }) {
               onClick={() => handleWorkflow("APPROVE")}
               className="rounded-xl bg-success-600 px-3.5 py-2 text-xs font-semibold text-white"
             >
-              Approve
+              {ui("operations.approve")}
             </button>
           ) : null}
           {["APPROVED", "PARTIALLY_RECEIVED"].includes(order.status) && permissions?.canReceive ? (
@@ -223,7 +226,7 @@ export function PurchaseDetailClient({ purchaseId }) {
               onClick={openReceiveModal}
               className="rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white"
             >
-              Receive Stock
+              {ui("purchases.receiveStock")}
             </button>
           ) : null}
           {!["DRAFT", "CANCELLED"].includes(order.status) &&
@@ -243,7 +246,7 @@ export function PurchaseDetailClient({ purchaseId }) {
               }}
               className="rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-brand-700"
             >
-              Record Payment
+              {ui("operations.recordPayment")}
             </button>
           ) : null}
           {["DRAFT", "SUBMITTED"].includes(order.status) ? (
@@ -253,55 +256,55 @@ export function PurchaseDetailClient({ purchaseId }) {
               onClick={() => handleWorkflow("CANCEL")}
               className="rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-danger-700"
             >
-              Cancel
+              {ui("common.cancel")}
             </button>
           ) : null}
         </div>
       </div>
 
       {/* Totals */}
-      <div className="grid gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Subtotal</p>
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.subtotal")}</p>
           <p className="mt-1 text-xl font-bold text-ink">
-            {Number(order.subtotalAmount || 0).toFixed(2)}
+            {formatDecimal(Number(order.subtotalAmount || 0))}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Tax / Discount</p>
           <p className="mt-1 text-sm font-bold text-ink">
-            +{Number(order.taxAmount || 0).toFixed(2)} / -{Number(order.discountAmount || 0).toFixed(2)}
+            +{formatDecimal(Number(order.taxAmount || 0))} / -{formatDecimal(Number(order.discountAmount || 0))}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Total Amount</p>
           <p className="mt-1 text-xl font-bold text-ink">
-            {Number(order.totalAmount || 0).toFixed(2)}
+            {formatDecimal(Number(order.totalAmount || 0))}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Paid / Balance</p>
           <p className="mt-1 text-sm font-bold text-ink">
-            {Number(order.paidAmount || 0).toFixed(2)} / {remainingBalance.toFixed(2)}
+            {formatDecimal(Number(order.paidAmount || 0))} / {formatDecimal(remainingBalance)}
           </p>
         </div>
       </div>
 
       {/* Line Items */}
-      <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
+      <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
         <div className="border-b border-border px-5 py-3 text-sm font-bold text-ink">
           Order Items
         </div>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="min-w-full divide-y divide-border text-left text-sm">
             <thead className="bg-surface-muted/60 text-xs font-semibold uppercase text-ink-muted">
               <tr>
-                <th className="px-5 py-3">Product</th>
-                <th className="px-5 py-3">Ordered</th>
-                <th className="px-5 py-3">Received</th>
-                <th className="px-5 py-3">Unit Cost</th>
-                <th className="px-5 py-3">Tax</th>
-                <th className="px-5 py-3 text-right">Line Total</th>
+                <th scope="col" className="px-5 py-3">{ui("operations.product")}</th>
+                <th scope="col" className="px-5 py-3">{ui("operations.ordered")}</th>
+                <th scope="col" className="px-5 py-3">{ui("operations.received")}</th>
+                <th scope="col" className="px-5 py-3">{ui("operations.unitCost")}</th>
+                <th scope="col" className="px-5 py-3">{ui("operations.tax")}</th>
+                <th scope="col" className="px-5 py-3 text-right">Line Total</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -313,12 +316,12 @@ export function PurchaseDetailClient({ purchaseId }) {
                   </td>
                   <td className="px-5 py-3">{item.quantityOrdered}</td>
                   <td className="px-5 py-3 font-semibold">{item.quantityReceived}</td>
-                  <td className="px-5 py-3">{Number(item.unitCost).toFixed(2)}</td>
+                  <td className="px-5 py-3">{formatDecimal(Number(item.unitCost))}</td>
                   <td className="px-5 py-3 text-xs">
-                    {Number(item.taxAmount).toFixed(2)} ({item.taxRate}%)
+                    {formatDecimal(Number(item.taxAmount))} ({item.taxRate}%)
                   </td>
                   <td className="px-5 py-3 text-right font-bold">
-                    {Number(item.lineTotal).toFixed(2)}
+                    {formatDecimal(Number(item.lineTotal))}
                   </td>
                 </tr>
               ))}
@@ -328,8 +331,8 @@ export function PurchaseDetailClient({ purchaseId }) {
       </div>
 
       {/* Receipts & Payments */}
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+      <div className="grid gap-5 xl:grid-cols-2">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
           <h3 className="text-sm font-bold text-ink">Receiving History</h3>
           {receipts.length === 0 ? (
             <p className="mt-2 text-xs text-ink-muted">No stock received yet.</p>
@@ -339,7 +342,7 @@ export function PurchaseDetailClient({ purchaseId }) {
                 <li key={r.id} className="rounded-lg border border-border p-2.5">
                   <div className="font-semibold text-ink">
                     Received by {r.receivedBy?.fullName || "Staff"} &middot;{" "}
-                    {new Date(r.receivedAt).toLocaleString()}
+                    {new Date(r.receivedAt).toLocaleString(uiLanguage.locale)}
                   </div>
                   <div className="text-ink-muted">
                     {r.items.map((i) => `${i.productName}: +${i.quantityReceived}`).join(", ")}
@@ -350,7 +353,7 @@ export function PurchaseDetailClient({ purchaseId }) {
           )}
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
           <h3 className="text-sm font-bold text-ink">Supplier Payments</h3>
           {payments.length === 0 ? (
             <p className="mt-2 text-xs text-ink-muted">No payments recorded yet.</p>
@@ -359,11 +362,11 @@ export function PurchaseDetailClient({ purchaseId }) {
               {payments.map((p) => (
                 <li key={p.id} className="rounded-lg border border-border p-2.5">
                   <div className="font-semibold text-ink">
-                    {Number(p.amount).toFixed(2)} via {p.paymentMethod}
+                    {formatDecimal(Number(p.amount))} via {p.paymentMethod}
                   </div>
                   <div className="text-ink-muted">
                     {p.referenceNumber ? `Ref: ${p.referenceNumber} · ` : ""}
-                    {new Date(p.paidAt).toLocaleString()}
+                    {new Date(p.paidAt).toLocaleString(uiLanguage.locale)}
                   </div>
                 </li>
               ))}
@@ -374,72 +377,70 @@ export function PurchaseDetailClient({ purchaseId }) {
 
       {/* Receive Modal */}
       {receiveOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-ink">Receive Purchased Stock</h2>
-            <form onSubmit={handleReceiveSubmit} className="mt-4 space-y-3">
-              {items
-                .filter((i) => i.quantityOrdered - i.quantityReceived > 0)
-                .map((i) => {
-                  const max = i.quantityOrdered - i.quantityReceived;
-                  return (
-                    <div key={i.id} className="flex items-center justify-between gap-3">
-                      <div className="text-xs">
-                        <div className="font-semibold text-ink">{i.product?.name}</div>
-                        <div className="text-ink-muted">Remaining: {max}</div>
-                      </div>
-                      <input
-                        type="number"
-                        min={0}
-                        max={max}
-                        value={receiveQtyMap[i.id] ?? 0}
-                        onChange={(e) =>
-                          setReceiveQtyMap({
-                            ...receiveQtyMap,
-                            [i.id]: Number(e.target.value) || 0,
-                          })
-                        }
-                        className="w-24 rounded-lg border border-border px-2.5 py-1.5 text-sm"
-                      />
+        <ModalDialog labelledBy="PurchaseDetailClient-title-1" onDismiss={() => setReceiveOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h2 className="text-lg font-bold text-ink" id="PurchaseDetailClient-title-1">Receive Purchased Stock</h2>
+          <form onSubmit={handleReceiveSubmit} className="mt-4 space-y-3">
+            {items
+              .filter((i) => i.quantityOrdered - i.quantityReceived > 0)
+              .map((i) => {
+                const max = i.quantityOrdered - i.quantityReceived;
+                return (
+                  <div key={i.id} className="flex items-center justify-between gap-3">
+                    <div className="text-xs">
+                      <div className="font-semibold text-ink">{i.product?.name}</div>
+                      <div className="text-ink-muted">Remaining: {max}</div>
                     </div>
-                  );
-                })}
-              <input
-                type="text"
-                value={receiveNotes}
-                onChange={(e) => setReceiveNotes(e.target.value)}
-                placeholder="Receiving notes (optional)"
-                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
-              />
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setReceiveOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  Confirm Receipt
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={max}
+                      value={receiveQtyMap[i.id] ?? 0}
+                      onChange={(e) =>
+                        setReceiveQtyMap({
+                          ...receiveQtyMap,
+                          [i.id]: Number(e.target.value) || 0,
+                        })
+                      }
+                      className="w-24 rounded-lg border border-border px-2.5 py-1.5 text-sm"
+                    />
+                  </div>
+                );
+              })}
+            <input aria-label="Receiving notes (optional)"
+              type="text"
+              value={receiveNotes}
+              onChange={(e) => setReceiveNotes(e.target.value)}
+              placeholder="Receiving notes (optional)"
+              className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-3 pt-3">
+              <button
+                type="button"
+                onClick={() => setReceiveOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                Confirm Receipt
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
 
       {/* Payment Modal */}
       {payOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-ink">Record Supplier Payment</h2>
-            <form onSubmit={handlePaymentSubmit} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-ink">Amount</label>
+        <ModalDialog labelledBy="PurchaseDetailClient-title-2" onDismiss={() => setPayOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h2 className="text-lg font-bold text-ink" id="PurchaseDetailClient-title-2">{ui("operations.recordSupplierPayment")}</h2>
+          <form onSubmit={handlePaymentSubmit} className="mt-4 space-y-3">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.amount")}</span>
                 <input
                   type="number"
                   min="0.01"
@@ -450,9 +451,11 @@ export function PurchaseDetailClient({ purchaseId }) {
                   onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })}
                   className="mt-1 w-full rounded-xl border border-border px-3.5 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Method</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.method")}</span>
                 <select
                   value={payForm.paymentMethod}
                   onChange={(e) =>
@@ -460,41 +463,41 @@ export function PurchaseDetailClient({ purchaseId }) {
                   }
                   className="mt-1 w-full rounded-xl border border-border px-3.5 py-2 text-sm"
                 >
-                  <option value="BANK_TRANSFER">Bank Transfer</option>
+                  <option value="BANK_TRANSFER">{ui("operations.bankTransfer")}</option>
                   <option value="UPI">UPI</option>
-                  <option value="CASH">Cash</option>
-                  <option value="CHEQUE">Cheque</option>
-                  <option value="CARD">Card</option>
+                  <option value="CASH">{ui("operations.cash")}</option>
+                  <option value="CHEQUE">{ui("operations.cheque")}</option>
+                  <option value="CARD">{ui("operations.card")}</option>
                 </select>
-              </div>
-              <input
-                type="text"
-                value={payForm.referenceNumber}
-                onChange={(e) =>
-                  setPayForm({ ...payForm, referenceNumber: e.target.value })
-                }
-                placeholder="Transaction / Cheque Ref #"
-                className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
-              />
-              <div className="flex justify-end gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setPayOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  Record Payment
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              </label>
+            </div>
+            <input aria-label="Transaction / Cheque Ref #"
+              type="text"
+              value={payForm.referenceNumber}
+              onChange={(e) =>
+                setPayForm({ ...payForm, referenceNumber: e.target.value })
+              }
+              placeholder="Transaction / Cheque Ref #"
+              className="w-full rounded-xl border border-border px-3.5 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-3 pt-3">
+              <button
+                type="button"
+                onClick={() => setPayOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {ui("operations.recordPayment")}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

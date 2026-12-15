@@ -1,11 +1,13 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { CardSkeleton, Skeleton } from "@/components/ui/LoadingState";
 
 export function OfferDetailClient({ offerId }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui } = useTranslation();
   const [offer, setOffer] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -95,70 +97,70 @@ export function OfferDetailClient({ offerId }) {
           type="button"
           disabled={saving}
           onClick={handleToggleActive}
-          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="rounded-xl border border-border-strong bg-white px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-subtle disabled:opacity-60"
         >
           {offer.isActive ? "Deactivate Offer" : "Activate Offer"}
         </button>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="rounded-2xl border border-border-strong bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-strong pb-4">
           <div>
             <span className="font-mono text-xs font-semibold uppercase tracking-wide text-brand-700">
               {offer.code}
             </span>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">{offer.name}</h2>
+            <h2 className="mt-1 text-xl font-bold text-ink">{offer.name}</h2>
             {offer.description ? (
-              <p className="mt-1 text-sm text-slate-600">{offer.description}</p>
+              <p className="mt-1 text-sm text-ink-muted">{offer.description}</p>
             ) : null}
           </div>
           <span
             className={`rounded-full px-3 py-1 text-xs font-semibold ${
               offer.isActive
-                ? "bg-emerald-100 text-emerald-700"
-                : "bg-slate-100 text-slate-700"
+                ? "bg-success-50 text-success"
+                : "bg-surface-subtle text-ink-muted"
             }`}
           >
-            {offer.isActive ? "ACTIVE" : "INACTIVE"}
+            {offer.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
           </span>
         </div>
 
-        <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="mt-5 vv-metrics">
           <div>
-            <dt className="text-xs font-semibold uppercase text-slate-500">Discount</dt>
-            <dd className="mt-1 text-lg font-bold text-slate-900">
+            <dt className="text-xs font-semibold uppercase text-ink-muted">{ui("operations.discount")}</dt>
+            <dd className="mt-1 text-lg font-bold text-ink">
               {offer.discountType === "PERCENTAGE"
                 ? `${Number(offer.discountValue)}%`
                 : `₹${Number(offer.discountValue).toFixed(2)}`}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase text-slate-500">
+            <dt className="text-xs font-semibold uppercase text-ink-muted">
               Minimum Purchase
             </dt>
-            <dd className="mt-1 text-lg font-bold text-slate-900">
-              ₹{Number(offer.minPurchaseAmount || 0).toFixed(2)}
+            <dd className="mt-1 text-lg font-bold text-ink">
+              ₹{formatDecimal(Number(offer.minPurchaseAmount || 0))}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase text-slate-500">Starts At</dt>
-            <dd className="mt-1 text-sm font-medium text-slate-800">
-              {new Date(offer.startsAt).toLocaleString()}
+            <dt className="text-xs font-semibold uppercase text-ink-muted">Starts At</dt>
+            <dd className="mt-1 text-sm font-medium text-ink">
+              {new Date(offer.startsAt).toLocaleString(uiLanguage.locale)}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase text-slate-500">Ends At</dt>
-            <dd className="mt-1 text-sm font-medium text-slate-800">
-              {new Date(offer.endsAt).toLocaleString()}
+            <dt className="text-xs font-semibold uppercase text-ink-muted">Ends At</dt>
+            <dd className="mt-1 text-sm font-medium text-ink">
+              {new Date(offer.endsAt).toLocaleString(uiLanguage.locale)}
             </dd>
           </div>
         </dl>
 
-        <div className="mt-6 border-t border-slate-100 pt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="mt-6 border-t border-border-strong pt-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
             Eligibility Scope
           </h3>
-          <p className="mt-1 text-sm font-medium text-slate-800">
+          <p className="mt-1 text-sm font-medium text-ink">
             {offer.scopeType === "ALL"
               ? "Applies to all active products in the business."
               : offer.scopeType === "PRODUCTS"

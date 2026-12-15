@@ -29,6 +29,7 @@ export async function GET(request) {
 
     const report = await generateBusinessReports(session.business.id, {
       fromDate: searchParams.get("fromDate") || "",
+      channel: searchParams.get("channel") || "all",
       toDate: searchParams.get("toDate") || "",
       branchId: scope.branchId || "all",
       categoryId: searchParams.get("categoryId") || "all",

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +15,7 @@ import {
 } from "./ProductFormFields";
 
 export function ProductManagementClient() {
+  const { formatDecimal, t: ui } = useTranslation();
   const [activeTab, setActiveTab] = useState("products"); // "products" | "categories"
 
   const [products, setProducts] = useState([]);
@@ -286,29 +289,29 @@ export function ProductManagementClient() {
   return (
     <div className="space-y-6">
       {/* Summary KPIs */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Total Products</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalProducts}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Active Products</p>
           <p className="mt-1 text-2xl font-bold text-success-700">{summary.activeProducts}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Variant Products</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">{summary.variantProducts}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Categories</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.categories")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalCategories}</p>
         </div>
       </div>
 
       {/* Tabs & Primary Action */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-border bg-surface p-1">
-          <button
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
+          <button aria-pressed={activeTab === "products"}
             type="button"
             onClick={() => setActiveTab("products")}
             className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
@@ -317,9 +320,9 @@ export function ProductManagementClient() {
                 : "text-ink-muted hover:text-ink"
             }`}
           >
-            Products
+            {ui("navigation.items.products")}
           </button>
-          <button
+          <button aria-pressed={activeTab === "categories"}
             type="button"
             onClick={() => setActiveTab("categories")}
             className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
@@ -328,7 +331,7 @@ export function ProductManagementClient() {
                 : "text-ink-muted hover:text-ink"
             }`}
           >
-            Categories ({categories.length})
+            {ui("operations.categories")} ({categories.length})
           </button>
         </div>
 
@@ -342,16 +345,16 @@ export function ProductManagementClient() {
                 setCatForm({ name: "", description: "", isActive: true });
                 setFormError("");
               }}
-              className="rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
+              className="whitespace-nowrap rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
             >
-              + Add Category
+              + {ui("operations.addCategory")}
             </button>
             <button
               type="button"
               onClick={openCreateProduct}
-              className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700"
+              className="whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700"
             >
-              + Add Product
+              + {ui("operations.addProduct")}
             </button>
           </div>
         ) : null}
@@ -360,8 +363,8 @@ export function ProductManagementClient() {
       {activeTab === "products" ? (
         <>
           {/* Search & Filters */}
-          <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs md:grid-cols-4">
-            <input
+          <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+            <input aria-label="Search name, SKU, barcode, brand..."
               type="search"
               value={search}
               onChange={(e) => {
@@ -371,34 +374,34 @@ export function ProductManagementClient() {
               placeholder="Search name, SKU, barcode, brand..."
               className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             />
-            <select
+            <select aria-label={ui("operations.allCategories")}
               value={categoryFilter}
               onChange={(e) => {
                 setCategoryFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
-              <option value="all">All Categories</option>
+              <option value="all">{ui("operations.allCategories")}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </select>
-            <select
+            <select aria-label={ui("operations.allTypes")}
               value={typeFilter}
               onChange={(e) => {
                 setTypeFilter(e.target.value);
                 setPage(1);
               }}
-              className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+              className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
             >
-              <option value="ALL">All Types</option>
+              <option value="ALL">{ui("operations.allTypes")}</option>
               <option value="SIMPLE">Simple</option>
               <option value="VARIANT">Variant</option>
             </select>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {["all", "active", "inactive"].map((s) => (
                 <button
                   key={s}
@@ -407,7 +410,7 @@ export function ProductManagementClient() {
                     setStatusFilter(s);
                     setPage(1);
                   }}
-                  className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold capitalize transition ${
+                  className={`flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold capitalize transition ${
                     statusFilter === s
                       ? "bg-brand-600 text-white"
                       : "border border-border bg-surface text-ink-muted hover:bg-surface-muted"
@@ -423,23 +426,23 @@ export function ProductManagementClient() {
             <TableSkeleton rows={6} columns={5} />
           ) : products.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
-              <h3 className="text-base font-bold text-ink">No products found</h3>
+              <h3 className="text-base font-bold text-ink">{ui("operations.noProductsFound")}</h3>
               <p className="mt-1 text-sm text-ink-muted">
                 Create your first product or adjust your search and filter settings.
               </p>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-              <div className="overflow-x-auto">
+            <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+              <div tabIndex={0} className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-border text-left text-sm">
                   <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                     <tr>
-                      <th className="px-5 py-3.5">Product</th>
-                      <th className="px-5 py-3.5">SKU &amp; Barcode</th>
-                      <th className="px-5 py-3.5">Category</th>
-                      <th className="px-5 py-3.5">Pricing</th>
-                      <th className="px-5 py-3.5">Status</th>
-                      <th className="px-5 py-3.5 text-right">Actions</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.product")}</th>
+                      <th scope="col" className="px-5 py-3.5">SKU &amp; Barcode</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.category")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("landing.nav.pricing")}</th>
+                      <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                      <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -468,10 +471,10 @@ export function ProductManagementClient() {
                         </td>
                         <td className="px-5 py-4 text-xs">
                           <div className="font-semibold text-ink">
-                            Sell: {Number(p.sellingPrice).toFixed(2)}
+                            Sell: {formatDecimal(Number(p.sellingPrice))}
                           </div>
                           <div className="text-ink-muted">
-                            Cost: {Number(p.costPrice).toFixed(2)}
+                            Cost: {formatDecimal(Number(p.costPrice))}
                             {p.taxClassification && p.taxClassification !== "TAXABLE"
                               ? ` · ${p.taxClassification.replace("_", "-")}`
                               : p.taxRate !== null && p.taxRate !== undefined
@@ -486,32 +489,32 @@ export function ProductManagementClient() {
                         </td>
                         <td className="px-5 py-4">
                           <Badge tone={p.isActive ? "success" : "neutral"}>
-                            {p.isActive ? "Active" : "Inactive"}
+                            {p.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                           </Badge>
                         </td>
                         <td className="px-5 py-4 text-right">
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-2">
                             <Link
                               href={`/dashboard/products/${p.id}`}
-                              className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
+                              className="whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                             >
-                              Details
+                              {ui("operations.details")}
                             </Link>
                             {permissions.canWrite ? (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => openEditProduct(p)}
-                                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+                                  className="whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                                 >
-                                  Edit
+                                  {ui("common.edit")}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => handleToggleProductStatus(p)}
-                                  className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
+                                  className="whitespace-nowrap rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-muted"
                                 >
-                                  {p.isActive ? "Deactivate" : "Activate"}
+                                  {p.isActive ? ui("announcements.deactivate") : "Activate"}
                                 </button>
                               </>
                             ) : null}
@@ -523,9 +526,9 @@ export function ProductManagementClient() {
                 </table>
               </div>
 
-              <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-ink-muted">
+              <div className="flex flex-col gap-3 border-t border-border px-4 py-3 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <span>
-                  Page {pagination.page} of {pagination.totalPages} ({pagination.totalCount} total)
+                  {ui("common.pageOf", { page: pagination.page, total: pagination.totalPages })} ({pagination.totalCount} {ui("operations.total")})
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -534,7 +537,7 @@ export function ProductManagementClient() {
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
                   >
-                    Previous
+                    {ui("common.previous")}
                   </button>
                   <button
                     type="button"
@@ -544,7 +547,7 @@ export function ProductManagementClient() {
                     }
                     className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
                   >
-                    Next
+                    {ui("common.next")}
                   </button>
                 </div>
               </div>
@@ -554,8 +557,8 @@ export function ProductManagementClient() {
       ) : (
         /* Categories Tab */
         <div className="space-y-4">
-          <div className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:flex-row sm:items-center">
-            <input
+          <div className="flex flex-col gap-3 rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center">
+            <input aria-label="Search categories..."
               type="search"
               value={catSearch}
               onChange={(e) => setCatSearch(e.target.value)}
@@ -585,17 +588,17 @@ export function ProductManagementClient() {
               No categories found.
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {filteredCategories.map((c) => (
                 <div
                   key={c.id}
-                  className="flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 shadow-xs"
+                  className="flex flex-col justify-between rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-base font-bold text-ink">{c.name}</h3>
                       <Badge tone={c.isActive ? "success" : "neutral"}>
-                        {c.isActive ? "Active" : "Inactive"}
+                        {c.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                       </Badge>
                     </div>
                     <p className="mt-1.5 text-xs text-ink-muted">
@@ -618,7 +621,7 @@ export function ProductManagementClient() {
                         }}
                         className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                       >
-                        Edit Category
+                        {ui("operations.editCategory")}
                       </button>
                     </div>
                   ) : null}
@@ -631,73 +634,71 @@ export function ProductManagementClient() {
 
       {/* Product Modal */}
       {productModalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-lg font-bold text-ink">
-                {productModalMode === "create"
-                  ? "Create Product"
-                  : `Edit Product · ${editingProduct?.sku}`}
-              </h2>
+        <ModalDialog labelledBy="ProductManagementClient-title-1" onDismiss={() => setProductModalMode(null)} className="vv-dialog max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-lg font-bold text-ink" id="ProductManagementClient-title-1">
+              {productModalMode === "create"
+                ? "Create Product"
+                : `Edit Product · ${editingProduct?.sku}`}
+            </h2>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={() => setProductModalMode(null)}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              ✕
+            </button>
+          </div>
+          <form onSubmit={handleProductSubmit} className="mt-5 space-y-5">
+            <ProductFormFields
+              form={productForm}
+              onChange={setProductForm}
+              categories={categories}
+              branches={branches}
+              isBusinessWide={permissions.isBusinessWide}
+              disabled={submitting}
+            />
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
               <button
                 type="button"
                 onClick={() => setProductModalMode(null)}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
               >
-                ✕
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-60"
+              >
+                {submitting ? ui("common.saving") : "Save Product"}
               </button>
             </div>
-            <form onSubmit={handleProductSubmit} className="mt-5 space-y-5">
-              <ProductFormFields
-                form={productForm}
-                onChange={setProductForm}
-                categories={categories}
-                branches={branches}
-                isBusinessWide={permissions.isBusinessWide}
-                disabled={submitting}
-              />
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setProductModalMode(null)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700 disabled:opacity-60"
-                >
-                  {submitting ? "Saving..." : "Save Product"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+          </form>
+        </ModalDialog>
       ) : null}
 
       {/* Category Modal */}
       {catModalMode ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-lg font-bold text-ink">
-                {catModalMode === "create" ? "Create Category" : "Edit Category"}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setCatModalMode(null)}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink">
-                  Category Name <span className="text-danger-600">*</span>
-                </label>
+        <ModalDialog labelledBy="ProductManagementClient-title-2" onDismiss={() => setCatModalMode(null)} className="vv-dialog max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-lg font-bold text-ink" id="ProductManagementClient-title-2">
+              {catModalMode === "create" ? "Create Category" : ui("operations.editCategory")}
+            </h2>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={() => setCatModalMode(null)}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
+            >
+              ✕
+            </button>
+          </div>
+          <form onSubmit={handleCategorySubmit} className="mt-4 space-y-4">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">
+                  {ui("operations.categoryName")} <span className="text-danger-600">*</span>
+                </span>
                 <input
                   type="text"
                   required
@@ -705,11 +706,13 @@ export function ProductManagementClient() {
                   maxLength={100}
                   value={catForm.name}
                   onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink">Description</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.description")}</span>
                 <textarea
                   rows={2}
                   maxLength={300}
@@ -717,39 +720,39 @@ export function ProductManagementClient() {
                   onChange={(e) =>
                     setCatForm({ ...catForm, description: e.target.value })
                   }
-                  className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                  className="mt-1.5 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                 />
-              </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={Boolean(catForm.isActive)}
-                  onChange={(e) =>
-                    setCatForm({ ...catForm, isActive: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                Category Active
               </label>
-              <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setCatModalMode(null)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {submitting ? "Saving..." : "Save Category"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={Boolean(catForm.isActive)}
+                onChange={(e) =>
+                  setCatForm({ ...catForm, isActive: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-border"
+              />
+              Category Active
+            </label>
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setCatModalMode(null)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {submitting ? ui("common.saving") : "Save Category"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

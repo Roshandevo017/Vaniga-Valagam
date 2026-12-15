@@ -17,6 +17,16 @@ import kn from "../../../locales/kn.json";
 
 const DICTIONARIES = { en, ta, hi, ml, te, kn };
 
+// Only match known application messages. Never rewrite arbitrary record contents.
+const messageKeys = new Map([
+  ["common", ["requestTimedOut", "loading", "saving", "processing", "refreshing", "uploading", "submitting", "deleting"]],
+  ["validation", ["requiredField", "invalidEmail", "invalidPhone"]],
+  ["authentication", ["accessDenied", "unauthenticated"]],
+  ["statuses", ["SUCCESS", "WARNING", "INFO"]],
+  ["operations", ["actionFailed", "retry", "stockAdjustmentRecorded", "quantityMustBeAPositiveWholeNumber",
+    "onlineShopSettingsSaved", "checkoutFailed", "unableToPlaceOrder"]],
+].flatMap(([group, names]) => names.map(name => [en[group][name], group + "." + name])));
+
 function getByPath(obj, path) {
   if (!obj || !path) return undefined;
   const parts = path.split(".");
@@ -43,10 +53,12 @@ const LanguageContext = createContext({
   setLanguage: () => {},
   t: (key, varsOrFallback) =>
     typeof varsOrFallback === "string" ? varsOrFallback : key,
+  translateMessage: (message) => message,
   translateStatus: (status) => String(status || ""),
   translateRole: (role) => String(role || ""),
   formatDate: (val) => String(val || "-"),
   formatNumber: (val) => String(val ?? 0),
+  formatDecimal: (val) => Number(val).toFixed(2),
   formatCurrency: (val, currency = "INR") => `${currency} ${Number(val || 0).toFixed(2)}`,
 });
 
@@ -114,6 +126,12 @@ export function LanguageProvider({ children }) {
     [language]
   );
 
+  const translateMessage = useCallback((message) => {
+    if (typeof message !== "string") return message;
+    const key = messageKeys.get(message);
+    return key ? t(key, message) : message;
+  }, [t]);
+
   const translateStatus = useCallback(
     (status) => {
       const code = String(status || "").trim().toUpperCase();
@@ -160,6 +178,11 @@ export function LanguageProvider({ children }) {
     [currentLanguage.locale]
   );
 
+  const formatDecimal = useMemo(() => new Intl.NumberFormat(currentLanguage.locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format, [currentLanguage.locale]);
+
   const formatCurrency = useCallback(
     (val, currency = "INR") => {
       const num = Number(val ?? 0);
@@ -184,10 +207,12 @@ export function LanguageProvider({ children }) {
       mounted,
       setLanguage,
       t,
+      translateMessage,
       translateStatus,
       translateRole,
       formatDate,
       formatNumber,
+      formatDecimal,
       formatCurrency,
     }),
     [
@@ -196,10 +221,12 @@ export function LanguageProvider({ children }) {
       mounted,
       setLanguage,
       t,
+      translateMessage,
       translateStatus,
       translateRole,
       formatDate,
       formatNumber,
+      formatDecimal,
       formatCurrency,
     ]
   );

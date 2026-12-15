@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -8,9 +10,10 @@ import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 const INPUT_CLASS =
-  "mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
+  "mt-1.5 w-full rounded-[var(--radius-md)] border border-border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-subtle shadow-xs transition-colors focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20";
 
 export function PurchaseManagementClient() {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [orders, setOrders] = useState([]);
   const [branches, setBranches] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -225,48 +228,48 @@ export function PurchaseManagementClient() {
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Total Purchases</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.totalOrders}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Pending Approval</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("landing.public.pending")}</p>
           <p className="mt-1 text-2xl font-bold text-brand-700">{summary.pendingApproval}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Awaiting Receiving</p>
           <p className="mt-1 text-2xl font-bold text-ink">{summary.awaitingReceiving}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">Outstanding Payable</p>
           <p className="mt-1 text-2xl font-bold text-danger-700">
-            {Number(summary.totalOutstanding || 0).toFixed(2)}
+            {formatDecimal(Number(summary.totalOutstanding || 0))}
           </p>
         </div>
       </div>
 
       {/* Filters & Create */}
-      <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs md:grid-cols-4">
-        <input
+      <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+        <input aria-label="Search PO #, ref #, supplier..."
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search PO #, ref #, supplier..."
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
         />
-        <select
+        <select aria-label={ui("operations.allStatuses")}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
         >
-          <option value="ALL">All Statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="SUBMITTED">Submitted</option>
-          <option value="APPROVED">Approved</option>
+          <option value="ALL">{ui("operations.allStatuses")}</option>
+          <option value="DRAFT">{ui("statuses.DRAFT")}</option>
+          <option value="SUBMITTED">{ui("operations.submitted")}</option>
+          <option value="APPROVED">{ui("operations.approved")}</option>
           <option value="PARTIALLY_RECEIVED">Partially Received</option>
-          <option value="RECEIVED">Received</option>
-          <option value="CANCELLED">Cancelled</option>
+          <option value="RECEIVED">{ui("operations.received")}</option>
+          <option value="CANCELLED">{ui("statuses.CANCELLED")}</option>
         </select>
         <select
           value={paymentFilter}
@@ -274,9 +277,9 @@ export function PurchaseManagementClient() {
           className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
         >
           <option value="ALL">All Payment Statuses</option>
-          <option value="UNPAID">Unpaid</option>
-          <option value="PARTIAL">Partial</option>
-          <option value="PAID">Paid</option>
+          <option value="UNPAID">{ui("operations.unpaid")}</option>
+          <option value="PARTIAL">{ui("operations.partial")}</option>
+          <option value="PAID">{ui("operations.paid")}</option>
         </select>
         {permissions.canCreate ? (
           <button
@@ -284,7 +287,7 @@ export function PurchaseManagementClient() {
             onClick={openCreateModal}
             className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-brand-700"
           >
-            + New Purchase Order
+            + {ui("operations.newPurchaseOrder")}
           </button>
         ) : null}
       </div>
@@ -300,17 +303,17 @@ export function PurchaseManagementClient() {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
-          <div className="overflow-x-auto">
+        <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
+          <div tabIndex={0} className="overflow-x-auto">
             <table className="min-w-full divide-y divide-border text-left text-sm">
               <thead className="bg-surface-muted/60 text-xs font-semibold uppercase tracking-wide text-ink-muted">
                 <tr>
-                  <th className="px-5 py-3.5">PO Number</th>
-                  <th className="px-5 py-3.5">Supplier &amp; Branch</th>
-                  <th className="px-5 py-3.5">Date</th>
-                  <th className="px-5 py-3.5">Total / Paid</th>
-                  <th className="px-5 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+                  <th scope="col" className="px-5 py-3.5">PO Number</th>
+                  <th scope="col" className="px-5 py-3.5">Supplier &amp; Branch</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.date")}</th>
+                  <th scope="col" className="px-5 py-3.5">Total / Paid</th>
+                  <th scope="col" className="px-5 py-3.5">{ui("operations.status")}</th>
+                  <th scope="col" className="px-5 py-3.5 text-right">{ui("common.actions")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -336,14 +339,14 @@ export function PurchaseManagementClient() {
                       </div>
                     </td>
                     <td className="px-5 py-4 text-xs text-ink-muted">
-                      {o.purchaseDate ? new Date(o.purchaseDate).toLocaleDateString() : "—"}
+                      {o.purchaseDate ? new Date(o.purchaseDate).toLocaleDateString(uiLanguage.locale) : "—"}
                     </td>
                     <td className="px-5 py-4 text-xs">
                       <div className="font-bold text-ink">
-                        {Number(o.totalAmount || 0).toFixed(2)}
+                        {formatDecimal(Number(o.totalAmount || 0))}
                       </div>
                       <div className="text-ink-muted">
-                        Paid: {Number(o.paidAmount || 0).toFixed(2)}
+                        {ui("operations.paid")}: {formatDecimal(Number(o.paidAmount || 0))}
                       </div>
                     </td>
                     <td className="px-5 py-4">
@@ -357,7 +360,7 @@ export function PurchaseManagementClient() {
                                 : "brand"
                           }
                         >
-                          {o.status}
+                          {localStatus(o.status)}
                         </Badge>
                         <Badge
                           tone={
@@ -368,7 +371,7 @@ export function PurchaseManagementClient() {
                                 : "neutral"
                           }
                         >
-                          {o.paymentStatus}
+                          {localStatus(o.paymentStatus)}
                         </Badge>
                       </div>
                     </td>
@@ -377,7 +380,7 @@ export function PurchaseManagementClient() {
                         href={`/dashboard/purchases/${o.id}`}
                         className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
                       >
-                        Manage
+                        {ui("operations.manage")}
                       </Link>
                     </td>
                   </tr>
@@ -390,22 +393,27 @@ export function PurchaseManagementClient() {
 
       {/* Create Purchase Order Modal */}
       {createOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-lg font-bold text-ink">Create Purchase Order</h2>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
-              >
-                ✕
-              </button>
-            </div>
-            <form onSubmit={handleCreateSubmit} className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Supplier</label>
+        <ModalDialog labelledBy="PurchaseManagementClient-title-1" onDismiss={() => setCreateOpen(false)} className="vv-dialog max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <h2 className="text-lg font-bold text-ink" id="PurchaseManagementClient-title-1">{ui("operations.createPurchaseOrder")}</h2>
+            <button aria-label={ui("common.close")}
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="rounded-lg px-2.5 py-1 text-sm font-semibold text-ink-muted"
+            >
+              ✕
+            </button>
+          </div>
+          <form onSubmit={handleCreateSubmit} className="mt-4 space-y-4">
+            {formError && (
+              <div className="rounded-lg bg-danger-50 border border-danger-200 p-3 text-sm text-danger-700" role="alert">
+                {formError}
+              </div>
+            )}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("operations.supplier")}</span>
                   <select
                     required
                     value={form.supplierId}
@@ -418,9 +426,11 @@ export function PurchaseManagementClient() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">Branch</label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">{ui("dashboard.branchFilter")}</span>
                   <select
                     required
                     value={form.branchId}
@@ -433,11 +443,13 @@ export function PurchaseManagementClient() {
                       </option>
                     ))}
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
                     Supplier Reference #
-                  </label>
+                  </span>
                   <input
                     type="text"
                     maxLength={80}
@@ -448,11 +460,13 @@ export function PurchaseManagementClient() {
                     placeholder="e.g., INV-2026-009"
                     className={INPUT_CLASS}
                   />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Order Discount
-                  </label>
+                </label>
+              </div>
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink">
+                    {ui("operations.orderDiscount")}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -463,132 +477,170 @@ export function PurchaseManagementClient() {
                     }
                     className={INPUT_CLASS}
                   />
-                </div>
+                </label>
               </div>
+            </div>
 
-              {/* Line Items */}
-              <div className="space-y-2 rounded-xl border border-border bg-surface-muted/40 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase text-ink">Line Items</span>
-                  <button
-                    type="button"
-                    onClick={addLineItem}
-                    className="rounded-lg border border-border bg-surface px-3 py-1 text-xs font-semibold text-brand-700"
-                  >
-                    + Add Product
-                  </button>
+            {/* Line Items */}
+            <div className="space-y-2.5 rounded-xl border border-border bg-surface-muted/40 p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase text-ink">Line Items</span>
+                <button
+                  type="button"
+                  onClick={addLineItem}
+                  className="rounded-lg border border-border bg-surface px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+                >
+                  + {ui("operations.addProduct")}
+                </button>
+              </div>
+              {form.items.length === 0 ? (
+                <p className="text-xs text-ink-muted italic py-2 text-center">
+                  No items added yet. Click "+ Add Product" to add line items.
+                </p>
+              ) : (
+                <div className="hidden sm:grid grid-cols-12 gap-2 text-[11px] font-semibold text-ink-muted uppercase px-1">
+                  <span className="col-span-4">{ui("operations.product")}</span>
+                  <span className="col-span-2">{ui("operations.quantity")}</span>
+                  <span className="col-span-2">Unit Cost (₹)</span>
+                  <span className="col-span-2">Tax Rate (%)</span>
+                  <span className="col-span-2 text-right">{ui("operations.action")}</span>
                 </div>
-                {form.items.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className="grid gap-2 rounded-lg border border-border bg-surface p-2.5 sm:grid-cols-6"
-                  >
-                    <select
-                      value={item.productId}
-                      onChange={(e) => updateLineItem(idx, "productId", e.target.value)}
-                      className="rounded-lg border border-border px-2 py-1.5 text-xs sm:col-span-2"
-                    >
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.sku} · {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      required
-                      value={item.quantityOrdered}
-                      onChange={(e) =>
-                        updateLineItem(idx, "quantityOrdered", Number(e.target.value) || 1)
-                      }
-                      placeholder="Qty"
-                      className="rounded-lg border border-border px-2 py-1.5 text-xs"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      required
-                      value={item.unitCost}
-                      onChange={(e) =>
-                        updateLineItem(idx, "unitCost", Number(e.target.value) || 0)
-                      }
-                      placeholder="Unit Cost"
-                      className="rounded-lg border border-border px-2 py-1.5 text-xs"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="0.01"
-                      value={item.taxRate}
-                      onChange={(e) => updateLineItem(idx, "taxRate", e.target.value)}
-                      placeholder="Tax %"
-                      className="rounded-lg border border-border px-2 py-1.5 text-xs"
-                    />
+              )}
+              {form.items.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="grid gap-2 rounded-lg border border-border bg-surface p-3 sm:grid-cols-12 items-center"
+                >
+                  <div className="sm:col-span-4">
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-medium text-ink-muted sm:hidden">{ui("operations.product")}</span>
+                      <select
+                        value={item.productId}
+                        onChange={(e) => updateLineItem(idx, "productId", e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none"
+                      >
+                        <option value="" disabled>Select Product...</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.sku} · {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-medium text-ink-muted sm:hidden">{ui("operations.quantity")}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        required
+                        value={item.quantityOrdered}
+                        onChange={(e) =>
+                          updateLineItem(idx, "quantityOrdered", Number(e.target.value) || 1)
+                        }
+                        placeholder="Qty (e.g. 10)"
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-medium text-ink-muted sm:hidden">Unit Cost (₹)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        required
+                        value={item.unitCost}
+                        onChange={(e) =>
+                          updateLineItem(idx, "unitCost", Number(e.target.value) || 0)
+                        }
+                        placeholder="Cost (₹)"
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block min-w-0">
+                      <span className="block text-[11px] font-medium text-ink-muted sm:hidden">Tax Rate (%)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        value={item.taxRate}
+                        onChange={(e) => updateLineItem(idx, "taxRate", e.target.value)}
+                        placeholder="Tax % (e.g. 18)"
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                  <div className="sm:col-span-2 flex items-center justify-end">
                     <button
                       type="button"
                       onClick={() => removeLineItem(idx)}
-                      className="rounded-lg border border-border px-2 py-1.5 text-xs font-semibold text-danger-700"
+                      className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-danger-700 hover:bg-danger-50 transition"
                     >
-                      Remove
+                      {ui("operations.remove")}
                     </button>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
+            </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/30 px-4 py-3 text-xs">
-                <span>Subtotal: {previewTotals.subtotal.toFixed(2)}</span>
-                <span>Discount: {previewTotals.discount.toFixed(2)}</span>
-                <span>Tax: {previewTotals.tax.toFixed(2)}</span>
-                <span className="text-sm font-bold text-ink">
-                  Total: {previewGrandTotal.toFixed(2)}
-                </span>
-              </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-muted/30 px-4 py-3 text-xs">
+              <span>{ui("operations.subtotal")}: {formatDecimal(previewTotals.subtotal)}</span>
+              <span>{ui("operations.discount")}: {formatDecimal(previewTotals.discount)}</span>
+              <span>{ui("operations.tax")}: {formatDecimal(previewTotals.tax)}</span>
+              <span className="text-sm font-bold text-ink">
+                {ui("operations.total")}: {formatDecimal(previewGrandTotal)}
+              </span>
+            </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-ink">Notes</label>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink">{ui("operations.notes")}</span>
                 <textarea
                   rows={2}
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                   className={INPUT_CLASS}
                 />
-              </div>
-
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  checked={Boolean(form.submitImmediately)}
-                  onChange={(e) =>
-                    setForm({ ...form, submitImmediately: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-border"
-                />
-                Submit for approval immediately
               </label>
+            </div>
 
-              <div className="flex justify-end gap-3 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting || form.items.length === 0}
-                  className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {submitting ? "Creating..." : "Create Purchase Order"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={Boolean(form.submitImmediately)}
+                onChange={(e) =>
+                  setForm({ ...form, submitImmediately: e.target.checked })
+                }
+                className="h-4 w-4 rounded border-border"
+              />
+              Submit for approval immediately
+            </label>
+
+            <div className="flex justify-end gap-3 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting || form.items.length === 0}
+                className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white"
+              >
+                {submitting ? "Creating..." : ui("operations.createPurchaseOrder")}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
     </div>
   );

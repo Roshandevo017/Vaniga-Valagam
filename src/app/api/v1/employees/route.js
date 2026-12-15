@@ -72,7 +72,7 @@ export async function POST(request) {
 
   const validation = validateEmployeeCreatePayload(body);
   if (!validation.valid) {
-    return apiError("VALIDATION_ERROR", validation.message, 422);
+    return apiError("VALIDATION_ERROR", validation.errors, 422);
   }
 
   const allowedRoles = getAllowedRoleCodesForCaller(session.user.role);

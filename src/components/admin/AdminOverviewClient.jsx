@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
@@ -7,14 +8,8 @@ import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { CardSkeleton, InlineLoadingBar } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
-function formatMoney(v) {
-  return `₹${Number(v || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export function AdminOverviewClient() {
+  const { currentLanguage: uiLanguage, t: ui, translateStatus: localStatus, formatCurrency: formatMoney } = useTranslation();
   const flash = useFlash();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,7 +54,7 @@ export function AdminOverviewClient() {
     return (
       <div className="flex items-center justify-end">
         <button type="button" onClick={load} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white">
-          Retry
+          {ui("operations.retry")}
         </button>
       </div>
     );
@@ -77,53 +72,53 @@ export function AdminOverviewClient() {
         </div>
       ) : null}
       {/* Row 1: Business & User Statistics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">Total Businesses</div>
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">{ui("operations.totalBusinesses")}</div>
           <div className="mt-2 text-2xl font-extrabold text-ink">{s.totalBusinesses ?? 0}</div>
           <div className="mt-1 text-xs text-ink-muted">
-            {s.activeBusinesses ?? 0} active &bull; {s.suspendedBusinesses ?? 0} suspended &bull; {s.trialBusinesses ?? 0} trial
+            {s.activeBusinesses ?? 0} {ui("statuses.ACTIVE")} • {s.suspendedBusinesses ?? 0} {ui("statuses.SUSPENDED")} • {s.trialBusinesses ?? 0} {ui("statuses.TRIAL")}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">Users, Customers &amp; Branches</div>
-          <div className="mt-2 text-2xl font-extrabold text-ink">{s.totalUsers ?? 0} users</div>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">{ui("operations.usersCustomersBranches")}</div>
+          <div className="mt-2 text-2xl font-extrabold text-ink">{s.totalUsers ?? 0} {ui("navigation.items.users")}</div>
           <div className="mt-1 text-xs text-ink-muted">
-            {s.totalCustomers ?? 0} customers &bull; {s.totalBranches ?? 0} branches
+            {s.totalCustomers ?? 0} {ui("navigation.items.customers")} • {s.totalBranches ?? 0} branches
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">Verified SaaS Revenue</div>
-          <div className="mt-2 text-2xl font-extrabold text-emerald-700">{formatMoney(s.totalRevenue)}</div>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">{ui("operations.verifiedSaaSRevenue")}</div>
+          <div className="mt-2 text-2xl font-extrabold text-success">{formatMoney(s.totalRevenue)}</div>
           <div className="mt-1 text-xs text-ink-muted">
-            {s.activeSubscriptions ?? 0} active plans &bull; {s.failedPayments ?? 0} failed payments
+            {s.activeSubscriptions ?? 0} {ui("statuses.ACTIVE")} {ui("operations.plans")} &bull; {s.failedPayments ?? 0} {ui("billing.failedPayments")}
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">Expiring in 7 Days</div>
-          <div className="mt-2 text-2xl font-extrabold text-amber-700">{s.expiringIn7Days ?? 0}</div>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">{ui("operations.expiringIn7Days")}</div>
+          <div className="mt-2 text-2xl font-extrabold text-warning">{s.expiringIn7Days ?? 0}</div>
           <div className="mt-1 text-xs text-ink-muted">
             <Link href="/admin/subscriptions" className="font-semibold text-brand-700 hover:underline">
-              Review expiry alerts &rarr;
+              {ui("operations.expiryAlerts")} &rarr;
             </Link>
           </div>
         </div>
       </div>
 
       {/* Row 2: Charts */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs lg:col-span-2">
-          <h2 className="text-base font-bold text-ink">Business Registration Trends</h2>
-          <p className="text-xs text-ink-subtle">Daily business signups (Last 7 days)</p>
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] xl:col-span-2">
+          <h2 className="text-base font-bold text-ink">{ui("operations.businessRegistrationTrends")}</h2>
+          <p className="text-xs text-ink-subtle">{ui("superAdmin.dailySignupsSubtitle")}</p>
           {(charts.registrationTrends || []).length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed border-border p-8 text-center text-xs text-ink-subtle">
               No business registrations recorded yet.
             </div>
           ) : (
-            <div className="mt-4 flex h-40 items-end gap-2 overflow-x-auto pb-2">
+            <div className="mt-4 flex min-h-40 items-end gap-2 overflow-x-auto pb-2">
               {charts.registrationTrends.map((t) => {
                 const pct = Math.max(10, Math.round((t.count / maxTrend) * 100));
                 return (
@@ -140,12 +135,12 @@ export function AdminOverviewClient() {
           )}
         </div>
 
-        <div className="space-y-4 rounded-2xl border border-border bg-surface p-5 shadow-xs">
+        <div className="space-y-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
           <h2 className="text-base font-bold text-ink">Status &amp; Plan Distribution</h2>
           <div className="space-y-2 text-xs">
             {(charts.statusDistribution || []).map((st) => (
               <div key={st.label} className="flex items-center justify-between">
-                <span className="text-ink-muted">{st.label} Businesses</span>
+                <span className="text-ink-muted">{st.label} {ui("navigation.items.businesses")}</span>
                 <span className="font-bold text-ink">{st.count}</span>
               </div>
             ))}
@@ -163,13 +158,13 @@ export function AdminOverviewClient() {
             )}
           </div>
           <div className="border-t border-border pt-3 space-y-1.5 text-xs">
-            <div className="font-semibold text-ink-subtle uppercase text-[10px]">Payment Summary</div>
+            <div className="font-semibold text-ink-subtle uppercase text-[10px]">{ui("operations.paymentSummary")}</div>
             {(charts.paymentSummary || []).length === 0 ? (
               <p className="text-ink-subtle">No payment records.</p>
             ) : (
               charts.paymentSummary.map((p) => (
                 <div key={p.status} className="flex items-center justify-between">
-                  <span className="text-ink-muted">{p.status} ({p.count})</span>
+                  <span className="text-ink-muted">{localStatus(p.status)} ({p.count})</span>
                   <span className="font-bold text-ink">{formatMoney(p.amount)}</span>
                 </div>
               ))
@@ -179,7 +174,7 @@ export function AdminOverviewClient() {
       </div>
 
       {/* Row 3: Latest 10 Administrative Actions */}
-      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+      <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 className="text-base font-bold text-ink">Recent Administrative Activity (Latest 10)</h2>
           <Link href="/admin/activity" className="text-xs font-semibold text-brand-700 hover:underline">
@@ -189,11 +184,11 @@ export function AdminOverviewClient() {
         <table className="min-w-full divide-y divide-border text-left text-xs">
           <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
             <tr>
-              <th className="px-4 py-3">Admin</th>
-              <th className="px-4 py-3">Action</th>
-              <th className="px-4 py-3">Affected Business</th>
-              <th className="px-4 py-3">Date &amp; Time</th>
-              <th className="px-4 py-3">Status</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.admin")}</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.action")}</th>
+              <th scope="col" className="px-4 py-3">Affected Business</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.dateTime")}</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -209,9 +204,9 @@ export function AdminOverviewClient() {
                   <td className="px-4 py-3 font-medium text-ink">{log.actor?.fullName || "Super Admin"}</td>
                   <td className="px-4 py-3 font-mono font-semibold text-brand-700">{log.action}</td>
                   <td className="px-4 py-3 text-ink-muted">{log.businessName || "-"}</td>
-                  <td className="px-4 py-3 text-ink-subtle">{new Date(log.createdAt).toLocaleString()}</td>
+                  <td className="px-4 py-3 text-ink-subtle">{new Date(log.createdAt).toLocaleString(uiLanguage.locale)}</td>
                   <td className="px-4 py-3">
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-700">
+                    <span className="rounded-full bg-success-50 px-2 py-0.5 font-semibold text-success">
                       {log.result || "SUCCESS"}
                     </span>
                   </td>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -24,6 +25,7 @@ const GST_NAV_ITEMS = [
 ];
 
 export function GstHubClient({ initialSection = "overview" }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [report, setReport] = useState(null);
   const [hsnData, setHsnData] = useState({ hsnSacList: [], rateList: [] });
   const [complianceRecords, setComplianceRecords] = useState([]);
@@ -284,13 +286,13 @@ export function GstHubClient({ initialSection = "overview" }) {
       </div>
 
       {/* Filters */}
-      <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs sm:grid-cols-5">
-        <select
+      <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
+        <select aria-label={ui("navigation.workspace.allBranches")}
           value={branchFilter}
           onChange={(e) => setBranchFilter(e.target.value)}
           className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
         >
-          <option value="all">All Branches</option>
+          <option value="all">{ui("navigation.workspace.allBranches")}</option>
           {(report?.branches || []).map((b) => (
             <option key={b.id} value={b.id}>
               {b.code} · {b.name}
@@ -343,24 +345,22 @@ export function GstHubClient({ initialSection = "overview" }) {
             </div>
           ) : null}
           {/* Summary KPIs */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="vv-metrics">
             <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
               <p className="text-xs font-semibold text-ink-muted">Output Tax Liability</p>
               <p className="mt-1 text-2xl font-extrabold text-ink">
-                ₹{Number(out.totalTaxAmount || 0).toFixed(2)}
+                ₹{formatDecimal(Number(out.totalTaxAmount || 0))}
               </p>
               <p className="mt-1 text-[11px] text-ink-subtle">
-                CGST ₹{Number(out.cgstAmount || 0).toFixed(2)} · SGST ₹{Number(out.sgstAmount || 0).toFixed(2)} · IGST ₹{Number(out.igstAmount || 0).toFixed(2)}
+                CGST ₹{formatDecimal(Number(out.cgstAmount || 0))} · SGST ₹{formatDecimal(Number(out.sgstAmount || 0))} · IGST ₹{formatDecimal(Number(out.igstAmount || 0))}
               </p>
             </div>
             <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
               <p className="text-xs font-semibold text-ink-muted">Eligible Input Tax Credit</p>
-              <p className="mt-1 text-2xl font-extrabold text-emerald-600">
-                ₹{(
-                  Number(itc.eligibleCgst || 0) +
+              <p className="mt-1 text-2xl font-extrabold text-success">
+                ₹{formatDecimal(Number(itc.eligibleCgst || 0) +
                   Number(itc.eligibleSgst || 0) +
-                  Number(itc.eligibleIgst || 0)
-                ).toFixed(2)}
+                  Number(itc.eligibleIgst || 0))}
               </p>
               <p className="mt-1 text-[11px] text-ink-subtle">
                 2B Matched: {itc.gstr2bMatchedCount || 0} · Ineligible/Blocked: {itc.ineligibleCount || 0}
@@ -369,12 +369,10 @@ export function GstHubClient({ initialSection = "overview" }) {
             <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
               <p className="text-xs font-semibold text-ink-muted">Net GSTR-3B Cash Payable</p>
               <p className="mt-1 text-2xl font-extrabold text-brand-700">
-                ₹{(
-                  Number(net3b.igstPayable || 0) +
+                ₹{formatDecimal(Number(net3b.igstPayable || 0) +
                   Number(net3b.cgstPayable || 0) +
                   Number(net3b.sgstPayable || 0) +
-                  Number(net3b.cessPayable || 0)
-                ).toFixed(2)}
+                  Number(net3b.cessPayable || 0))}
               </p>
               <p className="mt-1 text-[11px] text-ink-subtle">
                 After eligible ITC offset
@@ -431,7 +429,7 @@ export function GstHubClient({ initialSection = "overview" }) {
                 <form onSubmit={handleAddHsn} className="space-y-3 rounded-2xl border border-border bg-surface p-5 shadow-xs">
                   <h3 className="text-sm font-bold text-ink">Add HSN / SAC Master</h3>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <input
+                    <input aria-label="HSN/SAC (4-8 digits)"
                       type="text"
                       required
                       value={hsnForm.code}
@@ -448,12 +446,12 @@ export function GstHubClient({ initialSection = "overview" }) {
                       <option value="SERVICES">Services (SAC)</option>
                     </select>
                   </div>
-                  <input
+                  <input aria-label={ui("operations.description")}
                     type="text"
                     required
                     value={hsnForm.description}
                     onChange={(e) => setHsnForm({ ...hsnForm, description: e.target.value })}
-                    placeholder="Description"
+                    placeholder={ui("operations.description")}
                     className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
                   />
                   <button type="submit" disabled={saving} className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">
@@ -466,7 +464,7 @@ export function GstHubClient({ initialSection = "overview" }) {
                 <form onSubmit={handleAddRate} className="space-y-3 rounded-2xl border border-border bg-surface p-5 shadow-xs">
                   <h3 className="text-sm font-bold text-ink">Add Effective-Dated GST Rate Slab</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <input
+                    <input aria-label="HSN/SAC Code"
                       type="text"
                       required
                       value={rateForm.hsnSacCode}
@@ -511,17 +509,17 @@ export function GstHubClient({ initialSection = "overview" }) {
                 <h3 className="mb-3 text-sm font-bold text-ink">
                   Configured HSN/SAC ({hsnData.hsnSacList.length}) &amp; Effective Rates ({hsnData.rateList.length})
                 </h3>
-                <div className="overflow-x-auto text-xs">
+                <div tabIndex={0} className="overflow-x-auto text-xs">
                   <table className="min-w-full divide-y divide-border text-left">
                     <thead className="text-ink-muted uppercase">
                       <tr>
-                        <th className="py-2 pr-3">HSN/SAC</th>
-                        <th className="py-2 pr-3">CGST</th>
-                        <th className="py-2 pr-3">SGST</th>
-                        <th className="py-2 pr-3">IGST</th>
-                        <th className="py-2 pr-3">Cess</th>
-                        <th className="py-2 pr-3">RCM</th>
-                        <th className="py-2">Effective From</th>
+                        <th scope="col" className="py-2 pr-3">HSN/SAC</th>
+                        <th scope="col" className="py-2 pr-3">CGST</th>
+                        <th scope="col" className="py-2 pr-3">SGST</th>
+                        <th scope="col" className="py-2 pr-3">IGST</th>
+                        <th scope="col" className="py-2 pr-3">Cess</th>
+                        <th scope="col" className="py-2 pr-3">RCM</th>
+                        <th scope="col" className="py-2">Effective From</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border/60">
@@ -532,8 +530,8 @@ export function GstHubClient({ initialSection = "overview" }) {
                           <td className="py-2 pr-3">{r.sgstRate}%</td>
                           <td className="py-2 pr-3">{r.igstRate}%</td>
                           <td className="py-2 pr-3">{r.cessRate}%</td>
-                          <td className="py-2 pr-3">{r.isReverseCharge ? "Yes" : "No"}</td>
-                          <td className="py-2">{new Date(r.effectiveFrom).toLocaleDateString()}</td>
+                          <td className="py-2 pr-3">{r.isReverseCharge ? ui("common.yes") : ui("common.no")}</td>
+                          <td className="py-2">{new Date(r.effectiveFrom).toLocaleDateString(uiLanguage.locale)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -562,19 +560,19 @@ export function GstHubClient({ initialSection = "overview" }) {
           {(initialSection === "overview" || initialSection === "sales-register" || initialSection === "reports") ? (
             <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
               <h2 className="mb-3 text-base font-bold text-ink">Sales GST Register ({(report?.salesRegister || []).length})</h2>
-              <div className="overflow-x-auto text-xs">
+              <div tabIndex={0} className="overflow-x-auto text-xs">
                 <table className="min-w-full divide-y divide-border text-left">
                   <thead className="text-ink-muted uppercase">
                     <tr>
-                      <th className="py-2 pr-3">Invoice</th>
-                      <th className="py-2 pr-3">Supplier GSTIN</th>
-                      <th className="py-2 pr-3">Place of Supply</th>
-                      <th className="py-2 pr-3">Type</th>
-                      <th className="py-2 pr-3 text-right">Taxable</th>
-                      <th className="py-2 pr-3 text-right">CGST</th>
-                      <th className="py-2 pr-3 text-right">SGST</th>
-                      <th className="py-2 pr-3 text-right">IGST</th>
-                      <th className="py-2 text-right">Total</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.invoice")}</th>
+                      <th scope="col" className="py-2 pr-3">Supplier GSTIN</th>
+                      <th scope="col" className="py-2 pr-3">Place of Supply</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.type")}</th>
+                      <th scope="col" className="py-2 pr-3 text-right">{ui("operations.taxable")}</th>
+                      <th scope="col" className="py-2 pr-3 text-right">CGST</th>
+                      <th scope="col" className="py-2 pr-3 text-right">SGST</th>
+                      <th scope="col" className="py-2 pr-3 text-right">IGST</th>
+                      <th scope="col" className="py-2 text-right">{ui("operations.total")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -584,11 +582,11 @@ export function GstHubClient({ initialSection = "overview" }) {
                         <td className="py-2 pr-3 font-mono">{s.supplierGstin || "—"}</td>
                         <td className="py-2 pr-3">{s.placeOfSupplyState || "—"}</td>
                         <td className="py-2 pr-3">{s.supplyType}</td>
-                        <td className="py-2 pr-3 text-right">{Number(s.taxableAmount || 0).toFixed(2)}</td>
-                        <td className="py-2 pr-3 text-right">{Number(s.cgstAmount || 0).toFixed(2)}</td>
-                        <td className="py-2 pr-3 text-right">{Number(s.sgstAmount || 0).toFixed(2)}</td>
-                        <td className="py-2 pr-3 text-right">{Number(s.igstAmount || 0).toFixed(2)}</td>
-                        <td className="py-2 text-right font-semibold">{Number(s.totalAmount || 0).toFixed(2)}</td>
+                        <td className="py-2 pr-3 text-right">{formatDecimal(Number(s.taxableAmount || 0))}</td>
+                        <td className="py-2 pr-3 text-right">{formatDecimal(Number(s.cgstAmount || 0))}</td>
+                        <td className="py-2 pr-3 text-right">{formatDecimal(Number(s.sgstAmount || 0))}</td>
+                        <td className="py-2 pr-3 text-right">{formatDecimal(Number(s.igstAmount || 0))}</td>
+                        <td className="py-2 text-right font-semibold">{formatDecimal(Number(s.totalAmount || 0))}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -603,18 +601,18 @@ export function GstHubClient({ initialSection = "overview" }) {
               <h2 className="mb-3 text-base font-bold text-ink">
                 Input Tax Credit (ITC) &amp; GSTR-2B Reconciliation ({(report?.itcEntries || []).length})
               </h2>
-              <div className="overflow-x-auto text-xs">
+              <div tabIndex={0} className="overflow-x-auto text-xs">
                 <table className="min-w-full divide-y divide-border text-left">
                   <thead className="text-ink-muted uppercase">
                     <tr>
-                      <th className="py-2 pr-3">Invoice</th>
-                      <th className="py-2 pr-3">Supplier GSTIN</th>
-                      <th className="py-2 pr-3">Period</th>
-                      <th className="py-2 pr-3 text-right">Taxable</th>
-                      <th className="py-2 pr-3 text-right">ITC (C+S+I)</th>
-                      <th className="py-2 pr-3">Eligibility</th>
-                      <th className="py-2 pr-3">GSTR-2B</th>
-                      {canManage ? <th className="py-2 text-right">Actions</th> : null}
+                      <th scope="col" className="py-2 pr-3">{ui("operations.invoice")}</th>
+                      <th scope="col" className="py-2 pr-3">Supplier GSTIN</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.period")}</th>
+                      <th scope="col" className="py-2 pr-3 text-right">{ui("operations.taxable")}</th>
+                      <th scope="col" className="py-2 pr-3 text-right">ITC (C+S+I)</th>
+                      <th scope="col" className="py-2 pr-3">Eligibility</th>
+                      <th scope="col" className="py-2 pr-3">GSTR-2B</th>
+                      {canManage ? <th scope="col" className="py-2 text-right">{ui("common.actions")}</th> : null}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -623,9 +621,9 @@ export function GstHubClient({ initialSection = "overview" }) {
                         <td className="py-2 pr-3 font-mono font-semibold">{e.invoiceNumber}</td>
                         <td className="py-2 pr-3 font-mono">{e.supplierGstin || "Missing"}</td>
                         <td className="py-2 pr-3">{e.itcPeriod}</td>
-                        <td className="py-2 pr-3 text-right">{Number(e.taxableAmount || 0).toFixed(2)}</td>
+                        <td className="py-2 pr-3 text-right">{formatDecimal(Number(e.taxableAmount || 0))}</td>
                         <td className="py-2 pr-3 text-right">
-                          {(Number(e.cgstAmount || 0) + Number(e.sgstAmount || 0) + Number(e.igstAmount || 0)).toFixed(2)}
+                          {formatDecimal(Number(e.cgstAmount || 0) + Number(e.sgstAmount || 0) + Number(e.igstAmount || 0))}
                         </td>
                         <td className="py-2 pr-3">
                           <Badge tone={e.eligibilityStatus === "ELIGIBLE" ? "success" : "warning"}>
@@ -708,15 +706,15 @@ export function GstHubClient({ initialSection = "overview" }) {
                 ) : null}
               </div>
 
-              <div className="overflow-x-auto text-xs">
+              <div tabIndex={0} className="overflow-x-auto text-xs">
                 <table className="min-w-full divide-y divide-border text-left">
                   <thead className="text-ink-muted uppercase">
                     <tr>
-                      <th className="py-2 pr-3">Type</th>
-                      <th className="py-2 pr-3">GSTIN</th>
-                      <th className="py-2 pr-3">Period</th>
-                      <th className="py-2 pr-3">Status</th>
-                      <th className="py-2">Notes</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.type")}</th>
+                      <th scope="col" className="py-2 pr-3">GSTIN</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.period")}</th>
+                      <th scope="col" className="py-2 pr-3">{ui("operations.status")}</th>
+                      <th scope="col" className="py-2">{ui("operations.notes")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
@@ -727,7 +725,7 @@ export function GstHubClient({ initialSection = "overview" }) {
                         <td className="py-2 pr-3">{rec.periodKey || "—"}</td>
                         <td className="py-2 pr-3">
                           <Badge tone={rec.status === "SUBMITTED" ? "success" : "neutral"}>
-                            {rec.status}
+                            {localStatus(rec.status)}
                           </Badge>
                         </td>
                         <td className="py-2 text-ink-muted">{rec.errorMessage || "Ready"}</td>

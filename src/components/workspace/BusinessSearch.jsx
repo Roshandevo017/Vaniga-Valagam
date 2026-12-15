@@ -1,6 +1,9 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+
 export function BusinessSearch({ value, onChange, inputRef }) {
+  const { t } = useTranslation();
   return (
     <div className="relative">
       <svg
@@ -19,16 +22,19 @@ export function BusinessSearch({ value, onChange, inputRef }) {
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder="Search businesses..."
-        aria-label="Search businesses"
-        className="w-full rounded-lg border border-border bg-surface-muted py-1.5 pr-7 pl-8 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:bg-surface focus:outline-none"
+        placeholder={t("navigation.workspace.searchBusinesses")}
+        aria-label={t("navigation.workspace.searchBusinesses")}
+        className="min-h-11 w-full rounded-control border border-control-border bg-surface py-2 pr-12 pl-9 text-base text-ink"
       />
       {value ? (
         <button
           type="button"
-          onClick={() => onChange("")}
-          aria-label="Clear search"
-          className="absolute top-1/2 right-2 -translate-y-1/2 text-xs text-ink-subtle hover:text-ink"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+          aria-label={t("navigation.workspace.clearSearch")}
+          className="absolute top-1/2 right-0 size-11 -translate-y-1/2 text-xl text-ink-subtle hover:text-ink"
         >
           &times;
         </button>

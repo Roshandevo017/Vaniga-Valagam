@@ -4,7 +4,12 @@ import { NextResponse } from "next/server";
 import { AUTH_CONFIG } from "./config";
 import { signSessionToken, verifySessionToken } from "./crypto";
 import { getDefaultRouteForRole, USER_ROLES } from "./rbac";
-import { isSessionRevoked, resolveAuthContextByUid, resolveImpersonationContext } from "./store";
+import {
+  findUserProfileByAuthUid,
+  isSessionRevoked,
+  resolveAuthContextByUid,
+  resolveImpersonationContext,
+} from "./store";
 
 export function isBusinessWideRole(role) {
   return (
@@ -240,6 +245,40 @@ export async function getServerSession() {
         reason: payload.impersonationReason || null,
         startedAt: payload.impersonationStartedAt || null,
       },
+    };
+  }
+
+  if (payload.role === "CUSTOMER") {
+    const profile = await findUserProfileByAuthUid(payload.authUid);
+    if (!profile) {
+      return { authenticated: false, reason: "PROFILE_NOT_FOUND" };
+    }
+    if (!profile.isActive) {
+      return { authenticated: false, reason: "ACCOUNT_DISABLED" };
+    }
+    return {
+      authenticated: true,
+      isCustomer: true,
+      jti: payload.jti,
+      expiresAt: new Date(payload.exp * 1000).toISOString(),
+      redirectTo: "/customer/account",
+      user: {
+        id: profile.id,
+        authUid: profile.authUid,
+        fullName: profile.fullName,
+        email: profile.email,
+        phone: profile.phone,
+        isSuperAdmin: false,
+        role: "CUSTOMER",
+        permissions: [],
+        modulePermissions: null,
+      },
+      business: null,
+      activeBranch: null,
+      branchScope: null,
+      authorizedBranches: [],
+      authorizedBusinesses: [],
+      hasSuperAdminAccess: false,
     };
   }
 

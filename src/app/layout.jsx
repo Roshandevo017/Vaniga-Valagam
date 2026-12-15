@@ -1,44 +1,17 @@
 import localFont from "next/font/local";
+import {
+  DEFAULT_LANGUAGE,
+  DEFAULT_THEME,
+  LANGUAGE_STORAGE_KEY,
+  SUPPORTED_LANGUAGES,
+  THEME_STORAGE_KEY,
+} from "@/lib/i18n/config";
 import { MotionProvider } from "@/components/ui/MotionProvider";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import { FlashNotificationProvider } from "@/components/providers/FlashNotificationProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import "./globals.css";
-
-const plusJakarta = localFont({
-  src: [
-    {
-      path: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2",
-      weight: "200 800",
-      style: "normal",
-    },
-    {
-      path: "../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-italic.woff2",
-      weight: "200 800",
-      style: "italic",
-    },
-  ],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-});
-
-const jetbrainsMono = localFont({
-  src: [
-    {
-      path: "../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2",
-      weight: "100 800",
-      style: "normal",
-    },
-    {
-      path: "../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-italic.woff2",
-      weight: "100 800",
-      style: "italic",
-    },
-  ],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
 
 const notoMalayalam = localFont({
   src: [
@@ -76,16 +49,12 @@ export const metadata = {
 const PRE_HYDRATION_THEME_SCRIPT = `
 (function() {
   try {
-    var t = localStorage.getItem("vaniga-theme");
-    if (t === "dark") {
-      document.documentElement.classList.add("dark");
-      document.documentElement.style.colorScheme = "dark";
-    } else {
-      document.documentElement.classList.remove("dark");
-      document.documentElement.style.colorScheme = "light";
-    }
-    var l = localStorage.getItem("vaniga-language");
-    if (l && ["en","ta","hi","ml","te","kn"].indexOf(l) !== -1) {
+    var t = localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});
+    var theme = t === "dark" || t === "light" ? t : ${JSON.stringify(DEFAULT_THEME)};
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
+    var l = localStorage.getItem(${JSON.stringify(LANGUAGE_STORAGE_KEY)});
+    if (${JSON.stringify(SUPPORTED_LANGUAGES.map(({ code }) => code))}.includes(l)) {
       document.documentElement.lang = l;
     }
   } catch (e) {}
@@ -95,14 +64,14 @@ const PRE_HYDRATION_THEME_SCRIPT = `
 export default function RootLayout({ children }) {
   return (
     <html
-      lang="en"
+      lang={DEFAULT_LANGUAGE}
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} ${notoMalayalam.variable}`}
+      className={notoMalayalam.variable}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_HYDRATION_THEME_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-surface text-ink antialiased transition-colors duration-150">
+      <body className="min-h-screen bg-background text-ink antialiased">
         <ThemeProvider>
           <LanguageProvider>
             <FlashNotificationProvider>

@@ -62,19 +62,19 @@ export function Navbar() {
     <header
       className={`sticky top-0 z-40 transition-all duration-200 ${
         isScrolled
-          ? "border-b border-border bg-surface/95 shadow-[0_4px_20px_-4px_rgb(14_19_24/0.07)] backdrop-blur-md"
+          ? "border-b border-border bg-surface/95 shadow-[var(--shadow-card)] backdrop-blur-md"
           : "border-b border-transparent bg-surface/85 backdrop-blur-sm"
       }`}
     >
       <Container>
-        <div className="flex h-17 items-center justify-between gap-4">
+        <div className="flex h-16 items-center justify-between gap-4">
           {/* Brand Logo */}
           <Link
             href="#home"
             onClick={(e) => handleSectionClick(e, "#home")}
             className="group flex shrink-0 items-center gap-2.5 rounded-full py-1 pr-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
           >
-            <span className="bg-canva-gradient flex h-9.5 w-9.5 items-center justify-center rounded-xl text-white shadow-sm transition-transform duration-200 group-hover:scale-105">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white transition-colors duration-150 group-hover:bg-brand-700">
               <svg
                 className="h-5 w-5"
                 viewBox="0 0 24 24"
@@ -91,7 +91,7 @@ export function Navbar() {
               </svg>
             </span>
             <span className="flex flex-col">
-              <span className="text-base font-extrabold tracking-tight text-ink">
+              <span className="text-base font-semibold tracking-tight text-ink">
                 {t("common.appName", "Vaniga Valagam")}
               </span>
               <span className="hidden text-[11px] font-semibold text-brand-600 sm:block">
@@ -107,7 +107,7 @@ export function Navbar() {
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleSectionClick(e, link.href)}
-                className="rounded-full px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-ink-muted transition-colors duration-150 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 xl:px-3.5 xl:text-sm"
+                className="rounded-lg px-2.5 py-2 text-xs font-medium whitespace-nowrap text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 xl:px-3 xl:text-sm"
               >
                 {NAV_HREF_KEYS[link.href] ? t(NAV_HREF_KEYS[link.href], link.label) : link.label}
               </Link>
@@ -134,7 +134,7 @@ export function Navbar() {
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-border bg-surface text-ink-muted transition-colors hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 lg:hidden"
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-muted text-ink-muted transition-colors duration-150 hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 lg:hidden"
           >
             <svg
               className="h-5 w-5"

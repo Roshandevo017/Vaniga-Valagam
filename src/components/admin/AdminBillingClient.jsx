@@ -38,6 +38,7 @@ function formatDateTime(val) {
 }
 
 export function AdminBillingClient() {
+  const { t: ui } = useTranslation();
   const { t, translateStatus, formatCurrency, formatDate } = useTranslation();
   const flash = useFlash();
   const [data, setData] = useState(null);
@@ -205,8 +206,8 @@ export function AdminBillingClient() {
   return (
     <div className="space-y-6">
       {gstConfig && !gstConfig.configured ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-          <p className="font-bold">Platform GST & Legal Details Not Configured</p>
+        <div className="rounded-2xl border border-border-strong bg-warning-50 px-4 py-3 text-xs text-warning">
+          <p className="font-bold">{ui("billing.gstMissingWarning")}</p>
           <p className="mt-0.5">
             Missing environment configuration: <span className="font-mono">{gstConfig.missingFields.join(", ")}</span>.
             Verified payments will issue payment receipts without fabricated GSTINs or tax splits until configured.
@@ -215,12 +216,12 @@ export function AdminBillingClient() {
       ) : null}
 
       {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="vv-metrics">
         <Card className="p-5">
           <p className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
             {t("billing.totalVerifiedRevenue", "Total Verified Revenue")}
           </p>
-          <p className="mt-2 text-2xl font-extrabold text-emerald-700">
+          <p className="mt-2 text-2xl font-extrabold text-success">
             {formatCurrency(summary.totalVerifiedRevenue, summary.currency)}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
@@ -235,7 +236,7 @@ export function AdminBillingClient() {
           <p className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
             {t("billing.pendingPayments", "Pending Payments")}
           </p>
-          <p className="mt-2 text-2xl font-extrabold text-amber-700">
+          <p className="mt-2 text-2xl font-extrabold text-warning">
             {formatCurrency(summary.pendingAmount, summary.currency)}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
@@ -247,7 +248,7 @@ export function AdminBillingClient() {
           <p className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
             {t("billing.failedPayments", "Failed Payments")}
           </p>
-          <p className="mt-2 text-2xl font-extrabold text-red-700">
+          <p className="mt-2 text-2xl font-extrabold text-danger">
             {formatCurrency(summary.failedAmount, summary.currency)}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
@@ -270,117 +271,129 @@ export function AdminBillingClient() {
       <Card className="p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-[220px] flex-1">
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">Search</label>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Transaction ID, business, email, reference..."
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
-            />
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("common.search")}</span>
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Transaction ID, business, email, reference..."
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-500 focus:outline-none"
+              />
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">Status</label>
-            <select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="VERIFIED">Verified</option>
-              <option value="PENDING">Pending</option>
-              <option value="FAILED">Failed</option>
-              <option value="REFUNDED">Refunded</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.status")}</span>
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              >
+                <option value="ALL">{ui("operations.allStatuses")}</option>
+                <option value="VERIFIED">{ui("statuses.VERIFIED")}</option>
+                <option value="PENDING">{ui("statuses.PENDING")}</option>
+                <option value="FAILED">{ui("statuses.FAILED")}</option>
+                <option value="REFUNDED">{ui("statuses.REFUNDED")}</option>
+                <option value="CANCELLED">{ui("statuses.CANCELLED")}</option>
+              </select>
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">Method</label>
-            <select
-              value={method}
-              onChange={(e) => {
-                setMethod(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-            >
-              <option value="ALL">All Methods</option>
-              {(data?.paymentMethods || []).map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("operations.method")}</span>
+              <select
+                value={method}
+                onChange={(e) => {
+                  setMethod(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              >
+                <option value="ALL">All Methods</option>
+                {(data?.paymentMethods || []).map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">From</label>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-            />
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.fromDate")}</span>
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              />
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">To</label>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-            />
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.toDate")}</span>
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              />
+            </label>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-ink-muted">Sort</label>
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
-            >
-              <option value="date_desc">Date: Newest</option>
-              <option value="date_asc">Date: Oldest</option>
-              <option value="amount_desc">Amount: High to Low</option>
-              <option value="amount_asc">Amount: Low to High</option>
-            </select>
+            <label className="block min-w-0">
+              <span className="mb-1 block text-xs font-semibold text-ink-muted">{ui("forms.sort")}</span>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="rounded-xl border border-border bg-surface px-3 py-2 text-sm text-ink"
+              >
+                <option value="date_desc">Date: Newest</option>
+                <option value="date_asc">Date: Oldest</option>
+                <option value="amount_desc">Amount: High to Low</option>
+                <option value="amount_asc">Amount: Low to High</option>
+              </select>
+            </label>
           </div>
 
           <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={!total}>
-            Export CSV
+            {ui("common.exportCsv")}
           </Button>
         </div>
       </Card>
 
       {/* Transactions Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        <div tabIndex={0} className="overflow-x-auto">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-muted/70 text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
               <tr>
-                <th className="px-4 py-3">Transaction ID</th>
-                <th className="px-4 py-3">Business</th>
-                <th className="px-4 py-3">Plan</th>
-                <th className="px-4 py-3">Payment Date</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Method & Ref</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Invoice Action</th>
+                <th scope="col" className="px-4 py-3">{ui("billing.transactionId")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.business")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.plan")}</th>
+                <th scope="col" className="px-4 py-3">{ui("billing.paymentDate")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.amount")}</th>
+                <th scope="col" className="px-4 py-3">{ui("billing.paymentMethod")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                <th scope="col" className="px-4 py-3 text-right">Invoice Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border bg-surface">
@@ -433,7 +446,7 @@ export function AdminBillingClient() {
                           disabled={invoiceLoading}
                           onClick={() => handleViewInvoice(t.id)}
                         >
-                          {t.eligibleForGstInvoice ? "View Invoice" : "Status Receipt"}
+                          {t.eligibleForGstInvoice ? ui("billing.viewInvoice") : ui("billing.statusReceipt")}
                         </Button>
                         <a
                           href={`/api/v1/admin/billing/${t.id}/invoice?format=pdf`}
@@ -453,7 +466,7 @@ export function AdminBillingClient() {
         {/* Pagination */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-ink-muted">
           <span>
-            Showing {transactions.length} of {total} transactions (Page {page} of {totalPages})
+            {ui("common.showingOf", { count: transactions.length, total: total })} transactions ({ui("common.pageOf", { page: page, total: totalPages })})
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -463,7 +476,7 @@ export function AdminBillingClient() {
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
-              Previous
+              {ui("common.previous")}
             </Button>
             <Button
               type="button"
@@ -472,7 +485,7 @@ export function AdminBillingClient() {
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             >
-              Next
+              {ui("common.next")}
             </Button>
           </div>
         </div>

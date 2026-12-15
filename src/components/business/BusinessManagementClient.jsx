@@ -1,10 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { Button } from "@/components/ui/Button";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
+import { PhoneInput } from "@/components/common/PhoneInput";
+import StorePaymentsTab from "@/components/shop/StorePaymentsTab";
+
+// Client-safe GSTIN validation (avoids importing gstService.js, which pulls in
+// firebase-admin / Node-only `net` module and breaks the browser build).
+export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+export function normalizeGstin(value) {
+  if (value === null || value === undefined) return null;
+  const normalized = String(value).trim().toUpperCase();
+  return normalized || null;
+}
+
+export function isValidGstin(value) {
+  if (!value) return false;
+  return GSTIN_REGEX.test(String(value).trim().toUpperCase());
+}
 
 const BUSINESS_TYPES = [
   "Grocery Store",
@@ -36,6 +54,141 @@ const GST_TYPE_OPTIONS = [
   { value: "ISD", label: "Input Service Distributor (ISD)" },
 ];
 
+const INDIAN_STATES = [
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chhattisgarh",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+  "Chandigarh",
+  "Andaman and Nicobar Islands",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Lakshadweep",
+];
+
+const INDIAN_CITIES = [
+  "Mumbai",
+  "Delhi",
+  "Bangalore",
+  "Hyderabad",
+  "Ahmedabad",
+  "Chennai",
+  "Kolkata",
+  "Pune",
+  "Jaipur",
+  "Surat",
+  "Lucknow",
+  "Kanpur",
+  "Nagpur",
+  "Indore",
+  "Thane",
+  "Bhopal",
+  "Visakhapatnam",
+  "Pimpri Chinchwad",
+  "Patna",
+  "Vadodara",
+  "Ghaziabad",
+  "Ludhiana",
+  "Agra",
+  "Nashik",
+  "Faridabad",
+  "Meerut",
+  "Rajkot",
+  "Kalyan Dombivali",
+  "Vasai Virar",
+  "Varanasi",
+  "Srinagar",
+  "Aurangabad",
+  "Dhanbad",
+  "Amritsar",
+  "Navi Mumbai",
+  "Allahabad",
+  "Howrah",
+  "Gwalior",
+  "Jabalpur",
+  "Coimbatore",
+  "Vijayawada",
+  "Jodhpur",
+  "Madurai",
+  "Raipur",
+  "Kota",
+  "Guwahati",
+  "Chandigarh",
+  "Solapur",
+  "Hubballi Dharwad",
+  "Tiruchirappalli",
+  "Bareilly",
+  "Mysore",
+  "Tiruppur",
+  "Gurgaon",
+  "Aligarh",
+  "Jalandhar",
+  "Bhubaneswar",
+  "Salem",
+  "Warangal",
+  "Guntur",
+  "Bhiwandi",
+  "Saharanpur",
+  "Gorakhpur",
+  "Bikaner",
+  "Amravati",
+  "Noida",
+  "Jamshedpur",
+  "Bhilai",
+  "Cuttack",
+  "Firozabad",
+  "Kochi",
+  "Nellore",
+  "Bhavnagar",
+  "Dehradun",
+  "Durgapur",
+  "Asansol",
+  "Rourkela",
+  "Nanded",
+  "Kolhapur",
+  "Ajmer",
+  "Akola",
+  "Davanagere",
+  "Bilaspur",
+  "Ujjain",
+  "Loni",
+  "Siliguri",
+  "Sonipat",
+  "Tirunelveli",
+  "Malegaon",
+  "Gaya",
+  "Tumkur",
+  "Udaipur",
+  "Begusarai",
+];
+
 function emptyGstRegistrationForm() {
   return {
     gstin: "",
@@ -51,6 +204,7 @@ function emptyGstRegistrationForm() {
 }
 
 export function BusinessManagementClient() {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [canEdit, setCanEdit] = useState(false);
@@ -63,6 +217,8 @@ export function BusinessManagementClient() {
   const [deletingGstId, setDeletingGstId] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [gstinError, setGstinError] = useState(null);
+  const [phoneError, setPhoneError] = useState(null);
   useSyncedFlash(errorMessage, successMessage);
 
   const [form, setForm] = useState({
@@ -150,7 +306,44 @@ export function BusinessManagementClient() {
   const updateField = (field, value) => {
     setSuccessMessage("");
     setForm((prev) => ({ ...prev, [field]: value }));
+    if (field === "taxIdentifier") {
+      const normalized = normalizeGstin(value);
+      if (normalized && !isValidGstin(normalized)) {
+        setGstinError("Enter a valid 15-character GSTIN (e.g. 33AABCU9603R1ZM).");
+      } else {
+        setGstinError(null);
+      }
+    }
+    if (field === "phone") {
+      const val = String(value || "").trim();
+      if (!val) {
+        setPhoneError(null);
+      } else if (!/^\+[1-9]\d{7,14}$/.test(val.replace(/[^\d+]/g, ""))) {
+        setPhoneError("Enter a valid E.164 phone number (e.g. +919876543210).");
+      } else {
+        setPhoneError(null);
+      }
+    }
   };
+
+  const validateFormBeforeSubmit = useCallback(() => {
+    let ok = true;
+    const taxId = String(form.taxIdentifier || "").trim();
+    if (taxId && form.gstRegistrationType !== "UNREGISTERED" && !isValidGstin(taxId)) {
+      setGstinError("Enter a valid 15-character GSTIN (e.g. 33AABCU9603R1ZM).");
+      ok = false;
+    } else {
+      setGstinError(null);
+    }
+    const phoneVal = String(form.phone || "").trim();
+    if (phoneVal && !/^\+[1-9]\d{7,14}$/.test(phoneVal.replace(/[^\d+]/g, ""))) {
+      setPhoneError("Enter a valid E.164 phone number (e.g. +919876543210).");
+      ok = false;
+    } else {
+      setPhoneError(null);
+    }
+    return ok;
+  }, [form.taxIdentifier, form.phone, form.gstRegistrationType]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -159,6 +352,11 @@ export function BusinessManagementClient() {
     setErrorMessage("");
     setSuccessMessage("");
     setSaving(true);
+
+    if (!validateFormBeforeSubmit()) {
+      setSaving(false);
+      return;
+    }
 
     try {
       const payload = {
@@ -245,14 +443,14 @@ export function BusinessManagementClient() {
   return (
     <div className="space-y-6">
       {/* Status & Registration Metadata Banner */}
-      <div className="grid gap-4 rounded-2xl border border-border bg-surface p-6 shadow-xs md:grid-cols-4">
+      <div className="vv-metrics rounded-card border border-border bg-surface p-6 shadow-card">
         <div>
           <p className="text-xs font-semibold text-ink-subtle uppercase">
             Business Status
           </p>
           <div className="mt-2">
             <Badge tone={businessMeta.isActive ? "success" : "warning"}>
-              {businessMeta.isActive ? "Active" : "Inactive"}
+              {businessMeta.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
             </Badge>
           </div>
         </div>
@@ -274,16 +472,16 @@ export function BusinessManagementClient() {
             Registered On
           </p>
           <p className="mt-1.5 text-sm font-semibold text-ink">
-            {new Date(businessMeta.createdAt).toLocaleDateString()}
+            {new Date(businessMeta.createdAt).toLocaleDateString(uiLanguage.locale)}
           </p>
           <p className="mt-0.5 text-[11px] text-ink-subtle">
-            Updated: {new Date(businessMeta.updatedAt).toLocaleDateString()}
+            {ui("tables.updatedAt")}: {new Date(businessMeta.updatedAt).toLocaleDateString(uiLanguage.locale)}
           </p>
         </div>
 
         <div>
           <p className="text-xs font-semibold text-ink-subtle uppercase">
-            Subscription Plan
+            {ui("operations.subscriptionPlan")}
           </p>
           <p className="mt-1.5 text-sm font-bold text-brand-700">
             {businessMeta.subscription
@@ -293,7 +491,7 @@ export function BusinessManagementClient() {
           {businessMeta.subscription ? (
             <p className="mt-0.5 text-[11px] text-ink-muted">
               Max {businessMeta.subscription.maxBranches} branches &middot;{" "}
-              {businessMeta.subscription.maxUsers} users
+              {businessMeta.subscription.maxUsers} {ui("navigation.items.users")}
             </p>
           ) : null}
         </div>
@@ -321,142 +519,165 @@ export function BusinessManagementClient() {
 
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Business Name *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("business.name")} *
+                </span>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  required
+                  value={form.name}
+                  onChange={(e) => updateField("name", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <input
-                type="text"
-                disabled={!canEdit}
-                required
-                value={form.name}
-                onChange={(e) => updateField("name", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Business Type
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("landing.access.type")}
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.businessType}
+                  onChange={(e) => updateField("businessType", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  {BUSINESS_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                disabled={!canEdit}
-                value={form.businessType}
-                onChange={(e) => updateField("businessType", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              >
-                {BUSINESS_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Contact Email *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Contact Email *
+                </span>
+                <input
+                  type="email"
+                  disabled={!canEdit}
+                  required
+                  value={form.email}
+                  onChange={(e) => updateField("email", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <input
-                type="email"
-                disabled={!canEdit}
-                required
-                value={form.email}
-                onChange={(e) => updateField("email", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Contact Phone (E.164)
-              </label>
-              <input
-                type="tel"
-                disabled={!canEdit}
+              <PhoneInput
                 value={form.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="+919840012345"
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                onChange={(val) => updateField("phone", val || "")}
+                label="Contact Phone (E.164)"
+                disabled={!canEdit}
+                defaultCountryCode="IN"
+                error={phoneError}
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink uppercase">
-                Logo URL
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Logo URL
+                </span>
+                <input
+                  type="url"
+                  disabled={!canEdit}
+                  value={form.logoUrl}
+                  onChange={(e) => updateField("logoUrl", e.target.value)}
+                  placeholder="https://example.com/logo.png"
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <input
-                type="url"
-                disabled={!canEdit}
-                value={form.logoUrl}
-                onChange={(e) => updateField("logoUrl", e.target.value)}
-                placeholder="https://example.com/logo.png"
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink uppercase">
-                Business Description
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Business Description
+                </span>
+                <textarea
+                  rows={3}
+                  disabled={!canEdit}
+                  value={form.description}
+                  onChange={(e) => updateField("description", e.target.value)}
+                  placeholder="Short summary of your retail business..."
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <textarea
-                rows={3}
-                disabled={!canEdit}
-                value={form.description}
-                onChange={(e) => updateField("description", e.target.value)}
-                placeholder="Short summary of your retail business..."
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-ink uppercase">
-                Street Address
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("landing.access.address")}
+                </span>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={form.addressLine1}
+                  onChange={(e) => updateField("addressLine1", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <input
-                type="text"
-                disabled={!canEdit}
-                value={form.addressLine1}
-                onChange={(e) => updateField("addressLine1", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  City
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    {ui("branches.city")}
+                  </span>
+                  <select
+                    disabled={!canEdit}
+                    value={form.city}
+                    onChange={(e) => updateField("city", e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                  >
+                    <option value="">Select city</option>
+                    {INDIAN_CITIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
                 </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={form.city}
-                  onChange={(e) => updateField("city", e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                />
               </div>
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  State
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    {ui("branches.state")}
+                  </span>
+                  <select
+                    disabled={!canEdit}
+                    value={form.state}
+                    onChange={(e) => updateField("state", e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                  >
+                    <option value="">Select state</option>
+                    {INDIAN_STATES.map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
                 </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={form.state}
-                  onChange={(e) => updateField("state", e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                />
               </div>
               <div>
-                <label className="block text-xs font-bold text-ink uppercase">
-                  Postal Code
+                <label className="block min-w-0">
+                  <span className="block text-xs font-bold text-ink uppercase">
+                    {ui("landing.access.postal")}
+                  </span>
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={form.postalCode}
+                    onChange={(e) => updateField("postalCode", e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                  />
                 </label>
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={form.postalCode}
-                  onChange={(e) => updateField("postalCode", e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                />
               </div>
             </div>
           </div>
@@ -475,119 +696,178 @@ export function BusinessManagementClient() {
 
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Currency *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("business.currency")} *
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.currency}
+                  onChange={(e) => updateField("currency", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  {CURRENCY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                disabled={!canEdit}
-                value={form.currency}
-                onChange={(e) => updateField("currency", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              >
-                {CURRENCY_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Country (ISO) *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Country (ISO) *
+                </span>
+                <input
+                  type="text"
+                  maxLength={2}
+                  disabled={!canEdit}
+                  value={form.country}
+                  onChange={(e) => updateField("country", e.target.value.toUpperCase())}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
               </label>
-              <input
-                type="text"
-                maxLength={2}
-                disabled={!canEdit}
-                value={form.country}
-                onChange={(e) => updateField("country", e.target.value.toUpperCase())}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Timezone *
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Timezone *
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.timezone}
+                  onChange={(e) => updateField("timezone", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  {TIMEZONE_OPTIONS.map((tz) => (
+                    <option key={tz} value={tz}>
+                      {tz}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                disabled={!canEdit}
-                value={form.timezone}
-                onChange={(e) => updateField("timezone", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              >
-                {TIMEZONE_OPTIONS.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                GST Registration Type
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("branches.city")}
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.city}
+                  onChange={(e) => updateField("city", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  <option value="">Select city</option>
+                  {INDIAN_CITIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </label>
-              <select
-                disabled={!canEdit}
-                value={form.gstRegistrationType}
-                onChange={(e) => updateField("gstRegistrationType", e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              >
-                {GST_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Primary GSTIN / Tax Identifier
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  {ui("branches.state")}
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.state}
+                  onChange={(e) => updateField("state", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  <option value="">Select state</option>
+                  {INDIAN_STATES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
               </label>
-              <input
-                type="text"
-                maxLength={15}
-                disabled={!canEdit || form.gstRegistrationType === "UNREGISTERED"}
-                value={form.taxIdentifier}
-                onChange={(e) =>
-                  updateField("taxIdentifier", e.target.value.toUpperCase())
-                }
-                placeholder="e.g. 33AABCU9603R1ZM"
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm uppercase text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Default Tax Rate (%)
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  GST Registration Type
+                </span>
+                <select
+                  disabled={!canEdit}
+                  value={form.gstRegistrationType}
+                  onChange={(e) => updateField("gstRegistrationType", e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                >
+                  {GST_TYPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                disabled={!canEdit}
-                value={form.taxRate}
-                onChange={(e) => updateField("taxRate", e.target.value)}
-                placeholder="e.g. 18"
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-ink uppercase">
-                Operating Hours
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Primary GSTIN / Tax Identifier
+                </span>
+                <input
+                  type="text"
+                  maxLength={15}
+                  disabled={!canEdit || form.gstRegistrationType === "UNREGISTERED"}
+                  value={form.taxIdentifier}
+                  onChange={(e) =>
+                    updateField("taxIdentifier", e.target.value.toUpperCase())
+                  }
+                  placeholder="e.g. 33AABCU9603R1ZM"
+                  className={`mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm uppercase text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25 ${
+                    gstinError ? "border-danger-500 focus:border-danger-500 focus:ring-danger-500/20" : ""
+                  }`}
+                />
               </label>
-              <input
-                type="text"
-                disabled={!canEdit}
-                value={form.operatingHours}
-                onChange={(e) => updateField("operatingHours", e.target.value)}
-                placeholder="Mon–Sat 9:00 AM – 9:00 PM"
-                className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-              />
+              {gstinError ? (
+                <p className="mt-1 text-xs text-danger-600" role="alert">
+                  {gstinError}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Default Tax Rate (%)
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.01"
+                  disabled={!canEdit}
+                  value={form.taxRate}
+                  onChange={(e) => updateField("taxRate", e.target.value)}
+                  placeholder="e.g. 18"
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
+              </label>
+            </div>
+
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-bold text-ink uppercase">
+                  Operating Hours
+                </span>
+                <input
+                  type="text"
+                  disabled={!canEdit}
+                  value={form.operatingHours}
+                  onChange={(e) => updateField("operatingHours", e.target.value)}
+                  placeholder="Mon–Sat 9:00 AM – 9:00 PM"
+                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+                />
+              </label>
             </div>
           </div>
 
@@ -664,14 +944,14 @@ export function BusinessManagementClient() {
                     <div className="flex items-center gap-1.5">
                       {reg.isDefault ? <Badge tone="brand">Default</Badge> : null}
                       <Badge tone={reg.isActive ? "success" : "neutral"}>
-                        {reg.isActive ? "Active" : "Inactive"}
+                        {reg.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                       </Badge>
                     </div>
                   </div>
                   <p className="mt-1.5 text-sm font-semibold text-ink">{reg.legalName}</p>
                   <p className="mt-0.5 text-xs text-ink-muted">
-                    Type: <span className="font-semibold text-ink">{reg.registrationType}</span>{" "}
-                    &middot; State: <span className="font-semibold text-ink">{reg.state}</span>
+                    {ui("operations.type")}: <span className="font-semibold text-ink">{reg.registrationType}</span>{" "}
+                    · {ui("branches.state")}: <span className="font-semibold text-ink">{reg.state}</span>
                   </p>
                   <p className="mt-1 text-xs text-ink-muted">
                     {reg.addressLine1}
@@ -701,7 +981,7 @@ export function BusinessManagementClient() {
                       }}
                       className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                     >
-                      Edit
+                      {ui("common.edit")}
                     </button>
                     <button
                       type="button"
@@ -734,7 +1014,7 @@ export function BusinessManagementClient() {
                       }}
                       className="rounded-lg border border-border px-3 py-1 text-xs font-semibold text-danger-600 hover:bg-danger-50 disabled:opacity-50"
                     >
-                      {deletingGstId === reg.id ? "Deleting..." : "Delete"}
+                      {deletingGstId === reg.id ? ui("common.deleting") : ui("common.delete")}
                     </button>
                   </div>
                 ) : null}
@@ -758,7 +1038,7 @@ export function BusinessManagementClient() {
                   Enter the registered GSTIN, legal name, state, and address.
                 </p>
               </div>
-              <button
+              <button aria-label={ui("common.close")}
                 type="button"
                 onClick={() => {
                   setGstModalMode(null);
@@ -841,123 +1121,137 @@ export function BusinessManagementClient() {
             >
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    GSTIN <span className="text-danger-600">*</span>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      GSTIN <span className="text-danger-600">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={15}
+                      disabled={gstSaving}
+                      value={gstForm.gstin}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({
+                          ...prev,
+                          gstin: e.target.value.toUpperCase(),
+                        }))
+                      }
+                      placeholder="33AABCU9603R1ZM"
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 font-mono text-sm uppercase text-ink"
+                    />
                   </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={15}
-                    disabled={gstSaving}
-                    value={gstForm.gstin}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({
-                        ...prev,
-                        gstin: e.target.value.toUpperCase(),
-                      }))
-                    }
-                    placeholder="33AABCU9603R1ZM"
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 font-mono text-sm uppercase text-ink"
-                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Registration Type <span className="text-danger-600">*</span>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      Registration Type <span className="text-danger-600">*</span>
+                    </span>
+                    <select
+                      disabled={gstSaving}
+                      value={gstForm.registrationType}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({
+                          ...prev,
+                          registrationType: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    >
+                      <option value="REGULAR">Regular</option>
+                      <option value="COMPOSITION">Composition</option>
+                      <option value="SEZ">SEZ</option>
+                      <option value="ISD">ISD</option>
+                    </select>
                   </label>
-                  <select
-                    disabled={gstSaving}
-                    value={gstForm.registrationType}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({
-                        ...prev,
-                        registrationType: e.target.value,
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  >
-                    <option value="REGULAR">Regular</option>
-                    <option value="COMPOSITION">Composition</option>
-                    <option value="SEZ">SEZ</option>
-                    <option value="ISD">ISD</option>
-                  </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-ink">
-                    Legal Name <span className="text-danger-600">*</span>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      Legal Name <span className="text-danger-600">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={180}
+                      disabled={gstSaving}
+                      value={gstForm.legalName}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({ ...prev, legalName: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    />
                   </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={180}
-                    disabled={gstSaving}
-                    value={gstForm.legalName}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({ ...prev, legalName: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink">
-                    Registered State <span className="text-danger-600">*</span>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      Registered State <span className="text-danger-600">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      disabled={gstSaving}
+                      value={gstForm.state}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({ ...prev, state: e.target.value }))
+                      }
+                      placeholder="Tamil Nadu"
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    />
                   </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    disabled={gstSaving}
-                    value={gstForm.state}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({ ...prev, state: e.target.value }))
-                    }
-                    placeholder="Tamil Nadu"
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink">City</label>
-                  <input
-                    type="text"
-                    maxLength={100}
-                    disabled={gstSaving}
-                    value={gstForm.city}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({ ...prev, city: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  />
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">{ui("branches.city")}</span>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      disabled={gstSaving}
+                      value={gstForm.city}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({ ...prev, city: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    />
+                  </label>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-ink">
-                    Registered Address <span className="text-danger-600">*</span>
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">
+                      Registered Address <span className="text-danger-600">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={255}
+                      disabled={gstSaving}
+                      value={gstForm.addressLine1}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({ ...prev, addressLine1: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    />
                   </label>
-                  <input
-                    type="text"
-                    required
-                    minLength={3}
-                    maxLength={255}
-                    disabled={gstSaving}
-                    value={gstForm.addressLine1}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({ ...prev, addressLine1: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-ink">Postal Code</label>
-                  <input
-                    type="text"
-                    maxLength={20}
-                    disabled={gstSaving}
-                    value={gstForm.postalCode}
-                    onChange={(e) =>
-                      setGstForm((prev) => ({ ...prev, postalCode: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
-                  />
+                  <label className="block min-w-0">
+                    <span className="block text-xs font-semibold text-ink">{ui("landing.access.postal")}</span>
+                    <input
+                      type="text"
+                      maxLength={20}
+                      disabled={gstSaving}
+                      value={gstForm.postalCode}
+                      onChange={(e) =>
+                        setGstForm((prev) => ({ ...prev, postalCode: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-surface px-3.5 py-2 text-sm text-ink"
+                    />
+                  </label>
                 </div>
                 <div className="flex flex-col justify-end gap-2">
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-ink">
@@ -1005,20 +1299,24 @@ export function BusinessManagementClient() {
                   }}
                   className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
                 >
-                  Cancel
+                  {ui("common.cancel")}
                 </button>
                 <Button type="submit" variant="primary" size="md" disabled={gstSaving}>
                   {gstSaving
-                    ? "Saving..."
+                    ? ui("common.saving")
                     : gstModalMode === "create"
                       ? "Add GSTIN"
-                      : "Save Changes"}
+                      : ui("operations.saveChanges")}
                 </Button>
               </div>
             </form>
           </div>
         </div>
       ) : null}
+
+      <div className="mt-8 pt-8 border-t border-border-strong">
+        <StorePaymentsTab permissions={{ canManageSettings: true, canRead: true }} />
+      </div>
     </div>
   );
 }

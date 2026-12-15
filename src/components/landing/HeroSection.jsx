@@ -8,66 +8,81 @@ import { Container } from "@/components/ui/Container";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 
 const PREVIEW_TABS = [
-  { id: "pos", label: "POS & Sales", color: "bg-brand-600" },
-  { id: "inventory", label: "Inventory", color: "bg-aqua-600" },
-  { id: "operations", label: "CRM & Suppliers", color: "bg-coral-600" },
+  {
+    id: "pos",
+    label: "POS and sales",
+    title: "Create and manage sales",
+    description:
+      "Build POS orders from the product catalog, calculate applicable taxes, record payments, and prepare invoices.",
+    capabilities: ["Product search", "Payment recording", "Tax invoices"],
+    tone: "brand",
+  },
+  {
+    id: "inventory",
+    label: "Inventory",
+    title: "Manage stock by branch",
+    description:
+      "Review stock on hand, set reorder thresholds, record adjustments, and manage inter-branch transfers.",
+    capabilities: ["Stock overview", "Movement history", "Transfers"],
+    tone: "aqua",
+  },
+  {
+    id: "operations",
+    label: "CRM and suppliers",
+    title: "Keep customer and supplier work connected",
+    description:
+      "Maintain customer profiles and interactions alongside supplier records and purchase orders.",
+    capabilities: ["Customer records", "Supplier directory", "Purchase orders"],
+    tone: "coral",
+  },
 ];
 
 const CORE_PILLARS = [
-  { label: "Sales & POS", dot: "bg-brand-500" },
-  { label: "Inventory", dot: "bg-aqua-500" },
-  { label: "Customers", dot: "bg-coral-500" },
-  { label: "Suppliers", dot: "bg-success-600" },
-  { label: "Employees", dot: "bg-warning-600" },
-  { label: "Branches", dot: "bg-brand-600" },
+  "Sales and POS",
+  "Inventory",
+  "Customer CRM",
+  "Purchases",
+  "Employees",
+  "Branches",
 ];
 
 export function HeroSection() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState("pos");
-  const [activeBranch, setActiveBranch] = useState("Main Branch");
+  const activePreview = PREVIEW_TABS.find((tab) => tab.id === activeTab) || PREVIEW_TABS[0];
 
   return (
     <section
       id="home"
       aria-labelledby="hero-heading"
-      className="relative scroll-mt-16 overflow-hidden bg-surface pt-10 pb-16 sm:pt-14 sm:pb-20 lg:pt-16 lg:pb-24"
+      className="relative scroll-mt-16 overflow-hidden bg-surface pt-12 pb-16 sm:pt-16 sm:pb-20 lg:pt-20 lg:pb-24"
     >
-      {/* Soft Pastel Ambient Studio Accents */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/4 h-80 w-80 rounded-full bg-aqua-100/60 blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-12 right-1/5 h-96 w-96 rounded-full bg-brand-100/60 blur-3xl"
+        className="pointer-events-none absolute -top-36 left-1/3 h-96 w-96 rounded-full bg-brand-50 blur-3xl"
       />
 
       <Container className="relative z-10">
-        {/* Centered Editorial Headline + Action */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="mx-auto flex max-w-4xl flex-col items-center text-center"
-        >
-          <Badge tone="brand">{t("landing.hero.badge", "Multi-Tenant SaaS CRM & Retail Platform")}</Badge>
+        <div className="mx-auto flex max-w-4xl flex-col items-center text-center">
+          <Badge tone="brand">
+            {t("landing.hero.badge", "Retail management workspace")}
+          </Badge>
 
           <h1
             id="hero-heading"
-            className="mt-5 text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.75rem] lg:leading-[1.08]"
+            className="mt-6 text-[2.6rem] font-semibold leading-[1.08] tracking-[-0.04em] text-ink sm:text-5xl lg:text-[3.75rem]"
           >
-            {t("landing.hero.title", "Run your entire retail business in one unified workspace")}
+            {t("landing.hero.title", "Run your retail business in one workspace")}
           </h1>
 
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-ink-muted sm:text-lg">
             {t(
               "landing.hero.subtitle",
-              "Unify POS billing, branch inventory, customer CRM, suppliers, employees, expenses, and real-time analytics across every store."
+              "Manage POS billing, branch inventory, customer records, suppliers, employees, expenses, and reports with Vaniga Valagam."
             )}
           </p>
 
-          <div className="mt-8 flex w-full flex-col justify-center gap-3.5 sm:w-auto sm:flex-row">
+          <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
             <Button href="/register" variant="primary" size="lg">
               {t("landing.hero.primaryCta", "Get Started")}
             </Button>
@@ -79,207 +94,77 @@ export function HeroSection() {
           <ul className="mt-8 flex flex-wrap justify-center gap-2">
             {CORE_PILLARS.map((pillar) => (
               <li
-                key={pillar.label}
-                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/90 px-3.5 py-1.5 text-xs font-semibold text-ink-muted shadow-xs"
+                key={pillar}
+                className="rounded-full border border-border bg-surface-muted px-3.5 py-1.5 text-xs font-medium text-ink-muted"
               >
-                <span className={`h-2 w-2 rounded-full ${pillar.dot}`} />
-                {pillar.label}
+                {pillar}
               </li>
             ))}
           </ul>
-        </motion.div>
+        </div>
 
-        {/* Creative Interactive Workspace Canvas */}
-        <motion.div
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-          className="mx-auto mt-12 max-w-5xl"
-        >
-          <div
-            role="region"
-            aria-label="Vaniga Valagam interactive workspace preview"
-            className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-elevated)]"
-          >
-            {/* Studio Window Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-muted px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
-                <span className="bg-canva-gradient flex h-7 w-7 items-center justify-center rounded-lg text-[11px] font-bold text-white">
-                  VV
-                </span>
-                <span className="text-xs font-bold tracking-tight text-ink sm:text-sm">
-                  Vaniga Valagam Workspace
-                </span>
-              </div>
-
-              {/* Branch Switcher */}
-              <div
-                role="group"
-                aria-label="Select branch preview"
-                className="inline-flex rounded-full border border-border bg-surface p-1"
-              >
-                {["Main Branch", "Branch 02"].map((branch) => (
-                  <button
-                    key={branch}
-                    type="button"
-                    onClick={() => setActiveBranch(branch)}
-                    aria-pressed={activeBranch === branch}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-                      activeBranch === branch
-                        ? "bg-ink text-white"
-                        : "text-ink-muted hover:text-ink"
-                    }`}
-                  >
-                    {branch}
-                  </button>
-                ))}
-              </div>
+        <div className="mx-auto mt-12 max-w-5xl overflow-hidden rounded-2xl border border-border bg-surface shadow-[var(--shadow-elevated)]">
+          <div className="flex items-center gap-3 border-b border-border bg-surface-muted px-4 py-3.5 sm:px-5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white">
+              VV
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-ink">Vaniga Valagam</p>
+              <p className="text-xs text-ink-subtle">Business workspace</p>
             </div>
-
-            {/* Colorful Animated Pill Tabs */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-5 py-3">
-              {PREVIEW_TABS.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    aria-pressed={isActive}
-                    className={`relative cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-                      isActive ? "text-white" : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                    }`}
-                  >
-                    {isActive ? (
-                      <motion.span
-                        layoutId="hero-tab-pill"
-                        transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                        className={`absolute inset-0 rounded-full ${tab.color}`}
-                      />
-                    ) : null}
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Animated Preview Body */}
-            <div className="bg-gradient-to-br from-surface via-surface to-brand-50/30 p-5 sm:p-7">
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={`${activeTab}-${activeBranch}`}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                >
-                  {activeTab === "pos" ? (
-                    <div className="grid gap-4 md:grid-cols-3">
-                      <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
-                        <Badge tone="brand">1. Order &amp; Tax</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          {activeBranch} Counter Billing
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Snapshot catalog pricing, line discounts, and tax calculation.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-aqua-100 bg-aqua-50/70 p-4">
-                        <Badge tone="aqua">2. Stock Sync</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Atomic Inventory Deduction
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Prevents negative stock and appends an immutable ledger entry.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-emerald-200 bg-success-50/70 p-4">
-                        <Badge tone="success">3. Settlement</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          1:1 Invoice &amp; Payment
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Cash, Card, UPI &amp; Bank Transfer with split payment support.
-                        </p>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {activeTab === "inventory" ? (
-                    <div className="grid gap-4 md:grid-cols-3">
-                      <div className="rounded-2xl border border-aqua-100 bg-aqua-50/70 p-4">
-                        <Badge tone="aqua">Catalog</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          SKU &amp; Barcode Control
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Shared product definitions with PCS, KG, LTR, and BOX units.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-amber-200 bg-warning-50/70 p-4">
-                        <Badge tone="warning">Alerts</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Reorder Thresholds
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          In-app notifications when {activeBranch} stock hits reorder level.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
-                        <Badge tone="brand">Transfers</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Inter-Branch Balancing
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Atomic source-to-destination stock moves with paired ledger rows.
-                        </p>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {activeTab === "operations" ? (
-                    <div className="grid gap-4 md:grid-cols-3">
-                      <div className="rounded-2xl border border-coral-100 bg-coral-50/70 p-4">
-                        <Badge tone="coral">CRM</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Customers, Leads &amp; Deals
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          VIP &amp; Wholesale segments, loyalty points, and interaction logs.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-emerald-200 bg-success-50/70 p-4">
-                        <Badge tone="success">Procurement</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Suppliers &amp; Purchase Orders
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Issue POs and receive deliveries directly into {activeBranch}.
-                        </p>
-                      </div>
-                      <div className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
-                        <Badge tone="brand">Governance</Badge>
-                        <p className="mt-3 text-sm font-bold text-ink">
-                          Role &amp; Branch Scoping
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                          Owner, Manager, Sales, Inventory &amp; Accountant permissions.
-                        </p>
-                      </div>
-                    </div>
-                  ) : null}
-                </motion.div>
-              </AnimatePresence>
-
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3.5 text-xs text-ink-subtle">
-                <span>Multi-tenant &amp; branch isolation active</span>
-                <span className="font-semibold text-ink">
-                  Viewing: {activeBranch}
-                </span>
-              </div>
-            </div>
+            <span className="ml-auto hidden rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink-subtle sm:inline-flex">
+              Product overview
+            </span>
           </div>
-        </motion.div>
+
+          <div className="flex gap-1 overflow-x-auto border-b border-border px-3 py-2 sm:px-5">
+            {PREVIEW_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:text-sm ${
+                  activeTab === tab.id
+                    ? "bg-brand-50 text-brand-700"
+                    : "text-ink-muted hover:bg-surface-muted hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="bg-surface p-5 sm:p-8">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activePreview.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <Badge tone={activePreview.tone}>{activePreview.label}</Badge>
+                <h2 className="mt-4 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+                  {activePreview.title}
+                </h2>
+                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-muted sm:text-base">
+                  {activePreview.description}
+                </p>
+                <ul className="mt-6 grid gap-2 sm:grid-cols-3">
+                  {activePreview.capabilities.map((capability) => (
+                    <li
+                      key={capability}
+                      className="rounded-xl border border-border bg-surface-muted px-3.5 py-3 text-xs font-medium text-ink-muted"
+                    >
+                      {capability}
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
       </Container>
     </section>
   );

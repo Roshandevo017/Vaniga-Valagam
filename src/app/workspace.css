@@ -1,0 +1,151 @@
+/* Operational screens share the storefront's type, surfaces and controls.
+   Keep print and the invoice document independent of workspace density. */
+@media screen {
+  .vv-store h1 {
+    font-size: clamp(2rem,4vw,3.25rem);
+    line-height: 1.12;
+    font-weight: 500;
+    letter-spacing: var(--heading-tracking);
+  }
+  .vv-store :is(button,a) { font-size: .9375rem; }
+  .vv-store :is(button,a).bg-brand-600 { min-height: 44px; }
+  .vv-metrics, .vv-filters {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr));
+  }
+  .vv-metrics:has(> :nth-child(5)) {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,12.75rem),1fr));
+  }
+  .vv-metrics > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
+  }
+  .vv-metrics > * > :first-child, .vv-workspace thead th:not(.vv-invoice-modal-backdrop *) {
+    font: 600 .8125rem/1.45 var(--font-mono);
+    letter-spacing: .025em;
+    text-transform: uppercase;
+  }
+  .vv-metrics > * > :is(.text-2xl,.text-xl,.text-3xl) {
+    font-size: clamp(1.25rem,10cqi,2rem);
+    letter-spacing: var(--copy-tracking);
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .vv-filters {
+    align-items: end;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,13.5rem),1fr));
+  }
+  .vv-filters :is(input,select) { width: 100%; }
+  .vv-workspace :is(.grid,.flex) > :where(div,section,form,fieldset):not([class*="min-w-"]) { min-width: 0; }
+  .vv-workspace :is(h1,h2,h3,p,dd,label):not(.vv-invoice-modal-backdrop *) {
+    overflow-wrap: anywhere;
+  }
+  .vv-workspace button:not(.vv-invoice-modal-backdrop *) {
+    overflow-wrap: break-word;
+    max-width: 100%;
+  }
+  .vv-workspace :is(h2,h3):not(.vv-invoice-modal-backdrop *) {
+    letter-spacing: var(--copy-tracking);
+    line-height: 1.3;
+    font-weight: 600;
+  }
+  .vv-workspace h2.text-base { font-size: 1.25rem; }
+  .vv-workspace :is(h1,h2,h3,th):not(:lang(en)) {
+    letter-spacing: normal;
+    line-height: 1.55;
+  }
+  .vv-workspace :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=color]),select,textarea) {
+    max-width: 100%;
+    min-height: 2.625rem;
+    border-color: var(--color-control-border);
+    border-radius: var(--radius-control);
+  }
+  .vv-workspace :is(button,a,input,select,textarea,summary):focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .vv-workspace button:enabled { cursor: pointer; }
+  .vv-workspace button:disabled { cursor: not-allowed; }
+  .vv-workspace :is(.overflow-auto,.overflow-x-auto) {
+    max-width: 100%;
+    overscroll-behavior-inline: contain;
+    scrollbar-color: var(--color-control-border) transparent;
+  }
+  .vv-workspace table:not(.vv-invoice-modal-backdrop *) {
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+  .vv-workspace td:not(.vv-invoice-modal-backdrop *) { overflow-wrap: break-word; }
+  .vv-workspace :is(.overflow-x-auto,.overflow-auto):focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: -3px;
+  }
+  .vv-workspace :is(button,input,select,textarea,a) { scroll-margin-block: 6rem 1rem; }
+  .vv-workspace .vv-filters > * { min-width: 0; }
+  .vv-workspace :is(.vv-filters,.vv-dialog) label > span.text-xs,
+  .vv-workspace .vv-filters label > span { font-size: .875rem; line-height: 1.5; }
+  .vv-workspace .vv-filters :is(select,input,button) { font-size: .875rem; }
+  .vv-workspace .vv-dialog h2, .vv-workspace .vv-dialog h3 {
+    font-size: clamp(1.25rem,2vw,1.625rem);
+    font-weight: 500;
+  }
+  .vv-workspace #pos-bill .flex.justify-between {
+    flex-wrap: wrap;
+    column-gap: .75rem;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .vv-workspace #pos-bill .flex.justify-between > span:last-child { margin-left: auto; }
+  .vv-workspace [aria-pressed=true].bg-brand-600 { color: var(--color-on-primary); }
+  .vv-invoice-modal-backdrop .vv-invoice-sheet { overflow-wrap: anywhere; }
+  .vv-invoice-modal-backdrop .vv-invoice-sheet :is(th,td) { letter-spacing: normal; }
+  .vv-invoice-modal-backdrop :focus-visible { outline: 3px solid var(--color-focus); outline-offset: -3px; }
+  .vv-workspace table.text-xs:not(.vv-invoice-modal-backdrop *) { font-size: .875rem; }
+  .vv-workspace thead:not(.vv-invoice-modal-backdrop *) {
+    background: var(--color-surface-subtle);
+    color: var(--color-ink);
+  }
+  .vv-workspace tbody tr:is(:hover,:focus-within):not(.vv-invoice-modal-backdrop *) {
+    background: var(--color-brand-50);
+  }
+  .vv-workspace :is(.text-brand-700,.text-brand-600):not(.text-white) { color: var(--color-accent); }
+  .vv-workspace dialog.vv-dialog {
+    margin: auto;
+    max-height: 92dvh;
+    width: min(94vw,100%);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    color: var(--color-ink);
+    background: var(--color-elevated);
+    box-shadow: var(--shadow-prompt);
+  }
+  .vv-dialog::backdrop, .vv-drawer::backdrop { background: var(--scrim); }
+  .vv-workspace dialog.vv-drawer {
+    position: fixed;
+    margin: 0 0 0 auto;
+    max-height: none;
+    max-width: min(100vw,42rem);
+    width: 100%;
+    height: 100dvh;
+    padding: 0;
+    color: var(--color-ink);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-elevated);
+  }
+  .vv-drawer[open] { display: flex; flex-direction: column; }
+  @media (max-width: 40rem) {
+    .vv-workspace :is(button,a.inline-flex):not(.vv-invoice-modal-backdrop *) { min-height: 44px; }
+    .vv-workspace :is(input,select,textarea):not([type=checkbox],[type=radio],[type=hidden],[type=range]) { min-height: 44px; font-size: 1rem; }
+    .vv-workspace :is(form,dialog) .flex.justify-end { flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vv-workspace *, .vv-invoice-modal-backdrop * {
+      transition-duration: 0s !important;
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}

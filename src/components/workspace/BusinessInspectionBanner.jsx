@@ -34,10 +34,10 @@ export function BusinessInspectionBanner({ impersonation }) {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 sm:px-6 lg:px-8"
+      className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-ink px-4 py-2.5 text-sm font-medium text-surface sm:px-6 lg:px-8"
     >
-      <div className="flex items-center gap-2">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-amber-600" />
+      <div className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-surface" />
         <span>
           {t("navigation.workspace.viewingAsSuperAdmin", "Viewing Business as Super Admin")} &mdash;{" "}
           <strong className="font-bold">{impersonation.businessName}</strong>
@@ -47,7 +47,7 @@ export function BusinessInspectionBanner({ impersonation }) {
         type="button"
         disabled={exiting}
         onClick={handleExit}
-        className="rounded-lg bg-amber-900 px-3 py-1 text-xs font-bold text-white transition-colors hover:bg-amber-800 disabled:opacity-60"
+        className="min-h-11 rounded-control bg-surface px-4 py-2 text-sm text-ink transition-colors hover:bg-surface-subtle disabled:opacity-60"
       >
         {exiting ? t("common.loading", "Restoring...") : t("navigation.workspace.backToSuperAdmin", "Back to Super Admin")}
       </button>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -20,8 +22,8 @@ function formatUsageText(count, limit, unit) {
 function getUsageTone(count, limit) {
   if (limit === null || limit === undefined || limit <= 0) return "text-ink-muted";
   const ratio = Number(count || 0) / Number(limit);
-  if (ratio >= 1) return "font-bold text-rose-700";
-  if (ratio >= 0.8) return "font-semibold text-amber-700";
+  if (ratio >= 1) return "font-bold text-danger";
+  if (ratio >= 0.8) return "font-semibold text-warning";
   return "text-ink-muted";
 }
 
@@ -38,6 +40,7 @@ function downloadCsv(filename, headers, rows) {
 }
 
 export function AdminBusinessesClient() {
+  const { currentLanguage: uiLanguage, t: ui, translateStatus: localStatus } = useTranslation();
   const router = useRouter();
   const flash = useFlash();
   const [businesses, setBusinesses] = useState([]);
@@ -275,7 +278,7 @@ export function AdminBusinessesClient() {
         b.city || "",
         formatPlanName(b.currentPlan),
         `${formatUsageText(b.branchCount, b.branchLimit, "Branches")} • ${formatUsageText(b.customerCount, b.customerLimit, "Customers")}`,
-        b.subscriptionExpiry ? new Date(b.subscriptionExpiry).toLocaleDateString() : "",
+        b.subscriptionStatus === "TRIAL" && b.trialEndsAt ? new Date(b.trialEndsAt).toLocaleDateString() : b.subscriptionExpiry ? new Date(b.subscriptionExpiry).toLocaleDateString() : "",
         b.status,
         new Date(b.createdAt).toLocaleDateString(),
       ])
@@ -288,7 +291,7 @@ export function AdminBusinessesClient() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <input aria-label="Search business, owner, email, phone..."
             type="text"
             value={search}
             onChange={(e) => {
@@ -298,7 +301,7 @@ export function AdminBusinessesClient() {
             placeholder="Search business, owner, email, phone..."
             className="w-64 rounded-xl border border-border bg-surface px-3 py-2 text-xs"
           />
-          <select
+          <select aria-label={ui("operations.allStatuses")}
             value={statusFilter}
             onChange={(e) => {
               setPage(1);
@@ -306,12 +309,12 @@ export function AdminBusinessesClient() {
             }}
             className="rounded-xl border border-border bg-surface px-3 py-2 text-xs"
           >
-            <option value="ALL">All Statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="TRIAL">Trial</option>
-            <option value="SUSPENDED">Suspended</option>
-            <option value="BLOCKED">Blocked</option>
-            <option value="ARCHIVED">Archived</option>
+            <option value="ALL">{ui("operations.allStatuses")}</option>
+            <option value="ACTIVE">{ui("statuses.ACTIVE")}</option>
+            <option value="TRIAL">{ui("statuses.TRIAL")}</option>
+            <option value="SUSPENDED">{ui("statuses.SUSPENDED")}</option>
+            <option value="BLOCKED">{ui("statuses.BLOCKED")}</option>
+            <option value="ARCHIVED">{ui("statuses.ARCHIVED")}</option>
           </select>
           <select
             value={planFilter}
@@ -321,10 +324,10 @@ export function AdminBusinessesClient() {
             }}
             className="rounded-xl border border-border bg-surface px-3 py-2 text-xs"
           >
-            <option value="ALL">All Plans</option>
-            <option value="FREE">FREE</option>
-            <option value="BASIC">BASIC</option>
-            <option value="PREMIUM">PREMIUM</option>
+            <option value="ALL">{ui("operations.allPlans")}</option>
+            <option value="FREE">{ui("landing.registration.free")}</option>
+            <option value="BASIC">{ui("landing.registration.basic")}</option>
+            <option value="PREMIUM">{ui("landing.registration.premium")}</option>
           </select>
           <select
             value={cityFilter}
@@ -365,29 +368,29 @@ export function AdminBusinessesClient() {
             onClick={handleExportCsv}
             className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-subtle"
           >
-            Export CSV
+            {ui("common.exportCsv")}
           </button>
           <button
             type="button"
             onClick={openCreate}
             className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
           >
-            + Create Business
+            + {ui("operations.createBusiness")}
           </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+      <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
         <table className="min-w-full divide-y divide-border text-left text-xs">
           <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
             <tr>
-              <th className="px-4 py-3">Business &amp; Owner</th>
-              <th className="px-4 py-3">Contact &amp; City</th>
-              <th className="px-4 py-3">Plan &amp; Expiry</th>
-              <th className="px-4 py-3">Usage</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Registered</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th scope="col" className="px-4 py-3">Business &amp; Owner</th>
+              <th scope="col" className="px-4 py-3">Contact &amp; City</th>
+              <th scope="col" className="px-4 py-3">Plan &amp; Expiry</th>
+              <th scope="col" className="px-4 py-3">{ui("superAdmin.usage")}</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+              <th scope="col" className="px-4 py-3">{ui("operations.registered")}</th>
+              <th scope="col" className="px-4 py-3 text-right">{ui("common.actions")}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/60">
@@ -421,7 +424,15 @@ export function AdminBusinessesClient() {
                   <td className="px-4 py-3">
                     <div className="font-semibold text-ink">{formatPlanName(b.currentPlan)}</div>
                     <div className="text-ink-subtle">
-                      {b.subscriptionExpiry ? new Date(b.subscriptionExpiry).toLocaleDateString() : "No expiry"}
+                      {b.subscriptionStatus === "TRIAL" && b.trialEndsAt ? (
+                        <>
+                          {ui("statuses.TRIAL")}: <span className="font-semibold text-warning">{new Date(b.trialEndsAt).toLocaleDateString(uiLanguage.locale)}</span>
+                        </>
+                      ) : b.subscriptionExpiry ? (
+                        new Date(b.subscriptionExpiry).toLocaleDateString()
+                      ) : (
+                        "No expiry"
+                      )}
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -436,17 +447,17 @@ export function AdminBusinessesClient() {
                     <span
                       className={`inline-flex rounded-full px-2.5 py-0.5 font-semibold ${
                         b.status === "ACTIVE"
-                          ? "bg-emerald-100 text-emerald-700"
+                          ? "bg-success-50 text-success"
                           : b.status === "SUSPENDED"
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-rose-100 text-rose-700"
+                          ? "bg-warning-50 text-warning"
+                          : "bg-danger-50 text-danger"
                       }`}
                     >
-                      {b.status}
+                      {localStatus(b.status)}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-ink-subtle">
-                    {new Date(b.createdAt).toLocaleDateString()}
+                    {new Date(b.createdAt).toLocaleDateString(uiLanguage.locale)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex flex-wrap justify-end gap-1.5">
@@ -465,21 +476,21 @@ export function AdminBusinessesClient() {
                         onClick={() => setPlanTrialBiz(b)}
                         className="rounded-lg border border-brand-200 bg-brand-50/50 px-2.5 py-1 font-semibold text-brand-700 hover:bg-brand-100"
                       >
-                        Manage Plan / Trial
+                        {ui("superAdmin.managePlanTrial")}
                       </button>
                       <button
                         type="button"
                         onClick={() => setDrawerBusinessId(b.id)}
                         className="rounded-lg border border-border px-2.5 py-1 font-semibold text-ink hover:bg-surface-subtle"
                       >
-                        View
+                        {ui("common.view")}
                       </button>
                       <button
                         type="button"
                         onClick={() => openEdit(b)}
                         className="rounded-lg border border-border px-2.5 py-1 font-semibold text-ink hover:bg-surface-subtle"
                       >
-                        Edit
+                        {ui("common.edit")}
                       </button>
                       {b.status !== "ACTIVE" ? (
                         <button
@@ -488,7 +499,7 @@ export function AdminBusinessesClient() {
                             setConfirmReason("");
                             setConfirmModal({ type: "ACTIVE", biz: b });
                           }}
-                          className="rounded-lg border border-emerald-200 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-50"
+                          className="rounded-lg border border-brand-200 px-2.5 py-1 font-semibold text-success hover:bg-success-50"
                         >
                           Activate
                         </button>
@@ -500,9 +511,9 @@ export function AdminBusinessesClient() {
                               setConfirmReason("");
                               setConfirmModal({ type: "SUSPENDED", biz: b });
                             }}
-                            className="rounded-lg border border-amber-200 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-50"
+                            className="rounded-lg border border-border-strong px-2.5 py-1 font-semibold text-warning hover:bg-warning-50"
                           >
-                            Suspend
+                            {ui("operations.suspend")}
                           </button>
                           <button
                             type="button"
@@ -510,9 +521,9 @@ export function AdminBusinessesClient() {
                               setConfirmReason("");
                               setConfirmModal({ type: "BLOCKED", biz: b });
                             }}
-                            className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-50"
+                            className="rounded-lg border border-danger-200 px-2.5 py-1 font-semibold text-danger hover:bg-danger-50"
                           >
-                            Block
+                            {ui("operations.block")}
                           </button>
                         </>
                       )}
@@ -523,9 +534,9 @@ export function AdminBusinessesClient() {
                             setConfirmReason("");
                             setConfirmModal({ type: "ARCHIVE", biz: b });
                           }}
-                          className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-50"
+                          className="rounded-lg border border-danger-200 px-2.5 py-1 font-semibold text-danger hover:bg-danger-50"
                         >
-                          Delete
+                          {ui("common.delete")}
                         </button>
                       ) : null}
                     </div>
@@ -539,7 +550,7 @@ export function AdminBusinessesClient() {
 
       {/* Pagination */}
       <div className="flex items-center justify-between text-xs text-ink-muted">
-        <span>Showing {businesses.length} of {total} businesses</span>
+        <span>{ui("common.showingOf", { count: businesses.length, total: total })} {ui("navigation.items.businesses")}</span>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -547,50 +558,54 @@ export function AdminBusinessesClient() {
             onClick={() => setPage((p) => p - 1)}
             className="rounded-lg border border-border px-3 py-1 disabled:opacity-50"
           >
-            Previous
+            {ui("common.previous")}
           </button>
-          <span>Page {page} of {totalPages}</span>
+          <span>{ui("common.pageOf", { page: page, total: totalPages })}</span>
           <button
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage((p) => p + 1)}
             className="rounded-lg border border-border px-3 py-1 disabled:opacity-50"
           >
-            Next
+            {ui("common.next")}
           </button>
         </div>
       </div>
 
       {/* Create / Edit Modal */}
       {formModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-surface p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-ink">
-              {formModal.mode === "CREATE" ? "Create Business" : "Edit Business"}
-            </h3>
-            <form onSubmit={handleSaveForm} className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">Business Name *</label>
+        <ModalDialog labelledBy="AdminBusinessesClient-title-1" onDismiss={() => setFormModal(null)} className="vv-dialog max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-lg font-bold text-ink" id="AdminBusinessesClient-title-1">
+            {formModal.mode === "CREATE" ? ui("operations.createBusiness") : "Edit Business"}
+          </h3>
+          <form onSubmit={handleSaveForm} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("business.name")} *</span>
                 <input
                   required
                   value={formState.name}
                   onChange={(e) => setFormState((p) => ({ ...p, name: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              {formModal.mode === "CREATE" ? (
-                <div>
-                  <label className="block text-xs font-semibold text-ink-muted">Owner Name *</label>
+              </label>
+            </div>
+            {formModal.mode === "CREATE" ? (
+              <div>
+                <label className="block min-w-0">
+                  <span className="block text-xs font-semibold text-ink-muted">{ui("landing.access.owner")} *</span>
                   <input
                     required
                     value={formState.ownerName}
                     onChange={(e) => setFormState((p) => ({ ...p, ownerName: e.target.value }))}
                     className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                   />
-                </div>
-              ) : null}
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">Email *</label>
+                </label>
+              </div>
+            ) : null}
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("landing.public.email")} *</span>
                 <input
                   type="email"
                   required
@@ -598,140 +613,154 @@ export function AdminBusinessesClient() {
                   onChange={(e) => setFormState((p) => ({ ...p, email: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">Phone *</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("landing.public.phone")} *</span>
                 <input
                   required
                   value={formState.phone}
                   onChange={(e) => setFormState((p) => ({ ...p, phone: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-ink-muted">Address *</label>
+              </label>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("operations.address")} *</span>
                 <input
                   required
                   value={formState.addressLine1}
                   onChange={(e) => setFormState((p) => ({ ...p, addressLine1: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">City *</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("branches.city")} *</span>
                 <input
                   required
                   value={formState.city}
                   onChange={(e) => setFormState((p) => ({ ...p, city: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">State *</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">{ui("branches.state")} *</span>
                 <input
                   required
                   value={formState.state}
                   onChange={(e) => setFormState((p) => ({ ...p, state: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">PIN Code *</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">PIN Code *</span>
                 <input
                   required
                   value={formState.postalCode}
                   onChange={(e) => setFormState((p) => ({ ...p, postalCode: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-ink-muted">GST Number (Optional)</label>
+              </label>
+            </div>
+            <div>
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">GST Number (Optional)</span>
                 <input
                   value={formState.taxIdentifier}
                   onChange={(e) => setFormState((p) => ({ ...p, taxIdentifier: e.target.value.toUpperCase() }))}
                   placeholder="22AAAAA0000A1Z5"
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 font-mono text-sm uppercase"
                 />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-ink-muted">Business Logo URL</label>
+              </label>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">Business Logo URL</span>
                 <input
                   value={formState.logoUrl}
                   onChange={(e) => setFormState((p) => ({ ...p, logoUrl: e.target.value }))}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
                 />
-              </div>
+              </label>
+            </div>
 
-              <div className="sm:col-span-2 flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setFormModal(null)}
-                  className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
-                >
-                  {saving ? "Saving..." : "Save Business"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="sm:col-span-2 flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setFormModal(null)}
+                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink"
+              >
+                {ui("common.cancel")}
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+              >
+                {saving ? ui("common.saving") : "Save Business"}
+              </button>
+            </div>
+          </form>
+        </ModalDialog>
       ) : null}
 
       {/* Confirmation Modal */}
       {confirmModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-ink">
-              {confirmModal.type === "IMPERSONATE"
-                ? `Login as "${confirmModal.biz.name}"?`
-                : `Confirm ${confirmModal.type}: "${confirmModal.biz.name}"`}
-            </h3>
-            <p className="mt-1.5 text-xs text-ink-muted">
-              {confirmModal.type === "IMPERSONATE"
-                ? "This starts an audited Super Admin inspection session without using or modifying the owner's password."
-                : confirmModal.type === "ARCHIVE"
-                ? "This archives the business safely while preserving financial, subscription, and audit history."
-                : `Are you sure you want to set this business to ${confirmModal.type}?`}
-            </p>
-            <div className="mt-4">
-              <label className="block text-xs font-semibold text-ink-muted">
-                Reason {["SUSPENDED", "BLOCKED"].includes(confirmModal.type) ? "(Required)" : "(Optional)"}
-              </label>
+        <ModalDialog labelledBy="AdminBusinessesClient-title-2" onDismiss={() => setConfirmModal(null)} className="vv-dialog w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-lg font-bold text-ink" id="AdminBusinessesClient-title-2">
+            {confirmModal.type === "IMPERSONATE"
+              ? `Login as "${confirmModal.biz.name}"?`
+              : `Confirm ${confirmModal.type}: "${confirmModal.biz.name}"`}
+          </h3>
+          <p className="mt-1.5 text-xs text-ink-muted">
+            {confirmModal.type === "IMPERSONATE"
+              ? "This starts an audited Super Admin inspection session without using or modifying the owner's password."
+              : confirmModal.type === "ARCHIVE"
+              ? "This archives the business safely while preserving financial, subscription, and audit history."
+              : `Are you sure you want to set this business to ${confirmModal.type}?`}
+          </p>
+          <div className="mt-4">
+            <label className="block min-w-0">
+              <span className="block text-xs font-semibold text-ink-muted">
+                {ui("operations.reason")} {["SUSPENDED", "BLOCKED"].includes(confirmModal.type) ? "(Required)" : "(Optional)"}
+              </span>
               <input
                 value={confirmReason}
                 onChange={(e) => setConfirmReason(e.target.value)}
                 placeholder="Enter reason for audit log..."
                 className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
               />
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmModal(null)}
-                className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={
-                  saving ||
-                  (["SUSPENDED", "BLOCKED"].includes(confirmModal.type) && !confirmReason.trim())
-                }
-                onClick={handleConfirmAction}
-                className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-              >
-                {saving ? "Processing..." : "Confirm"}
-              </button>
-            </div>
+            </label>
           </div>
-        </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmModal(null)}
+              className="rounded-xl border border-border px-4 py-2 text-xs font-semibold text-ink"
+            >
+              {ui("common.cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={
+                saving ||
+                (["SUSPENDED", "BLOCKED"].includes(confirmModal.type) && !confirmReason.trim())
+              }
+              onClick={handleConfirmAction}
+              className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+            >
+              {saving ? ui("common.processing") : ui("common.confirm")}
+            </button>
+          </div>
+        </ModalDialog>
       ) : null}
 
       {/* Manage Plan / Trial Modal */}
@@ -757,7 +786,7 @@ export function AdminBusinessesClient() {
               subscriptionId: sub?.id || null,
               currentPlan: sub?.planCode || "NONE",
               subscriptionStatus: sub?.status || "NONE",
-              subscriptionExpiry: sub?.endsAt || sub?.trialEndsAt || null,
+              subscriptionExpiry: sub?.endsAt || null,
               trialEndsAt: sub?.trialEndsAt || null,
             };
             setPlanTrialBiz(matchedRow);

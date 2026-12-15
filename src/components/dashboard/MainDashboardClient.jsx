@@ -1,19 +1,16 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { CardSkeleton, InlineLoadingBar } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
-function formatMoney(val) {
-  return `₹${Number(val || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+const kpiGrid = "vv-metrics";
 
 export function MainDashboardClient() {
+  const { t: ui, formatCurrency: formatMoney } = useTranslation();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -89,91 +86,99 @@ export function MainDashboardClient() {
   return (
     <div className="space-y-6">
       {/* Filters Bar */}
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-surface p-4 shadow-xs">
+      <div className="vv-filters rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] sm:p-5">
         <div>
-          <label className="block text-[11px] font-semibold text-ink-subtle">
-            From Date
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-subtle">
+              {ui("operations.fromDate")}
+            </span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+            />
           </label>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-ink-subtle">
-            To Date
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-subtle">
+              {ui("operations.toDate")}
+            </span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+            />
           </label>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          />
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-ink-subtle">
-            Branch
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-subtle">
+              {ui("dashboard.branchFilter")}
+            </span>
+            <select
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+              className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+            >
+              <option value="all">{ui("operations.allAuthorizedBranches")}</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} &middot; {b.name}
+                </option>
+              ))}
+            </select>
           </label>
-          <select
-            value={branchId}
-            onChange={(e) => setBranchId(e.target.value)}
-            className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          >
-            <option value="all">All Authorized Branches</option>
-            {branches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.code} &middot; {b.name}
-              </option>
-            ))}
-          </select>
         </div>
         <div>
-          <label className="block text-[11px] font-semibold text-ink-subtle">
-            Category
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-subtle">
+              {ui("operations.category")}
+            </span>
+            <select
+              value={categoryId}
+              onChange={(e) => setCategoryId(e.target.value)}
+              className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+            >
+              <option value="all">{ui("operations.allCategories")}</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </label>
-          <select
-            value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="mt-1 rounded-xl border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          >
-            <option value="all">All Categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
         </div>
 
-        <div className="ml-auto flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => applyPreset(null)}
             className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-brand-50 hover:text-brand-700"
           >
-            All Time
+            {ui("operations.allTime")}
           </button>
           <button
             type="button"
             onClick={() => applyPreset(7)}
             className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-brand-50 hover:text-brand-700"
           >
-            7 Days
+            7 {ui("operations.days")}
           </button>
           <button
             type="button"
             onClick={() => applyPreset(30)}
             className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ink-muted hover:bg-brand-50 hover:text-brand-700"
           >
-            30 Days
+            30 {ui("operations.days")}
           </button>
         </div>
       </div>
 
       {loading && !data ? (
-        <CardSkeleton count={5} columnsClass="grid gap-4 sm:grid-cols-2 lg:grid-cols-5" />
+        <CardSkeleton count={5} columnsClass={kpiGrid} />
       ) : null}
 
       {loading && data ? (
@@ -185,58 +190,58 @@ export function MainDashboardClient() {
       {data ? (
         <>
           {/* Role-Scoped KPI Overview Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className={kpiGrid}>
             {sales ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
-                  Net Sales Revenue
+                  {ui("operations.netSalesRevenue")}
                 </div>
                 <div className="mt-2 text-2xl font-extrabold text-ink">
                   {formatMoney(sales.totals.netSales)}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
-                  {sales.totals.orderCount} order(s) &bull; Tax{" "}
+                  {sales.totals.orderCount} {ui("operations.orders")} &bull; {ui("operations.tax")}{" "}
                   {formatMoney(sales.totals.taxCollected)}
                 </div>
               </div>
             ) : null}
 
             {purchases ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
-                  Purchases
+                  {ui("navigation.items.purchases")}
                 </div>
                 <div className="mt-2 text-2xl font-extrabold text-ink">
                   {formatMoney(purchases.totals.totalAmount)}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
-                  {purchases.totals.orderCount} PO(s) &bull; Due{" "}
+                  {purchases.totals.orderCount} PO &bull; {ui("operations.outstanding")}{" "}
                   {formatMoney(purchases.totals.outstandingAmount)}
                 </div>
               </div>
             ) : null}
 
             {expenses ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
-                  Expenses
+                  {ui("navigation.items.expenses")}
                 </div>
                 <div className="mt-2 text-2xl font-extrabold text-ink">
                   {formatMoney(expenses.totalRecorded)}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
-                  Approved: {formatMoney(expenses.approvedSpend)}
+                  {ui("operations.approved")}: {formatMoney(expenses.approvedSpend)}
                 </div>
               </div>
             ) : null}
 
             {inventory ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
-                  Inventory &amp; Alerts
+                  {ui("operations.inventoryAlerts")}
                 </div>
                 <div className="mt-2 text-2xl font-extrabold text-ink">
-                  {inventory.totals.totalAvailableUnits} units
+                  {inventory.totals.totalAvailableUnits} {ui("operations.units")}
                 </div>
                 <div className="mt-1 text-xs">
                   <span className="text-ink-muted">
@@ -245,41 +250,41 @@ export function MainDashboardClient() {
                   <span
                     className={
                       inventory.totals.lowStockCount > 0
-                        ? "font-bold text-rose-600"
-                        : "text-emerald-700"
+                        ? "font-bold text-danger"
+                        : "text-success"
                     }
                   >
-                    {inventory.totals.lowStockCount} low stock
+                    {inventory.totals.lowStockCount} {ui("operations.lowStock")}
                   </span>
                 </div>
               </div>
             ) : null}
 
             {customers ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
+              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
-                  Customers
+                  {ui("navigation.items.customers")}
                 </div>
                 <div className="mt-2 text-2xl font-extrabold text-ink">
                   {customers.totalCustomers}
                 </div>
                 <div className="mt-1 text-xs text-ink-muted">
-                  {customers.activeCustomers} active &bull;{" "}
-                  {customers.totalLoyaltyPoints} pts
+                  {customers.activeCustomers} {ui("statuses.ACTIVE")} •{" "}
+                  {customers.totalLoyaltyPoints} {ui("operations.loyaltyPoints")}
                 </div>
               </div>
             ) : null}
           </div>
 
           {/* Analytics Row: Sales Trends & Revenue Summary */}
-          <div className="grid gap-6 lg:grid-cols-3">
+          <div className="grid gap-6 xl:grid-cols-3">
             {sales ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs lg:col-span-2">
+              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs xl:col-span-2">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-base font-bold text-ink">Sales Trends</h2>
+                    <h2 className="text-base font-bold text-ink">{ui("dashboard.salesTrends")}</h2>
                     <p className="text-xs text-ink-subtle">
-                      Daily net sales revenue from completed &amp; pending orders
+                      {ui("operations.dailyRevenue")}
                     </p>
                   </div>
                   {vis.canViewFinancials ? (
@@ -287,17 +292,17 @@ export function MainDashboardClient() {
                       href="/dashboard/reports"
                       className="text-xs font-semibold text-brand-700 hover:underline"
                     >
-                      Full Reports &rarr;
+                      {ui("operations.fullReports")} →
                     </Link>
                   ) : null}
                 </div>
 
                 {sales.byDate.length === 0 ? (
                   <div className="mt-6 rounded-xl border border-dashed border-border p-8 text-center text-xs text-ink-subtle">
-                    No sales recorded for the selected filters.
+                    {ui("operations.noSalesRecordedForTheSelectedFilters")}
                   </div>
                 ) : (
-                  <div className="mt-5 flex h-44 items-end gap-2 overflow-x-auto pb-2">
+                  <div tabIndex={0} role="region" aria-label={ui("dashboard.salesTrends")} className="mt-5 flex min-h-44 items-end gap-2 overflow-x-auto pb-2">
                     {sales.byDate.slice(-14).map((d) => {
                       const pct = Math.max(
                         6,
@@ -306,8 +311,8 @@ export function MainDashboardClient() {
                       return (
                         <div
                           key={d.date}
-                          className="flex min-w-[44px] flex-1 flex-col items-center gap-1.5"
-                          title={`${d.date}: ${formatMoney(d.netSales)} (${d.orderCount} orders)`}
+                          className="flex min-w-max flex-1 px-1 flex-col items-center gap-1.5"
+                          title={`${d.date}: ${formatMoney(d.netSales)} (${d.orderCount} ${ui("operations.orders")})`}
                         >
                           <span className="text-[10px] font-semibold text-ink-muted">
                             {Number(d.netSales || 0).toFixed(0)}
@@ -330,37 +335,37 @@ export function MainDashboardClient() {
             ) : null}
 
             {financials ? (
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-                <h2 className="text-base font-bold text-ink">Revenue Summary</h2>
+              <div className="min-w-0 rounded-2xl border border-border bg-surface p-5 shadow-xs">
+                <h2 className="text-base font-bold text-ink">{ui("dashboard.revenueSummary")}</h2>
                 <p className="text-xs text-ink-subtle">
-                  Revenue and gross profit (never equating revenue to profit)
+                  {ui("operations.beforeExpenses")}
                 </p>
-                <dl className="mt-4 space-y-2.5 text-sm">
+                <dl className="mt-4 space-y-2.5 text-sm [overflow-wrap:anywhere] [&>div]:flex-wrap [&>div]:gap-x-3 [&_dd]:ml-auto [&_dd]:text-right">
                   <div className="flex justify-between">
-                    <dt className="text-ink-muted">Net Sales Revenue</dt>
+                    <dt className="text-ink-muted">{ui("operations.netSalesRevenue")}</dt>
                     <dd className="font-bold text-ink">
                       {formatMoney(financials.netSalesRevenue)}
                     </dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-ink-muted">Estimated COGS</dt>
+                    <dt className="text-ink-muted">{ui("operations.estimatedCOGS")}</dt>
                     <dd className="font-semibold text-ink">
                       {financials.cogsAvailable
                         ? formatMoney(financials.estimatedCogs)
-                        : "Unavailable"}
+                        : ui("operations.unavailable")}
                     </dd>
                   </div>
                   <div className="flex justify-between">
-                    <dt className="text-ink-muted">Gross Profit</dt>
-                    <dd className="font-bold text-emerald-700">
+                    <dt className="text-ink-muted">{ui("operations.grossProfit")}</dt>
+                    <dd className="font-bold text-success">
                       {financials.cogsAvailable && financials.grossProfit !== null
                         ? `${formatMoney(financials.grossProfit)} (${financials.grossMarginPercent}%)`
-                        : "Cost data required"}
+                        : ui("operations.costRequired")}
                     </dd>
                   </div>
                   <div className="flex justify-between border-t border-border pt-2">
-                    <dt className="text-ink-muted">Recorded Expenses</dt>
-                    <dd className="font-semibold text-rose-700">
+                    <dt className="text-ink-muted">{ui("operations.recordedExpenses")}</dt>
+                    <dd className="font-semibold text-danger">
                       {formatMoney(financials.totalActiveExpenses)}
                     </dd>
                   </div>
@@ -373,29 +378,29 @@ export function MainDashboardClient() {
           <div className="grid gap-6 lg:grid-cols-2">
             {/* Top Products */}
             {sales ? (
-              <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+              <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
                 <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                  <h2 className="text-base font-bold text-ink">Product Performance</h2>
+                  <h2 className="text-base font-bold text-ink">{ui("dashboard.productPerformance")}</h2>
                   <Link
                     href="/dashboard/products"
                     className="text-xs font-semibold text-brand-700 hover:underline"
                   >
-                    Products &rarr;
+                    {ui("navigation.items.products")} →
                   </Link>
                 </div>
                 <table className="min-w-full divide-y divide-border text-left text-xs">
                   <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
                     <tr>
-                      <th className="px-4 py-3">Product</th>
-                      <th className="px-4 py-3">Units Sold</th>
-                      <th className="px-4 py-3 text-right">Revenue</th>
+                      <th scope="col" className="px-4 py-3">{ui("operations.product")}</th>
+                      <th scope="col" className="px-4 py-3">{ui("operations.unitsSold")}</th>
+                      <th scope="col" className="px-4 py-3 text-right">{ui("operations.revenue")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {sales.byProduct.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="px-4 py-6 text-center text-ink-subtle">
-                          No product sales recorded yet.
+                          {ui("operations.noProductSales")}
                         </td>
                       </tr>
                     ) : (
@@ -421,29 +426,29 @@ export function MainDashboardClient() {
 
             {/* Low-Stock Alerts */}
             {inventory ? (
-              <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+              <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
                 <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                  <h2 className="text-base font-bold text-ink">Low-Stock Alerts</h2>
+                  <h2 className="text-base font-bold text-ink">{ui("dashboard.lowStockAlerts")}</h2>
                   <Link
                     href="/dashboard/inventory"
                     className="text-xs font-semibold text-brand-700 hover:underline"
                   >
-                    Inventory &rarr;
+                    {ui("navigation.items.inventory")} →
                   </Link>
                 </div>
                 <table className="min-w-full divide-y divide-border text-left text-xs">
                   <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
                     <tr>
-                      <th className="px-4 py-3">Product</th>
-                      <th className="px-4 py-3">Branch</th>
-                      <th className="px-4 py-3 text-right">Avail / Reorder</th>
+                      <th scope="col" className="px-4 py-3">{ui("operations.product")}</th>
+                      <th scope="col" className="px-4 py-3">{ui("dashboard.branchFilter")}</th>
+                      <th scope="col" className="px-4 py-3 text-right">{ui("operations.available")} / {ui("operations.reorder")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {inventory.lowStockAlerts.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="px-4 py-6 text-center text-emerald-700">
-                          All stocked items are above reorder levels.
+                        <td colSpan={3} className="px-4 py-6 text-center text-success">
+                          {ui("operations.stockAboveLimit")}
                         </td>
                       </tr>
                     ) : (
@@ -453,7 +458,7 @@ export function MainDashboardClient() {
                             {item.productName}
                           </td>
                           <td className="px-4 py-3 text-ink-muted">{item.branchLabel}</td>
-                          <td className="px-4 py-3 text-right font-bold text-rose-600">
+                          <td className="px-4 py-3 text-right font-bold text-danger">
                             {item.availableQuantity} / {item.reorderLevel}
                           </td>
                         </tr>
@@ -467,16 +472,16 @@ export function MainDashboardClient() {
 
           {/* Branch Performance (shown when sales by branch exist) */}
           {sales && sales.byBranch.length > 0 ? (
-            <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+            <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
               <div className="border-b border-border px-5 py-4">
-                <h2 className="text-base font-bold text-ink">Branch Performance</h2>
+                <h2 className="text-base font-bold text-ink">{ui("dashboard.branchPerformance")}</h2>
               </div>
               <table className="min-w-full divide-y divide-border text-left text-xs">
                 <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
                   <tr>
-                    <th className="px-4 py-3">Branch</th>
-                    <th className="px-4 py-3">Orders</th>
-                    <th className="px-4 py-3 text-right">Net Sales</th>
+                    <th scope="col" className="px-4 py-3">{ui("dashboard.branchFilter")}</th>
+                    <th scope="col" className="px-4 py-3">{ui("operations.orders")}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{ui("operations.netSales")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border/60">

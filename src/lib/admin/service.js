@@ -400,7 +400,9 @@ const M_INSERT_BUSINESS_FULL = `
     $planCode: String!
     $maxBranches: Int!
     $maxUsers: Int!
+    $startsAt: Timestamp!
     $endsAt: Timestamp!
+    $trialEndsAt: Timestamp
   ) {
     business_insert(
       data: {
@@ -488,7 +490,9 @@ const M_INSERT_BUSINESS_FULL = `
         status: "ACTIVE"
         maxBranches: $maxBranches
         maxUsers: $maxUsers
+        startsAt: $startsAt
         endsAt: $endsAt
+        trialEndsAt: $trialEndsAt
       }
     )
   }
@@ -848,7 +852,7 @@ export async function listPlatformBusinesses({
       currentPlan: sub?.planCode || "NONE",
       subscriptionStatus: sub?.status || "NONE",
       subscriptionStart: sub?.startsAt || sub?.createdAt || null,
-      subscriptionExpiry: sub?.endsAt || sub?.trialEndsAt || null,
+      subscriptionExpiry: sub?.endsAt || null,
       trialEndsAt: sub?.trialEndsAt || null,
     };
   });
@@ -999,7 +1003,16 @@ export async function createPlatformBusiness(session, body) {
   const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "biz";
   const slug = `${slugBase}-${crypto.randomBytes(3).toString("hex")}`;
   const quota = PLAN_QUOTAS[planCode] || PLAN_QUOTAS.BASIC;
-  const endsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const now = new Date();
+  const startsAt = now.toISOString();
+  const calculatedExpiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  let endsAt = null;
+  let trialEndsAt = null;
+  if (quota.status === "TRIAL") {
+    trialEndsAt = calculatedExpiry;
+  } else {
+    endsAt = calculatedExpiry;
+  }
 
   try {
     await executeAdminGraphql(M_INSERT_BUSINESS_FULL, {
@@ -1024,7 +1037,9 @@ export async function createPlatformBusiness(session, body) {
       planCode: PLAN_QUOTAS[planCode] ? planCode : "BASIC",
       maxBranches: quota.maxBranches,
       maxUsers: quota.maxUsers,
+      startsAt,
       endsAt,
+      trialEndsAt,
     });
   } catch (err) {
     await adminAuth.deleteUser(fbUser.uid).catch(() => null);
@@ -1502,10 +1517,10 @@ export async function assignOrUpdateSubscription(session, body) {
     const newExpiry = new Date(baseTime + extendDays * 24 * 60 * 60 * 1000).toISOString();
 
     await executeAdminGraphql(
-      `mutation ExtendTrialSub($id: UUID!, $endsAt: Timestamp!, $trialEndsAt: Timestamp!, $updatedAt: Timestamp!) {
-        businessSubscription_update(id: $id, data: { endsAt: $endsAt, trialEndsAt: $trialEndsAt, updatedAt: $updatedAt })
+      `mutation ExtendTrialSub($id: UUID!, $trialEndsAt: Timestamp!, $updatedAt: Timestamp!) {
+        businessSubscription_update(id: $id, data: { trialEndsAt: $trialEndsAt, updatedAt: $updatedAt })
       }`,
-      { id: subscriptionId, endsAt: newExpiry, trialEndsAt: newExpiry, updatedAt: nowIso }
+      { id: subscriptionId, trialEndsAt: newExpiry, updatedAt: nowIso }
     );
 
     await recordPlatformAudit({
@@ -1599,17 +1614,18 @@ export async function assignOrUpdateSubscription(session, body) {
   }
 
   const endsAt = new Date(Date.now() + validityDays * 24 * 60 * 60 * 1000).toISOString();
+  const trialEndsAt = status === "TRIAL" ? endsAt : null;
   await executeAdminGraphql(
     `mutation AssignNewSub(
       $businessId: UUID! $planCode: String! $billingCycle: String! $status: String!
-      $maxBranches: Int! $maxUsers: Int! $startsAt: Timestamp! $endsAt: Timestamp!
+      $maxBranches: Int! $maxUsers: Int! $startsAt: Timestamp! $endsAt: Timestamp! $trialEndsAt: Timestamp
     ) {
       businessSubscription_insert(data: {
         businessId: $businessId planCode: $planCode billingCycle: $billingCycle status: $status
-        maxBranches: $maxBranches maxUsers: $maxUsers startsAt: $startsAt endsAt: $endsAt
+        maxBranches: $maxBranches maxUsers: $maxUsers startsAt: $startsAt endsAt: $endsAt trialEndsAt: $trialEndsAt
       })
     }`,
-    { businessId, planCode, billingCycle, status, maxBranches, maxUsers, startsAt: nowIso, endsAt }
+    { businessId, planCode, billingCycle, status, maxBranches, maxUsers, startsAt: nowIso, endsAt, trialEndsAt }
   );
 
   await recordPlatformAudit({

@@ -30,6 +30,27 @@ type Business @table(name: "businesses") {
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
 }
 
+# 1b. OnlineShop (Public Storefront Configuration per Business)
+type OnlineShop
+  @table(name: "online_shops")
+  @unique(fields: ["businessId"])
+  @unique(fields: ["slug"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID! @col(name: "business_id")
+  slug: String! @col(name: "slug", dataType: "varchar(80)")
+  shopName: String! @col(name: "shop_name", dataType: "varchar(150)")
+  isEnabled: Boolean! @default(value: false) @col(name: "is_enabled")
+  isPublished: Boolean! @default(value: false) @col(name: "is_published")
+  fulfillmentBranch: Branch! @ref(fields: "fulfillmentBranchId", references: "id")
+  fulfillmentBranchId: UUID! @col(name: "fulfillment_branch_id")
+  logoUrl: String @col(name: "logo_url", dataType: "varchar(500)")
+  bannerUrl: String @col(name: "banner_url", dataType: "varchar(500)")
+  deliveryConfigJson: String @col(name: "delivery_config_json", dataType: "text")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
 # 2. UserProfile (Identity Metadata Only — No Credentials Stored in PostgreSQL)
 type UserProfile @table(name: "user_profiles") {
   id: UUID! @default(expr: "uuidV4()")
@@ -154,6 +175,9 @@ type Customer
   @index(fields: ["businessId", "segment"])
   @index(fields: ["businessId", "branchId"]) {
   id: UUID! @default(expr: "uuidV4()")
+  authUser: UserProfile @ref(fields: "authUserId", references: "id")
+  authUserId: UUID
+  communicationPreferencesJson: String @col(dataType: "text")
   business: Business! @ref(fields: "businessId", references: "id")
   businessId: UUID! @col(name: "business_id")
   branch: Branch @ref(fields: "branchId", references: "id")
@@ -200,7 +224,8 @@ type Product
   @index(fields: ["businessId", "isActive"])
   @index(fields: ["businessId", "categoryId"])
   @index(fields: ["businessId", "branchId"])
-  @index(fields: ["businessId", "barcode"]) {
+  @index(fields: ["businessId", "barcode"])
+  @index(fields: ["businessId", "isActive", "isPublished"]) {
   id: UUID! @default(expr: "uuidV4()")
   business: Business! @ref(fields: "businessId", references: "id")
   businessId: UUID! @col(name: "business_id")
@@ -224,6 +249,8 @@ type Product
   imageUrl: String @col(name: "image_url", dataType: "varchar(500)")
   variantsJson: String @col(name: "variants_json", dataType: "text")
   isActive: Boolean! @default(value: true) @col(name: "is_active")
+  isPublished: Boolean! @default(value: false) @col(name: "is_published")
+  publishedAt: Timestamp @col(name: "published_at")
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
 }
@@ -302,6 +329,32 @@ type StockMovement
   reason: String @col(name: "reason", dataType: "varchar(255)")
   referenceId: UUID @col(name: "reference_id")
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 13b. InventoryReservation (Durable Order-Linked Stock Reservations)
+type InventoryReservation
+  @table(name: "inventory_reservations")
+  @unique(fields: ["saleOrderId", "saleItemId"])
+  @index(fields: ["businessId", "branchId"])
+  @index(fields: ["businessId", "productId"])
+  @index(fields: ["businessId", "status"])
+  @index(fields: ["businessId", "expiresAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID! @col(name: "business_id")
+  branch: Branch! @ref(fields: "branchId", references: "id")
+  branchId: UUID! @col(name: "branch_id")
+  product: Product! @ref(fields: "productId", references: "id")
+  productId: UUID! @col(name: "product_id")
+  saleOrder: SaleOrder! @ref(fields: "saleOrderId", references: "id")
+  saleOrderId: UUID! @col(name: "sale_order_id")
+  saleItem: SaleItem! @ref(fields: "saleItemId", references: "id")
+  saleItemId: UUID! @col(name: "sale_item_id")
+  quantity: Int! @col(name: "quantity")
+  status: String! @default(value: "ACTIVE") @col(name: "status", dataType: "varchar(20)")
+  expiresAt: Timestamp @col(name: "expires_at")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
 }
 
 # 14. StockTransfer (Inter-Branch Stock Transfers with Confirmation Workflow)
@@ -437,7 +490,8 @@ type SaleOrder
   @unique(fields: ["businessId", "idempotencyKey"])
   @index(fields: ["businessId", "branchId"])
   @index(fields: ["businessId", "status"])
-  @index(fields: ["businessId", "customerId"]) {
+  @index(fields: ["businessId", "customerId"])
+  @index(fields: ["businessId", "transactionType"]) {
   id: UUID! @default(expr: "uuidV4()")
   business: Business! @ref(fields: "businessId", references: "id")
   businessId: UUID! @col(name: "business_id")
@@ -470,6 +524,10 @@ type SaleOrder
   placeOfSupplyState: String @col(name: "place_of_supply_state", dataType: "varchar(100)")
   supplyType: String! @default(value: "INTRA_STATE") @col(name: "supply_type", dataType: "varchar(20)")
   transactionType: String! @default(value: "POS_COUNTER") @col(name: "transaction_type", dataType: "varchar(30)")
+  fulfillmentStatus: String @col(name: "fulfillment_status", dataType: "varchar(30)")
+  customerPhone: String @col(name: "customer_phone", dataType: "varchar(30)")
+  customerEmail: String @col(name: "customer_email", dataType: "varchar(255)")
+  shippingAddressJson: String @col(name: "shipping_address_json", dataType: "text")
   deliveryState: String @col(name: "delivery_state", dataType: "varchar(100)")
   invoiceSnapshotJson: String @col(name: "invoice_snapshot_json", dataType: "text")
   notes: String @col(name: "notes", dataType: "varchar(255)")

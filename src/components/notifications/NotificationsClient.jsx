@@ -1,17 +1,19 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import StoreNotificationsTab from "@/components/shop/StoreNotificationsTab";
 
 const TYPE_LABELS = {
-  LOW_STOCK: { label: "Low Stock", cls: "bg-rose-100 text-rose-700" },
-  PURCHASE: { label: "Purchase", cls: "bg-amber-100 text-amber-800" },
-  SALE: { label: "Sale", cls: "bg-emerald-100 text-emerald-700" },
-  EMPLOYEE: { label: "Employee", cls: "bg-indigo-100 text-indigo-700" },
-  BUSINESS: { label: "Business", cls: "bg-slate-100 text-slate-700" },
+  LOW_STOCK: { label: "Low Stock", cls: "bg-danger-50 text-danger" },
+  PURCHASE: { label: "Purchase", cls: "bg-warning-50 text-warning" },
+  SALE: { label: "Sale", cls: "bg-success-50 text-success" },
+  EMPLOYEE: { label: "Employee", cls: "bg-success-50 text-success" },
+  BUSINESS: { label: "Business", cls: "bg-surface-subtle text-ink-muted" },
 };
 
 const PREF_ITEMS = [
@@ -48,6 +50,7 @@ const PREF_ITEMS = [
 ];
 
 export function NotificationsClient() {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const [activeTab, setActiveTab] = useState("LIST");
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -181,28 +184,39 @@ export function NotificationsClient() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-1">
-          <button
+        <div className="flex items-center gap-2 rounded-xl border border-border-strong bg-white p-1">
+          <button aria-pressed={activeTab === "LIST"}
             type="button"
             onClick={() => setActiveTab("LIST")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "LIST"
                 ? "bg-brand-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                : "text-ink-muted hover:bg-surface-subtle"
             }`}
           >
-            Notification Center ({unreadCount} unread)
+            Notification Center ({unreadCount} {ui("operations.unread")})
           </button>
-          <button
+          <button aria-pressed={activeTab === "PREFS"}
             type="button"
             onClick={() => setActiveTab("PREFS")}
             className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "PREFS"
                 ? "bg-brand-600 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                : "text-ink-muted hover:bg-surface-subtle"
             }`}
           >
-            Preferences
+            {ui("operations.preferences")}
+          </button>
+          <button aria-pressed={activeTab === "STORE_NOTIFICATIONS"}
+            type="button"
+            onClick={() => setActiveTab("STORE_NOTIFICATIONS")}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "STORE_NOTIFICATIONS"
+                ? "bg-brand-600 text-white"
+                : "text-ink-muted hover:bg-surface-subtle"
+            }`}
+          >
+            Storefront Notifications
           </button>
         </div>
 
@@ -210,60 +224,62 @@ export function NotificationsClient() {
           <button
             type="button"
             onClick={handleMarkAllRead}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-border-strong bg-white px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-subtle"
           >
-            Mark All as Read
+            {ui("notifications.markAllRead")}
           </button>
         ) : null}
       </div>
 
-      {activeTab === "LIST" ? (
+      {activeTab === "STORE_NOTIFICATIONS" ? (
+        <StoreNotificationsTab permissions={{ canManageSettings: true, canRead: true }} />
+      ) : activeTab === "LIST" ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <input
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border-strong bg-white p-4">
+            <input aria-label="Search notifications..."
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search notifications..."
-              className="min-w-[220px] flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="min-w-[220px] flex-1 rounded-xl border border-border-strong px-3 py-2 text-sm"
             />
-            <select
+            <select aria-label={ui("operations.allTypes")}
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-xl border border-border-strong px-3 py-2 text-sm"
             >
-              <option value="ALL">All Types</option>
-              <option value="LOW_STOCK">Low Stock</option>
+              <option value="ALL">{ui("operations.allTypes")}</option>
+              <option value="LOW_STOCK">{ui("operations.lowStock")}</option>
               <option value="PURCHASE">Purchase</option>
               <option value="SALE">Sale</option>
-              <option value="EMPLOYEE">Employee</option>
-              <option value="BUSINESS">Business</option>
+              <option value="EMPLOYEE">{ui("roles.EMPLOYEE")}</option>
+              <option value="BUSINESS">{ui("operations.business")}</option>
             </select>
-            <select
+            <select aria-label={ui("operations.allStatuses")}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              className="rounded-xl border border-border-strong px-3 py-2 text-sm"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="UNREAD">Unread</option>
-              <option value="READ">Read</option>
+              <option value="ALL">{ui("operations.allStatuses")}</option>
+              <option value="UNREAD">{ui("operations.unread")}</option>
+              <option value="READ">{ui("operations.read")}</option>
             </select>
           </div>
 
-          <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="divide-y divide-slate-100 rounded-2xl border border-border-strong bg-white shadow-sm">
             {loading && notifications.length === 0 ? (
               <div className="p-4">
                 <TableSkeleton rows={4} columns={3} />
               </div>
             ) : notifications.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-sm text-ink-muted">
                 No notifications found.
               </div>
             ) : (
               notifications.map((n) => {
                 const badge = TYPE_LABELS[n.type] || {
                   label: n.type,
-                  cls: "bg-slate-100 text-slate-700",
+                  cls: "bg-surface-subtle text-ink-muted",
                 };
                 return (
                   <div
@@ -283,34 +299,34 @@ export function NotificationsClient() {
                           {badge.label}
                         </span>
                         {n.branch?.name ? (
-                          <span className="text-xs text-slate-500">
+                          <span className="text-xs text-ink-muted">
                             {n.branch.name}
                           </span>
                         ) : null}
-                        <span className="text-xs text-slate-400">
-                          {new Date(n.createdAt).toLocaleString()}
+                        <span className="text-xs text-ink-muted">
+                          {new Date(n.createdAt).toLocaleString(uiLanguage.locale)}
                         </span>
                       </div>
                       <Link
                         href={`/dashboard/notifications/${n.id}`}
-                        className="block text-sm font-bold text-slate-900 hover:text-brand-700 hover:underline"
+                        className="block text-sm font-bold text-ink hover:text-brand-700 hover:underline"
                       >
                         {n.title}
                       </Link>
-                      <p className="text-xs text-slate-600">{n.message}</p>
+                      <p className="text-xs text-ink-muted">{n.message}</p>
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
                       <Link
                         href={`/dashboard/notifications/${n.id}`}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="rounded-lg border border-border-strong px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-subtle"
                       >
-                        View
+                        {ui("common.view")}
                       </Link>
                       <button
                         type="button"
                         onClick={() => handleToggleRead(n)}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="rounded-lg border border-border-strong px-3 py-1.5 text-xs font-semibold text-ink-muted hover:bg-surface-subtle"
                       >
                         {n.isRead ? "Mark Unread" : "Mark Read"}
                       </button>
@@ -324,13 +340,13 @@ export function NotificationsClient() {
       ) : (
         <form
           onSubmit={handleSavePreferences}
-          className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+          className="space-y-4 rounded-2xl border border-border-strong bg-white p-6 shadow-sm"
         >
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-ink">
               In-App Notification Preferences
             </h2>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-ink-muted">
               Available notification categories respect your assigned role and branch access.
             </p>
           </div>
@@ -342,8 +358,8 @@ export function NotificationsClient() {
                 className="flex cursor-pointer items-center justify-between gap-4 py-3.5"
               >
                 <div>
-                  <div className="text-sm font-semibold text-slate-900">{item.title}</div>
-                  <div className="text-xs text-slate-500">{item.desc}</div>
+                  <div className="text-sm font-semibold text-ink">{item.title}</div>
+                  <div className="text-xs text-ink-muted">{item.desc}</div>
                 </div>
                 <input
                   type="checkbox"
@@ -354,7 +370,7 @@ export function NotificationsClient() {
                       [item.field]: e.target.checked,
                     }))
                   }
-                  className="h-4 w-4 rounded border-slate-300"
+                  className="h-4 w-4 rounded border-border-strong"
                 />
               </label>
             ))}
@@ -365,7 +381,7 @@ export function NotificationsClient() {
             disabled={savingPrefs || !preferences}
             className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
           >
-            {savingPrefs ? "Saving..." : "Save Preferences"}
+            {savingPrefs ? ui("common.saving") : "Save Preferences"}
           </button>
         </form>
       )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -7,6 +8,7 @@ import { BranchFormFields, branchToForm, emptyBranchForm } from "./BranchFormFie
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 export function BranchDetailClient({ branchId }) {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const [branch, setBranch] = useState(null);
   const [permissions, setPermissions] = useState({
     canEdit: false,
@@ -111,13 +113,13 @@ export function BranchDetailClient({ branchId }) {
               {branch.code}
             </span>
             <Badge tone={branch.isActive ? "success" : "neutral"}>
-              {branch.isActive ? "Active" : "Inactive"}
+              {branch.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
             </Badge>
           </div>
           <h2 className="mt-2 text-xl font-bold text-ink">{branch.name}</h2>
           <p className="mt-1 font-mono text-xs text-ink-subtle">
-            Branch ID: {branch.id} &middot; Created:{" "}
-            {branch.createdAt ? new Date(branch.createdAt).toLocaleString() : "—"}
+            Branch ID: {branch.id} · {ui("tables.createdAt")}:{" "}
+            {branch.createdAt ? new Date(branch.createdAt).toLocaleString(uiLanguage.locale) : "—"}
           </p>
         </div>
 
@@ -125,7 +127,7 @@ export function BranchDetailClient({ branchId }) {
           href="/dashboard/branch"
           className="inline-flex items-center justify-center rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
         >
-          &larr; All Branches
+          ← {ui("navigation.workspace.allBranches")}
         </Link>
       </div>
 
@@ -159,14 +161,14 @@ export function BranchDetailClient({ branchId }) {
               disabled={saving}
               className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
             >
-              Reset
+              {ui("operations.reset")}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
             >
-              {saving ? "Saving..." : "Save Changes"}
+              {saving ? ui("common.saving") : ui("operations.saveChanges")}
             </button>
           </div>
         ) : null}

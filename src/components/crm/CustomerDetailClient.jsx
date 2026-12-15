@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -7,8 +8,11 @@ import { CustomerFormFields, customerToForm, emptyCustomerForm } from "./Custome
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 
 export function CustomerDetailClient({ customerId }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui } = useTranslation();
   const [customer, setCustomer] = useState(null);
   const [purchaseHistory, setPurchaseHistory] = useState([]);
+  const [onlineOnly, setOnlineOnly] = useState(false);
+  const [communicationPreferences, setCommunicationPreferences] = useState({ email: false, sms: false, orderUpdates: true });
   const [activityHistory, setActivityHistory] = useState([]);
   const [branches, setBranches] = useState([]);
   const [permissions, setPermissions] = useState({ canWrite: false, isBusinessWide: true });
@@ -35,6 +39,7 @@ export function CustomerDetailClient({ customerId }) {
         return;
       }
       setCustomer(detailJson.data.customer);
+      try { setCommunicationPreferences(JSON.parse(detailJson.data.customer.communicationPreferencesJson || '{"email":false,"sms":false,"orderUpdates":true}')); } catch { /* Keep privacy-preserving defaults. */ }
       setForm(customerToForm(detailJson.data.customer));
       setPurchaseHistory(detailJson.data.purchaseHistory || []);
       setActivityHistory(detailJson.data.activityHistory || []);
@@ -113,20 +118,20 @@ export function CustomerDetailClient({ customerId }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="brand">{customer.segment}</Badge>
             <Badge tone="aqua">
-              {customer.loyaltyTier} · {customer.loyaltyPoints} pts
+              {customer.loyaltyTier} · {customer.loyaltyPoints} {ui("operations.loyaltyPoints")}
             </Badge>
             <Badge tone={customer.isActive ? "success" : "neutral"}>
-              {customer.isActive ? "Active" : "Inactive"}
+              {customer.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
             </Badge>
           </div>
           <h2 className="mt-2 text-xl font-bold text-ink">{customer.fullName}</h2>
           <p className="mt-1 font-mono text-xs text-ink-subtle">
-            ID: {customer.id} &middot; Phone: {customer.phone}
+            ID: {customer.id} · {ui("landing.public.phone")}: {customer.phone}
           </p>
         </div>
 
@@ -134,24 +139,24 @@ export function CustomerDetailClient({ customerId }) {
           href="/dashboard/customers"
           className="inline-flex items-center justify-center rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-muted"
         >
-          &larr; All Customers
+          ← {ui("operations.allCustomers")}
         </Link>
       </div>
 
       {/* Purchase & Loyalty Summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Total Orders</p>
+      <div className="vv-metrics">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.totalOrders")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">{customer.totalOrders ?? 0}</p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Total Spent</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.totalSpent")}</p>
           <p className="mt-1 text-2xl font-bold text-ink">
-            {Number(customer.totalSpent ?? 0).toFixed(2)}
+            {formatDecimal(Number(customer.totalSpent ?? 0))}
           </p>
         </div>
-        <div className="rounded-2xl border border-border bg-surface p-4 shadow-xs">
-          <p className="text-xs font-semibold text-ink-muted">Last Purchase</p>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">{ui("operations.lastPurchase")}</p>
           <p className="mt-1 text-sm font-semibold text-ink">
             {customer.lastPurchaseAt
               ? new Date(customer.lastPurchaseAt).toLocaleString()
@@ -163,7 +168,7 @@ export function CustomerDetailClient({ customerId }) {
       {/* Editable Profile & Notes */}
       <form
         onSubmit={handleSave}
-        className="space-y-6 rounded-2xl border border-border bg-surface p-6 shadow-xs"
+        className="space-y-6 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)] sm:p-6"
       >
         <div>
           <h3 className="text-base font-bold text-ink">Customer Details, Segmentation &amp; Notes</h3>
@@ -192,30 +197,37 @@ export function CustomerDetailClient({ customerId }) {
               disabled={saving}
               className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-ink-muted hover:bg-surface-muted"
             >
-              Reset
+              {ui("operations.reset")}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="rounded-xl bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
             >
-              {saving ? "Saving..." : "Save Changes"}
+              {saving ? ui("common.saving") : ui("operations.saveChanges")}
             </button>
           </div>
         ) : null}
       </form>
 
       {/* Purchase & Activity History */}
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <h3 className="text-sm font-bold text-ink">Purchase History</h3>
+      <form className="space-y-3 rounded-xl border border-border bg-surface p-5 text-ink" onSubmit={async e => { e.preventDefault(); setSaving(true); try { const res = await fetch(`/api/v1/customers/${customerId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ communicationPreferences }) }); const json = await res.json(); if (!res.ok) throw new Error(json.error?.message || "Unable to save preferences."); setFeedback("Communication preferences saved."); } catch (err) { setError(err.message); } finally { setSaving(false); } }}>
+        <h3 className="font-semibold">Online communication preferences</h3>
+        {Object.entries(communicationPreferences).map(([key, value]) => <label className="flex gap-2" key={key}><input type="checkbox" disabled={!permissions.canWrite || saving} checked={value} onChange={e => setCommunicationPreferences({ ...communicationPreferences, [key]: e.target.checked })} />{key === "orderUpdates" ? "Order updates" : key === "email" ? "Marketing email" : "Marketing SMS"}</label>)}
+        {permissions.canWrite && <button disabled={saving}>Save preferences</button>}
+      </form>
+      <div className="grid gap-5 xl:grid-cols-2">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <h3 className="text-sm font-bold text-ink">{ui("operations.purchaseHistory")}</h3>
+          <label className="mt-3 flex gap-2 text-sm text-ink"><input type="checkbox" checked={onlineOnly} onChange={e => setOnlineOnly(e.target.checked)} />Online orders only</label>
+          <p className="mt-2 text-sm text-ink-muted">Online purchase value: {formatDecimal(purchaseHistory.filter(p => p.transactionType === "ONLINE_SHOP" && p.status !== "CANCELLED" && p.fulfillmentStatus !== "CANCELLED").reduce((sum, p) => sum + Math.max(0, Number(p.totalAmount) - Number(p.refundedAmount || 0)), 0))}</p>
           {purchaseHistory.length === 0 ? (
             <p className="mt-2 text-xs text-ink-muted">
               No sales transactions recorded yet. POS &amp; invoice orders will appear here automatically.
             </p>
           ) : (
             <ul className="mt-3 space-y-2 text-xs text-ink">
-              {purchaseHistory.map((p) => (
+              {purchaseHistory.filter(p => !onlineOnly || p.transactionType === "ONLINE_SHOP").map((p) => (
                 <li key={p.id} className="rounded-lg border border-border p-2.5">
                   {p.summary}
                 </li>
@@ -224,13 +236,13 @@ export function CustomerDetailClient({ customerId }) {
           )}
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-5 shadow-xs">
-          <h3 className="text-sm font-bold text-ink">Customer Activity</h3>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+          <h3 className="text-sm font-bold text-ink">{ui("operations.customerActivity")}</h3>
           <ul className="mt-3 space-y-2 text-xs text-ink-muted">
             {activityHistory.map((act) => (
               <li key={act.id} className="rounded-lg border border-border p-2.5">
                 <span className="font-semibold text-ink">{act.title}</span> &middot;{" "}
-                {act.timestamp ? new Date(act.timestamp).toLocaleString() : "—"}
+                {act.timestamp ? new Date(act.timestamp).toLocaleString(uiLanguage.locale) : "—"}
               </li>
             ))}
           </ul>

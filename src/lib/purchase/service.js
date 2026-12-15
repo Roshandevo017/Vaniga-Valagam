@@ -195,6 +195,8 @@ const Q_VERIFY_SUPPLIER_AND_BRANCH = `
       id
       businessId
       companyName
+      state
+      taxIdentifier
       outstandingAmount
       totalPurchases
       totalPurchasedAmount
@@ -204,6 +206,7 @@ const Q_VERIFY_SUPPLIER_AND_BRANCH = `
       businessId
       code
       name
+      state
     }
   }
 `;
@@ -781,8 +784,8 @@ export async function createPurchaseOrder(session, input) {
 
   const purchaseSupply = determinePlaceOfSupply({
     transactionType: "PURCHASE",
-    supplierState: normalizeIndianState(supData.supplier.state, supData.supplier.taxIdentifier),
-    deliveryState: normalizeIndianState(branchData.branch.state),
+    supplierState: normalizeIndianState(rel.supplier.state, rel.supplier.taxIdentifier),
+    deliveryState: normalizeIndianState(rel.branch.state),
   });
 
   for (const item of input.items) {
@@ -859,8 +862,8 @@ export async function createPurchaseOrder(session, input) {
     await recordPurchaseItcEntry(businessId, {
       branchId: input.branchId,
       purchaseOrderId: poId,
-      supplierGstin: supData.supplier.taxIdentifier || null,
-      supplierName: supData.supplier.companyName || null,
+      supplierGstin: rel.supplier.taxIdentifier || null,
+      supplierName: rel.supplier.companyName || null,
       invoiceNumber: input.supplierInvoiceNumber || input.referenceNumber || poNumber,
       invoiceDate: input.orderedAt || input.purchaseDate || new Date().toISOString(),
       taxableAmount: round2(subtotalAmount - totalDiscount),

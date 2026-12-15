@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
@@ -10,16 +11,17 @@ import { CardSkeleton, Spinner, TableSkeleton } from "@/components/ui/LoadingSta
 import { SubscriptionInvoiceView } from "@/components/subscription/SubscriptionInvoiceView";
 
 const STATUS_BADGE = {
-  ACTIVE: "bg-emerald-100 text-emerald-700",
-  TRIAL: "bg-amber-100 text-amber-800",
-  PENDING: "bg-indigo-100 text-indigo-700",
-  EXPIRED: "bg-slate-100 text-slate-700",
-  CANCELLED: "bg-rose-100 text-rose-700",
-  VERIFIED: "bg-emerald-100 text-emerald-700",
-  FAILED: "bg-rose-100 text-rose-700",
+  ACTIVE: "bg-success-50 text-success",
+  TRIAL: "bg-warning-50 text-warning",
+  PENDING: "bg-success-50 text-success",
+  EXPIRED: "bg-surface-subtle text-ink-muted",
+  CANCELLED: "bg-danger-50 text-danger",
+  VERIFIED: "bg-success-50 text-success",
+  FAILED: "bg-danger-50 text-danger",
 };
 
 export function SubscriptionClient() {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const router = useRouter();
   const { refreshSession } = useAuth();
   const [data, setData] = useState(null);
@@ -235,22 +237,29 @@ export function SubscriptionClient() {
   return (
     <div className="space-y-6">
       {/* Current Subscription Overview */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="rounded-2xl border border-border-strong bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-strong pb-4">
           <div>
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
               Current Subscription
             </span>
-            <h2 className="mt-1 text-2xl font-bold text-slate-900">
+            <h2 className="mt-1 text-2xl font-bold text-ink">
               {current ? formatPlanName(current.planCode) : "No Active Subscription"}
             </h2>
             {current ? (
-              <p className="mt-1 text-xs text-slate-500">
-                Billing Cycle: {current.billingCycle} &bull; Started:{" "}
-                {new Date(current.startsAt || current.createdAt).toLocaleDateString()}
-                {current.endsAt
-                  ? ` • Renews / Expires: ${new Date(current.endsAt).toLocaleDateString()}`
-                  : ""}
+              <p className="mt-1 text-xs text-ink-muted">
+                {ui("operations.billingCycle")}: {current.billingCycle} &bull; Started:{" "}
+                {new Date(current.startsAt || current.createdAt).toLocaleDateString(uiLanguage.locale)}
+                {current.status === "TRIAL" && current.trialEndsAt ? (
+                  <>
+                    {" • Trial Expires: "}
+                    <span className="font-semibold text-warning">
+                      {new Date(current.trialEndsAt).toLocaleDateString(uiLanguage.locale)}
+                    </span>
+                  </>
+                ) : current.endsAt ? (
+                  ` • Renews / Expires: ${new Date(current.endsAt).toLocaleDateString(uiLanguage.locale)}`
+                ) : ""}
               </p>
             ) : null}
           </div>
@@ -259,10 +268,10 @@ export function SubscriptionClient() {
             {current ? (
               <span
                 className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  STATUS_BADGE[current.status] || "bg-slate-100 text-slate-700"
+                  STATUS_BADGE[current.status] || "bg-surface-subtle text-ink-muted"
                 }`}
               >
-                {current.status}
+                {localStatus(current.status)}
               </span>
             ) : null}
             {canManage &&
@@ -272,7 +281,7 @@ export function SubscriptionClient() {
                 type="button"
                 disabled={submitting}
                 onClick={handleCancelSubscription}
-                className="rounded-xl border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+                className="rounded-xl border border-danger-200 px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-50 disabled:opacity-60"
               >
                 Cancel Plan
               </button>
@@ -280,10 +289,10 @@ export function SubscriptionClient() {
           </div>
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <div className="text-xs font-semibold text-slate-500">Branch Quota</div>
-            <div className="mt-1 text-lg font-bold text-slate-900">
+        <div className="mt-4 vv-metrics">
+          <div className="rounded-xl border border-border-strong bg-surface-subtle p-4">
+            <div className="text-xs font-semibold text-ink-muted">Branch Quota</div>
+            <div className="mt-1 text-lg font-bold text-ink">
               {usage.usedBranches ?? 0} /{" "}
               {usage.maxBranches === null || usage.maxBranches >= 999999
                 ? "Unlimited"
@@ -291,9 +300,9 @@ export function SubscriptionClient() {
               branches
             </div>
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <div className="text-xs font-semibold text-slate-500">User Quota</div>
-            <div className="mt-1 text-lg font-bold text-slate-900">
+          <div className="rounded-xl border border-border-strong bg-surface-subtle p-4">
+            <div className="text-xs font-semibold text-ink-muted">User Quota</div>
+            <div className="mt-1 text-lg font-bold text-ink">
               {usage.usedUsers ?? 0} /{" "}
               {usage.maxUsers === null || usage.maxUsers >= 999999
                 ? "Unlimited"
@@ -301,14 +310,30 @@ export function SubscriptionClient() {
               active users
             </div>
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <div className="text-xs font-semibold text-slate-500">Customer Quota</div>
-            <div className="mt-1 text-lg font-bold text-slate-900">
+          <div className="rounded-xl border border-border-strong bg-surface-subtle p-4">
+            <div className="text-xs font-semibold text-ink-muted">Customer Quota</div>
+            <div className="mt-1 text-lg font-bold text-ink">
               {usage.usedCustomers ?? 0} /{" "}
               {usage.maxCustomers === null || usage.maxCustomers >= 999999
                 ? "Unlimited"
                 : usage.maxCustomers}{" "}
-              customers
+              {ui("navigation.items.customers")}
+            </div>
+          </div>
+          <div className="rounded-xl border border-border-strong bg-surface-subtle p-4">
+            <div className="text-xs font-semibold text-ink-muted">Public Online Shop</div>
+            <div className="mt-1 flex items-center gap-2">
+              {(current?.features || []).some((f) =>
+                String(f || "").trim().toUpperCase().includes("ONLINE_SHOP")
+              ) ? (
+                <span className="inline-flex items-center rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-semibold text-success">
+                  Included (ONLINE_SHOP)
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full bg-surface-subtle px-2.5 py-0.5 text-xs font-semibold text-ink-muted">
+                  Not Included
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -319,26 +344,26 @@ export function SubscriptionClient() {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-ink">
                 Available Plans
               </h2>
               {!data?.paymentProvider?.configured ? (
-                <p className="text-xs text-amber-700">
+                <p className="text-xs text-warning">
                   No online payment provider is currently configured; paid plan upgrades are recorded as PENDING until verified.
                 </p>
               ) : null}
             </div>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
+            <div className="inline-flex rounded-xl border border-border-strong bg-white p-1 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setBillingCycle("MONTHLY")}
                 className={`rounded-lg px-3 py-1.5 ${
                   billingCycle === "MONTHLY"
                     ? "bg-brand-600 text-white"
-                    : "text-slate-600"
+                    : "text-ink-muted"
                 }`}
               >
-                Monthly
+                {ui("landing.feedback.monthly")}
               </button>
               <button
                 type="button"
@@ -346,10 +371,10 @@ export function SubscriptionClient() {
                 className={`rounded-lg px-3 py-1.5 ${
                   billingCycle === "ANNUAL"
                     ? "bg-brand-600 text-white"
-                    : "text-slate-600"
+                    : "text-ink-muted"
                 }`}
               >
-                Annual
+                {ui("landing.feedback.yearly")}
               </button>
             </div>
           </div>
@@ -372,22 +397,22 @@ export function SubscriptionClient() {
                   className={`flex flex-col justify-between rounded-2xl border p-5 shadow-sm ${
                     isCurrent
                       ? "border-brand-600 bg-brand-50/30"
-                      : "border-slate-200 bg-white"
+                      : "border-border-strong bg-white"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-bold text-slate-900">{formatPlanName(plan.code, plan.name)}</h3>
+                      <h3 className="text-lg font-bold text-ink">{formatPlanName(plan.code, plan.name)}</h3>
                       {isCurrent ? (
                         <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          Current
+                          {ui("navigation.workspace.current")}
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">{plan.tagline}</p>
-                    <div className="mt-4 text-2xl font-extrabold text-slate-900">
+                    <p className="mt-1 text-xs text-ink-muted">{plan.tagline}</p>
+                    <div className="mt-4 text-2xl font-extrabold text-ink">
                       ₹{price}
-                      <span className="text-xs font-medium text-slate-500">
+                      <span className="text-xs font-medium text-ink-muted">
                         {" "}
                         / {billingCycle === "ANNUAL" ? "year" : `${plan.validityDays || 30} days`}
                       </span>
@@ -395,7 +420,7 @@ export function SubscriptionClient() {
                     <div className="mt-1 text-xs font-semibold text-brand-700">
                       {plan.limits}
                     </div>
-                    <ul className="mt-4 space-y-1.5 text-xs text-slate-700">
+                    <ul className="mt-4 space-y-1.5 text-xs text-ink-muted">
                       {plan.features.map((f) => (
                         <li key={f}>&bull; {f}</li>
                       ))}
@@ -428,37 +453,37 @@ export function SubscriptionClient() {
 
       {/* Subscription History & Billing History */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-5 py-4">
-            <h3 className="text-base font-semibold text-slate-900">
+        <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-border-strong bg-white shadow-sm">
+          <div className="border-b border-border-strong px-5 py-4">
+            <h3 className="text-base font-semibold text-ink">
               Subscription History
             </h3>
           </div>
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+            <thead className="bg-surface-subtle font-semibold uppercase text-ink-muted">
               <tr>
-                <th className="px-4 py-3">Plan</th>
-                <th className="px-4 py-3">Cycle</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Created</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.plan")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.cycle")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                <th scope="col" className="px-4 py-3">{ui("tables.createdAt")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {history.map((h) => (
                 <tr key={h.id}>
-                  <td className="px-4 py-3 font-semibold text-slate-900">{formatPlanName(h.planCode)}</td>
-                  <td className="px-4 py-3 text-slate-600">{h.billingCycle}</td>
+                  <td className="px-4 py-3 font-semibold text-ink">{formatPlanName(h.planCode)}</td>
+                  <td className="px-4 py-3 text-ink-muted">{h.billingCycle}</td>
                   <td className="px-4 py-3">
                     <span
                       className={`rounded-full px-2 py-0.5 font-semibold ${
-                        STATUS_BADGE[h.status] || "bg-slate-100 text-slate-700"
+                        STATUS_BADGE[h.status] || "bg-surface-subtle text-ink-muted"
                       }`}
                     >
-                      {h.status}
+                      {localStatus(h.status)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-500">
-                    {new Date(h.createdAt).toLocaleDateString()}
+                  <td className="px-4 py-3 text-ink-muted">
+                    {new Date(h.createdAt).toLocaleDateString(uiLanguage.locale)}
                   </td>
                 </tr>
               ))}
@@ -466,27 +491,27 @@ export function SubscriptionClient() {
           </table>
         </div>
 
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-5 py-4">
-            <h3 className="text-base font-semibold text-slate-900">
+        <div tabIndex={0} className="overflow-x-auto rounded-2xl border border-border-strong bg-white shadow-sm">
+          <div className="border-b border-border-strong px-5 py-4">
+            <h3 className="text-base font-semibold text-ink">
               Billing &amp; Payment History
             </h3>
           </div>
           <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+            <thead className="bg-surface-subtle font-semibold uppercase text-ink-muted">
               <tr>
-                <th className="px-4 py-3">Plan</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Provider</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3 text-right">Invoice</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.plan")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.amount")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.provider")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                <th scope="col" className="px-4 py-3">{ui("operations.date")}</th>
+                <th scope="col" className="px-4 py-3 text-right">{ui("operations.invoice")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {payments.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-6 text-center text-ink-muted">
                     No billing transactions recorded yet.
                   </td>
                 </tr>
@@ -495,16 +520,16 @@ export function SubscriptionClient() {
                   const isMock = String(p.provider || "").toUpperCase().startsWith("MOCK");
                   return (
                     <tr key={p.id}>
-                      <td className="px-4 py-3 font-semibold text-slate-900">
+                      <td className="px-4 py-3 font-semibold text-ink">
                         {formatPlanName(p.planCode)}
                       </td>
-                      <td className="px-4 py-3 text-slate-700">
-                        ₹{Number(p.amount || 0).toFixed(2)}
+                      <td className="px-4 py-3 text-ink-muted">
+                        ₹{formatDecimal(Number(p.amount || 0))}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-ink-muted">
                         <span>{p.provider}</span>
                         {isMock ? (
-                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          <span className="ml-1.5 rounded bg-warning-50 px-1.5 py-0.5 text-[10px] font-bold text-warning">
                             TEST
                           </span>
                         ) : null}
@@ -512,14 +537,14 @@ export function SubscriptionClient() {
                       <td className="px-4 py-3">
                         <span
                           className={`rounded-full px-2 py-0.5 font-semibold ${
-                            STATUS_BADGE[p.status] || "bg-slate-100 text-slate-700"
+                            STATUS_BADGE[p.status] || "bg-surface-subtle text-ink-muted"
                           }`}
                         >
-                          {p.status}
+                          {localStatus(p.status)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        {new Date(p.createdAt).toLocaleDateString()}
+                      <td className="px-4 py-3 text-ink-muted">
+                        {new Date(p.createdAt).toLocaleDateString(uiLanguage.locale)}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {String(p.status || "").toUpperCase() === "VERIFIED" ? (
@@ -530,10 +555,10 @@ export function SubscriptionClient() {
                             className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-50"
                           >
                             {invoiceLoadingId === p.id ? <Spinner size="xs" /> : null}
-                            {invoiceLoadingId === p.id ? "Loading..." : "Invoice / PDF"}
+                            {invoiceLoadingId === p.id ? ui("common.loading") : "Invoice / PDF"}
                           </button>
                         ) : (
-                          <span className="text-[11px] text-slate-400">-</span>
+                          <span className="text-[11px] text-ink-muted">-</span>
                         )}
                       </td>
                     </tr>
@@ -567,7 +592,7 @@ export function SubscriptionClient() {
                 onClick={() => setOrderPlan(null)}
                 className="rounded-lg border border-border px-2.5 py-1 text-xs font-semibold text-ink-muted"
               >
-                Close
+                {ui("common.close")}
               </button>
             </div>
 
@@ -593,11 +618,11 @@ export function SubscriptionClient() {
                         {formatPlanName(orderPlan.code, orderPlan.name)}
                       </span>
                       <span className="text-base font-extrabold text-brand-700">
-                        ₹{orderAmount.toFixed(2)}
+                        ₹{formatDecimal(orderAmount)}
                       </span>
                     </div>
                     <p className="mt-1 text-ink-muted">
-                      Billing Cycle: {billingCycle} • Validity: {validityDays} days
+                      {ui("operations.billingCycle")}: {billingCycle} • Validity: {validityDays} {ui("operations.days")}
                     </p>
                     <p className="mt-1 font-semibold text-ink">{orderPlan.limits}</p>
                   </div>
@@ -614,7 +639,7 @@ export function SubscriptionClient() {
                   ) : null}
 
                   {needsPayment && !providerReady ? (
-                    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-amber-900">
+                    <div className="rounded-xl border border-border-strong bg-warning-50 p-3 text-warning">
                       <p className="font-bold">Online Checkout Unavailable</p>
                       <p className="mt-0.5">
                         Online payment checkout is currently unavailable until a payment gateway is integrated. Paid plans cannot be self-activated online; contact the Super Admin to assign or renew a plan.
@@ -629,7 +654,7 @@ export function SubscriptionClient() {
                       onClick={() => setOrderPlan(null)}
                       className="rounded-xl border border-border px-4 py-2 font-semibold text-ink-muted"
                     >
-                      Cancel
+                      {ui("common.cancel")}
                     </button>
                     <button
                       type="button"
@@ -638,7 +663,7 @@ export function SubscriptionClient() {
                       className="rounded-xl bg-brand-600 px-4 py-2 font-bold text-white hover:bg-brand-700 disabled:opacity-50"
                     >
                       {submitting
-                        ? "Processing..."
+                        ? ui("common.processing")
                         : needsPayment
                         ? `Pay ₹${orderAmount.toFixed(2)} & Activate`
                         : "Activate Plan"}
@@ -659,7 +684,7 @@ export function SubscriptionClient() {
           aria-label="Simulated Payment Checkout"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-2xl border border-amber-400/60 bg-surface p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-2xl border border-border-strong/60 bg-surface p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div>
                 <Badge tone="warning">TEST / SIMULATED CHECKOUT</Badge>
@@ -674,15 +699,15 @@ export function SubscriptionClient() {
 
             <div className="mt-4 space-y-2 rounded-xl border border-border bg-surface-muted/50 p-4 text-xs">
               <div className="flex justify-between">
-                <span className="text-ink-muted">Plan</span>
+                <span className="text-ink-muted">{ui("operations.plan")}</span>
                 <span className="font-bold text-ink">
                   {formatPlanName(mockSession.planCode, mockSession.planName)} ({mockSession.billingCycle})
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-ink-muted">Amount</span>
+                <span className="text-ink-muted">{ui("operations.amount")}</span>
                 <span className="font-extrabold text-brand-700">
-                  ₹{Number(mockSession.amount || 0).toFixed(2)}
+                  ₹{formatDecimal(Number(mockSession.amount || 0))}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -696,7 +721,7 @@ export function SubscriptionClient() {
                 type="button"
                 disabled={submitting}
                 onClick={() => handleMockOutcome("SUCCESS")}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white hover:bg-primary disabled:opacity-50"
               >
                 {submitting ? <Spinner size="xs" /> : null}
                 Simulate Payment Success
@@ -705,7 +730,7 @@ export function SubscriptionClient() {
                 type="button"
                 disabled={submitting}
                 onClick={() => handleMockOutcome("FAILED")}
-                className="w-full rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                className="w-full rounded-xl border border-danger-200 bg-danger-50 px-4 py-2.5 text-xs font-bold text-danger hover:bg-danger-50 disabled:opacity-50"
               >
                 Simulate Payment Failed
               </button>

@@ -2,20 +2,16 @@ import Link from "next/link";
 import { Spinner } from "@/components/ui/LoadingState";
 
 const variantStyles = {
-  primary:
-    "bg-canva-gradient text-white shadow-[0_6px_20px_-4px_rgb(125_42_232/0.45)] hover:brightness-110 focus-visible:outline-brand-600",
-  secondary:
-    "bg-ink text-surface shadow-sm hover:opacity-90 focus-visible:outline-ink",
-  outline:
-    "border border-border-strong bg-surface text-ink hover:border-brand-500 hover:bg-brand-50/50 focus-visible:outline-brand-600",
-  ghost:
-    "text-ink-muted hover:bg-surface-subtle hover:text-ink focus-visible:outline-brand-600",
+  primary: "bg-primary text-on-primary hover:bg-primary-hover",
+  secondary: "bg-ink text-surface hover:bg-primary hover:text-on-primary",
+  outline: "border border-control-border bg-surface text-ink hover:bg-surface-subtle",
+  ghost: "text-ink-muted hover:bg-surface-subtle hover:text-ink",
 };
 
 const sizeStyles = {
-  sm: "min-h-9 px-4 py-1.5 text-sm rounded-full",
-  md: "min-h-11 px-6 py-2 text-sm rounded-full",
-  lg: "min-h-12 px-7 py-2.5 text-base rounded-full",
+  sm: "min-h-11 sm:min-h-9 px-3.5 py-1.5 text-sm",
+  md: "min-h-11 px-4 py-2 text-sm",
+  lg: "px-6 py-3.5 text-base",
 };
 
 export function Button({
@@ -33,11 +29,11 @@ export function Button({
   ...rest
 }) {
   const isDisabled = Boolean(disabled || loading);
-  const classes = `inline-flex items-center justify-center gap-2 text-center font-semibold leading-snug transition-all duration-200 active:scale-[0.97] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 cursor-pointer disabled:pointer-events-none disabled:opacity-50 ${variantStyles[variant] || variantStyles.primary} ${sizeStyles[size] || sizeStyles.md} ${className}`;
+  const classes = `inline-flex max-w-full items-center justify-center gap-2 rounded-control text-center font-medium leading-[1.3] transition-colors duration-(--control-duration) focus-visible:outline-focus cursor-pointer disabled:pointer-events-none disabled:bg-disabled disabled:text-on-disabled ${variantStyles[variant] || variantStyles.primary} ${sizeStyles[size] || sizeStyles.md} ${className}`;
 
-  if (href) {
+  if (href && !isDisabled) {
     return (
-      <Link href={href} tabIndex={tabIndex} className={classes} {...rest}>
+      <Link href={href} onClick={onClick} tabIndex={tabIndex} className={classes} {...rest}>
         {children}
       </Link>
     );

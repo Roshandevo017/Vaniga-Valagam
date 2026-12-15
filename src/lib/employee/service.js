@@ -399,49 +399,60 @@ export function validateEmployeeCreatePayload(body) {
     "isActive",
   ]);
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { valid: false, message: "Invalid employee payload." };
+    return { valid: false, errors: { _form: "Invalid employee payload." } };
   }
   const unknown = Object.keys(body).filter((k) => !allowed.has(k));
   if (unknown.length > 0) {
-    return { valid: false, message: "Unexpected fields in employee payload." };
+    return { valid: false, errors: { _form: "Unexpected fields in employee payload." } };
   }
 
+  const errors = {};
+
   const fullName = String(body.fullName || "").trim();
-  if (fullName.length < 2 || fullName.length > 120) {
-    return { valid: false, message: "Full name must be between 2 and 120 characters." };
+  if (!fullName) {
+    errors.fullName = "Full name is required.";
+  } else if (fullName.length < 2) {
+    errors.fullName = "Full name must be at least 2 characters.";
+  } else if (fullName.length > 120) {
+    errors.fullName = "Full name must not exceed 120 characters.";
   }
 
   const email = normalizeEmail(body.email);
-  if (!isValidEmail(email)) {
-    return { valid: false, message: "Enter a valid employee email address." };
+  if (!email) {
+    errors.email = "Email is required.";
+  } else if (!isValidEmail(email)) {
+    errors.email = "Enter a valid email address (e.g., staff@example.com).";
   }
 
   const phone = body.phone ? normalizePhone(body.phone) : null;
   if (body.phone && !isValidPhone(phone)) {
-    return { valid: false, message: "Enter a valid phone number with country code." };
+    errors.phone = "Enter a valid phone number with country code (e.g., +919876543210).";
   }
 
   const rawPassword = body.password !== undefined ? String(body.password) : "";
   if (rawPassword && rawPassword.length < AUTH_CONFIG.minPasswordLength) {
-    return {
-      valid: false,
-      message: `Password must be at least ${AUTH_CONFIG.minPasswordLength} characters.`,
-    };
+    errors.password = `Password must be at least ${AUTH_CONFIG.minPasswordLength} characters.`;
   }
 
   const roleCode = String(body.roleCode || "").trim().toUpperCase();
-  if (!EMPLOYEE_ASSIGNABLE_ROLES.includes(roleCode)) {
-    return { valid: false, message: "Select a valid employee role." };
+  if (!roleCode) {
+    errors.roleCode = "Role is required.";
+  } else if (!EMPLOYEE_ASSIGNABLE_ROLES.includes(roleCode)) {
+    errors.roleCode = "Select a valid employee role.";
   }
 
   const branchId = body.branchId ? String(body.branchId).trim() : null;
   if (branchId && !isValidUuid(branchId)) {
-    return { valid: false, message: "Invalid branch ID format." };
+    errors.branchId = "Invalid branch ID format.";
   }
 
   const isActive = body.isActive === undefined ? true : body.isActive;
   if (typeof isActive !== "boolean") {
-    return { valid: false, message: "Employee status (isActive) must be a boolean." };
+    errors.isActive = "Employee status (isActive) must be a boolean.";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
   }
 
   return {
@@ -468,34 +479,42 @@ export function validateEmployeeUpdatePayload(body, existingEmployee) {
     "isActive",
   ]);
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    return { valid: false, message: "Invalid employee update payload." };
+    return { valid: false, errors: { _form: "Invalid employee update payload." } };
   }
   const unknown = Object.keys(body).filter((k) => !allowed.has(k));
   if (unknown.length > 0) {
-    return { valid: false, message: "Unexpected fields in employee update payload." };
+    return { valid: false, errors: { _form: "Unexpected fields in employee update payload." } };
   }
   if (Object.keys(body).length === 0) {
-    return { valid: false, message: "At least one field must be provided to update." };
+    return { valid: false, errors: { _form: "At least one field must be provided to update." } };
   }
+
+  const errors = {};
 
   const fullName = String(
     body.fullName !== undefined ? body.fullName : existingEmployee.fullName
   ).trim();
-  if (fullName.length < 2 || fullName.length > 120) {
-    return { valid: false, message: "Full name must be between 2 and 120 characters." };
+  if (!fullName) {
+    errors.fullName = "Full name is required.";
+  } else if (fullName.length < 2) {
+    errors.fullName = "Full name must be at least 2 characters.";
+  } else if (fullName.length > 120) {
+    errors.fullName = "Full name must not exceed 120 characters.";
   }
 
   const email = normalizeEmail(
     body.email !== undefined ? body.email : existingEmployee.email
   );
-  if (!isValidEmail(email)) {
-    return { valid: false, message: "Enter a valid employee email address." };
+  if (!email) {
+    errors.email = "Email is required.";
+  } else if (!isValidEmail(email)) {
+    errors.email = "Enter a valid email address (e.g., staff@example.com).";
   }
 
   const rawPhone = body.phone !== undefined ? body.phone : existingEmployee.phone;
   const phone = rawPhone ? normalizePhone(rawPhone) : null;
   if (rawPhone && !isValidPhone(phone)) {
-    return { valid: false, message: "Enter a valid phone number with country code." };
+    errors.phone = "Enter a valid phone number with country code (e.g., +919876543210).";
   }
 
   const roleCode = String(
@@ -503,8 +522,10 @@ export function validateEmployeeUpdatePayload(body, existingEmployee) {
   )
     .trim()
     .toUpperCase();
-  if (!EMPLOYEE_ASSIGNABLE_ROLES.includes(roleCode)) {
-    return { valid: false, message: "Select a valid employee role." };
+  if (!roleCode) {
+    errors.roleCode = "Role is required.";
+  } else if (!EMPLOYEE_ASSIGNABLE_ROLES.includes(roleCode)) {
+    errors.roleCode = "Select a valid employee role.";
   }
 
   const branchId =
@@ -514,13 +535,17 @@ export function validateEmployeeUpdatePayload(body, existingEmployee) {
         : null
       : existingEmployee.branchId;
   if (branchId && !isValidUuid(branchId)) {
-    return { valid: false, message: "Invalid branch ID format." };
+    errors.branchId = "Invalid branch ID format.";
   }
 
   const isActive =
     body.isActive !== undefined ? body.isActive : existingEmployee.isActive;
   if (typeof isActive !== "boolean") {
-    return { valid: false, message: "Employee status (isActive) must be a boolean." };
+    errors.isActive = "Employee status (isActive) must be a boolean.";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
   }
 
   return {

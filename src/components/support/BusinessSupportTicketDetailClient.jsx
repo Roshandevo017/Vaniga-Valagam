@@ -46,6 +46,7 @@ function formatLabel(value) {
 }
 
 export function BusinessSupportTicketDetailClient({ ticketId }) {
+  const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const { t } = useTranslation();
   const [ticket, setTicket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -290,9 +291,9 @@ export function BusinessSupportTicketDetailClient({ ticketId }) {
           </div>
 
           <div className="text-right text-xs text-ink-muted">
-            <div>Created: {new Date(ticket.createdAt).toLocaleString()}</div>
+            <div>{ui("tables.createdAt")}: {new Date(ticket.createdAt).toLocaleString(uiLanguage.locale)}</div>
             <div className="mt-0.5">
-              Updated: {new Date(ticket.updatedAt || ticket.lastMessageAt).toLocaleString()}
+              {ui("tables.updatedAt")}: {new Date(ticket.updatedAt || ticket.lastMessageAt).toLocaleString(uiLanguage.locale)}
             </div>
           </div>
         </div>
@@ -345,11 +346,11 @@ export function BusinessSupportTicketDetailClient({ ticketId }) {
                         {msg.sender?.fullName || (isAdmin ? "Platform Support" : "Business User")}
                       </span>
                       <Badge tone={isAdmin ? "brand" : "neutral"}>
-                        {isAdmin ? "Platform Support" : "Business"}
+                        {isAdmin ? "Platform Support" : ui("operations.business")}
                       </Badge>
                     </div>
                     <span className="text-ink-subtle">
-                      {new Date(msg.createdAt).toLocaleString()}
+                      {new Date(msg.createdAt).toLocaleString(uiLanguage.locale)}
                     </span>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-ink">
@@ -384,7 +385,10 @@ export function BusinessSupportTicketDetailClient({ ticketId }) {
               onSubmit={handleSendReply}
               className="mt-5 space-y-3 border-t border-border pt-4"
             >
-              <textarea
+              <textarea aria-label={t(
+                  "businessSupport.replyPlaceholder",
+                  "Write a reply to platform support..."
+                )}
                 rows={3}
                 required
                 value={replyMessage}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
@@ -17,6 +18,7 @@ const TABS = [
 ];
 
 export function AdminBusinessDetailClient({ businessId }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [detail, setDetail] = useState(null);
   const [activeTab, setActiveTab] = useState("Overview");
   const [loading, setLoading] = useState(true);
@@ -72,14 +74,14 @@ export function AdminBusinessDetailClient({ businessId }) {
           &larr; Back to Businesses
         </Link>
         <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700">
-          Status: {business.status}
+          {ui("operations.status")}: {localStatus(business.status)}
         </span>
       </div>
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-1.5">
         {TABS.map((tab) => (
-          <button
+          <button aria-pressed={activeTab === tab}
             key={tab}
             type="button"
             onClick={() => setActiveTab(tab)}
@@ -95,14 +97,14 @@ export function AdminBusinessDetailClient({ businessId }) {
       </div>
 
       {activeTab === "Overview" ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 shadow-xs">
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-6 shadow-[var(--shadow-card)]">
           <h2 className="text-xl font-bold text-ink">{business.name}</h2>
           <p className="mt-1 text-xs text-ink-muted">
             {business.email} &bull; {business.phone || "No phone"} &bull; GST: {business.taxIdentifier || "None"}
           </p>
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-xs font-semibold uppercase text-ink-subtle">Address</dt>
+              <dt className="text-xs font-semibold uppercase text-ink-subtle">{ui("operations.address")}</dt>
               <dd className="mt-1 text-ink">
                 {[business.addressLine1, business.city, business.state, business.postalCode].filter(Boolean).join(", ")}
               </dd>
@@ -110,26 +112,26 @@ export function AdminBusinessDetailClient({ businessId }) {
             <div>
               <dt className="text-xs font-semibold uppercase text-ink-subtle">Counts</dt>
               <dd className="mt-1 text-ink">
-                {branches.length} branches &bull; {employees.length} employees &bull; {customers.length} customers
+                {branches.length} branches &bull; {employees.length} {ui("navigation.items.employees")} • {customers.length} {ui("navigation.items.customers")}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold uppercase text-ink-subtle">Registered</dt>
-              <dd className="mt-1 text-ink">{new Date(business.createdAt).toLocaleString()}</dd>
+              <dt className="text-xs font-semibold uppercase text-ink-subtle">{ui("operations.registered")}</dt>
+              <dd className="mt-1 text-ink">{new Date(business.createdAt).toLocaleString(uiLanguage.locale)}</dd>
             </div>
           </dl>
         </div>
       ) : null}
 
       {activeTab === "Branches" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Code</th><th className="px-4 py-3">City</th><th className="px-4 py-3">Status</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("tables.name")}</th><th scope="col" className="px-4 py-3">{ui("operations.code")}</th><th scope="col" className="px-4 py-3">{ui("branches.city")}</th><th scope="col" className="px-4 py-3">{ui("operations.status")}</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {branches.map((b) => (
-                <tr key={b.id}><td className="px-4 py-3 font-semibold">{b.name}</td><td className="px-4 py-3 font-mono">{b.code}</td><td className="px-4 py-3">{b.city}</td><td className="px-4 py-3">{b.isActive ? "Active" : "Inactive"}</td></tr>
+                <tr key={b.id}><td className="px-4 py-3 font-semibold">{b.name}</td><td className="px-4 py-3 font-mono">{b.code}</td><td className="px-4 py-3">{b.city}</td><td className="px-4 py-3">{b.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}</td></tr>
               ))}
             </tbody>
           </table>
@@ -137,14 +139,14 @@ export function AdminBusinessDetailClient({ businessId }) {
       ) : null}
 
       {activeTab === "Employees" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Roles</th><th className="px-4 py-3">Status</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("tables.name")}</th><th scope="col" className="px-4 py-3">{ui("landing.public.email")}</th><th scope="col" className="px-4 py-3">{ui("operations.roles")}</th><th scope="col" className="px-4 py-3">{ui("operations.status")}</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {employees.map((e) => (
-                <tr key={e.id}><td className="px-4 py-3 font-semibold">{e.user?.fullName}</td><td className="px-4 py-3">{e.user?.email}</td><td className="px-4 py-3 font-mono">{e.roles.join(", ")}</td><td className="px-4 py-3">{e.isActive ? "Active" : "Inactive"}</td></tr>
+                <tr key={e.id}><td className="px-4 py-3 font-semibold">{e.user?.fullName}</td><td className="px-4 py-3">{e.user?.email}</td><td className="px-4 py-3 font-mono">{e.roles.join(", ")}</td><td className="px-4 py-3">{e.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}</td></tr>
               ))}
             </tbody>
           </table>
@@ -152,17 +154,17 @@ export function AdminBusinessDetailClient({ businessId }) {
       ) : null}
 
       {activeTab === "Customers" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Phone</th><th className="px-4 py-3">Segment</th><th className="px-4 py-3">Orders / Spent</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("tables.name")}</th><th scope="col" className="px-4 py-3">{ui("landing.public.phone")}</th><th scope="col" className="px-4 py-3">Segment</th><th scope="col" className="px-4 py-3">Orders / Spent</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {customers.length === 0 ? (
                 <tr><td colSpan={4} className="px-4 py-6 text-center text-ink-subtle">No customers for this business.</td></tr>
               ) : (
                 customers.map((c) => (
-                  <tr key={c.id}><td className="px-4 py-3 font-semibold">{c.fullName}</td><td className="px-4 py-3">{c.phone}</td><td className="px-4 py-3">{c.segment}</td><td className="px-4 py-3">{c.totalOrders} / ₹{Number(c.totalSpent || 0).toFixed(2)}</td></tr>
+                  <tr key={c.id}><td className="px-4 py-3 font-semibold">{c.fullName}</td><td className="px-4 py-3">{c.phone}</td><td className="px-4 py-3">{c.segment}</td><td className="px-4 py-3">{c.totalOrders} / ₹{formatDecimal(Number(c.totalSpent || 0))}</td></tr>
                 ))
               )}
             </tbody>
@@ -171,14 +173,14 @@ export function AdminBusinessDetailClient({ businessId }) {
       ) : null}
 
       {activeTab === "Subscription" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Cycle</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Expiry</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("operations.plan")}</th><th scope="col" className="px-4 py-3">{ui("operations.cycle")}</th><th scope="col" className="px-4 py-3">{ui("operations.status")}</th><th scope="col" className="px-4 py-3">Expiry</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {subscriptions.map((s) => (
-                <tr key={s.id}><td className="px-4 py-3 font-semibold">{formatPlanName(s.planCode)}</td><td className="px-4 py-3">{s.billingCycle}</td><td className="px-4 py-3">{s.status}</td><td className="px-4 py-3">{s.endsAt ? new Date(s.endsAt).toLocaleDateString() : "-"}</td></tr>
+                <tr key={s.id}><td className="px-4 py-3 font-semibold">{formatPlanName(s.planCode)}</td><td className="px-4 py-3">{s.billingCycle}</td><td className="px-4 py-3">{localStatus(s.status)}</td><td className="px-4 py-3">{s.endsAt ? new Date(s.endsAt).toLocaleDateString(uiLanguage.locale) : "-"}</td></tr>
               ))}
             </tbody>
           </table>
@@ -186,17 +188,17 @@ export function AdminBusinessDetailClient({ businessId }) {
       ) : null}
 
       {activeTab === "Payment History" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Plan</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Provider</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Date</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("operations.plan")}</th><th scope="col" className="px-4 py-3">{ui("operations.amount")}</th><th scope="col" className="px-4 py-3">{ui("operations.provider")}</th><th scope="col" className="px-4 py-3">{ui("operations.status")}</th><th scope="col" className="px-4 py-3">{ui("operations.date")}</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {payments.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-6 text-center text-ink-subtle">No payment records.</td></tr>
               ) : (
                 payments.map((p) => (
-                  <tr key={p.id}><td className="px-4 py-3 font-semibold">{formatPlanName(p.planCode)}</td><td className="px-4 py-3">₹{Number(p.amount || 0).toFixed(2)}</td><td className="px-4 py-3">{p.provider}</td><td className="px-4 py-3">{p.status}</td><td className="px-4 py-3">{new Date(p.createdAt).toLocaleDateString()}</td></tr>
+                  <tr key={p.id}><td className="px-4 py-3 font-semibold">{formatPlanName(p.planCode)}</td><td className="px-4 py-3">₹{formatDecimal(Number(p.amount || 0))}</td><td className="px-4 py-3">{p.provider}</td><td className="px-4 py-3">{localStatus(p.status)}</td><td className="px-4 py-3">{new Date(p.createdAt).toLocaleDateString(uiLanguage.locale)}</td></tr>
                 ))
               )}
             </tbody>
@@ -205,17 +207,17 @@ export function AdminBusinessDetailClient({ businessId }) {
       ) : null}
 
       {activeTab === "Activity History" ? (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-xs">
+        <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
             <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
-              <tr><th className="px-4 py-3">Action</th><th className="px-4 py-3">Summary</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3">Admin</th><th className="px-4 py-3">Date</th></tr>
+              <tr><th scope="col" className="px-4 py-3">{ui("operations.action")}</th><th scope="col" className="px-4 py-3">Summary</th><th scope="col" className="px-4 py-3">{ui("operations.reason")}</th><th scope="col" className="px-4 py-3">{ui("operations.admin")}</th><th scope="col" className="px-4 py-3">{ui("operations.date")}</th></tr>
             </thead>
             <tbody className="divide-y divide-border/60">
               {activityLogs.length === 0 ? (
                 <tr><td colSpan={5} className="px-4 py-6 text-center text-ink-subtle">No administrative logs for this business.</td></tr>
               ) : (
                 activityLogs.map((l) => (
-                  <tr key={l.id}><td className="px-4 py-3 font-mono font-semibold text-brand-700">{l.action}</td><td className="px-4 py-3">{l.summary}</td><td className="px-4 py-3">{l.reason || "-"}</td><td className="px-4 py-3">{l.actor?.fullName || "Super Admin"}</td><td className="px-4 py-3">{new Date(l.createdAt).toLocaleString()}</td></tr>
+                  <tr key={l.id}><td className="px-4 py-3 font-mono font-semibold text-brand-700">{l.action}</td><td className="px-4 py-3">{l.summary}</td><td className="px-4 py-3">{l.reason || "-"}</td><td className="px-4 py-3">{l.actor?.fullName || "Super Admin"}</td><td className="px-4 py-3">{new Date(l.createdAt).toLocaleString(uiLanguage.locale)}</td></tr>
                 ))
               )}
             </tbody>

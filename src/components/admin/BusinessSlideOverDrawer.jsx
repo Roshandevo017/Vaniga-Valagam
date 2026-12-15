@@ -1,16 +1,30 @@
 "use client";
 
+import { ModalDialog } from "@/components/ui/ModalDialog";
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { InlineLoadingBar, Skeleton } from "@/components/ui/LoadingState";
-import { ScrollableBody, useBodyScrollLock } from "@/components/ui/OverlayShell";
+import { ScrollableBody } from "@/components/ui/OverlayShell";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 function getInitials(name) {
   const words = String(name || "B").trim().split(/\s+/).filter(Boolean);
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+}
+
+function BizLogo({ src, alt, className }) {
+  const [error, setError] = useState(false);
+  if (error || !src) {
+    return (
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white">
+        {getInitials(alt || "B")}
+      </span>
+    );
+  }
+  return <img src={src} alt={alt} className={className} onError={() => setError(true)} />;
 }
 
 export function BusinessSlideOverDrawer({
@@ -20,12 +34,13 @@ export function BusinessSlideOverDrawer({
   onRequestStatusChange,
   onSwitchToBusiness,
 }) {
+  const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [switching, setSwitching] = useState(false);
   useSyncedFlash(error);
-  useBodyScrollLock(Boolean(businessId));
+
   const { beginRequest, isCurrent } = useLatestRequest();
 
   const loadDetail = useCallback(async () => {
@@ -57,14 +72,7 @@ export function BusinessSlideOverDrawer({
     loadDetail();
   }, [loadDetail]);
 
-  useEffect(() => {
-    if (!businessId) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [businessId, onClose]);
+  
 
   if (!businessId) return null;
 
@@ -85,31 +93,17 @@ export function BusinessSlideOverDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Business Details Drawer">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-ink/40 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
-
-      {/* Slide-over panel */}
-      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-surface shadow-2xl">
+    <ModalDialog label={biz?.name || ui("operations.business")} onDismiss={onClose} className="vv-drawer">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-border px-6 py-4">
           <div className="flex items-center gap-3 min-w-0">
-            {biz?.logoUrl ? (
-              <img src={biz.logoUrl} alt={biz.name} className="h-10 w-10 rounded-xl object-cover" />
-            ) : (
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-xs font-bold text-white">
-                {getInitials(biz?.name || "B")}
-              </span>
-            )}
+            <BizLogo src={biz?.logoUrl || null} alt={biz?.name || "Business"} className="h-10 w-10 rounded-xl object-cover" />
             <div className="min-w-0">
               <h2 className="truncate text-lg font-bold text-ink">
                 {biz?.name || "Business Details"}
               </h2>
               <p className="text-xs text-ink-subtle">
-                {biz ? `Status: ${biz.status}` : "Loading..."}
+                {biz ? `${ui("operations.status")}: ${localStatus(biz.status)}` : ui("common.loading")}
               </p>
             </div>
           </div>
@@ -117,10 +111,10 @@ export function BusinessSlideOverDrawer({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close drawer"
+            aria-label={ui("common.close")}
             className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-subtle"
           >
-            Close
+            {ui("common.close")}
           </button>
         </div>
 
@@ -149,7 +143,7 @@ export function BusinessSlideOverDrawer({
                   onClick={handleSwitch}
                   className="rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                 >
-                  {switching ? "Switching..." : "Switch to Business"}
+                  {switching ? "Switching..." : ui("superAdmin.switchToBusiness")}
                 </button>
                 <button
                   type="button"
@@ -162,18 +156,18 @@ export function BusinessSlideOverDrawer({
                   <button
                     type="button"
                     onClick={() => onRequestStatusChange("SUSPENDED", biz)}
-                    className="rounded-xl border border-amber-200 bg-surface px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-50"
+                    className="rounded-xl border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-warning hover:bg-warning-50"
                   >
-                    Suspend
+                    {ui("operations.suspend")}
                   </button>
                 ) : null}
                 {biz.status !== "BLOCKED" ? (
                   <button
                     type="button"
                     onClick={() => onRequestStatusChange("BLOCKED", biz)}
-                    className="rounded-xl border border-rose-200 bg-surface px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    className="rounded-xl border border-danger-200 bg-surface px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger-50"
                   >
-                    Block
+                    {ui("operations.block")}
                   </button>
                 ) : null}
               </div>
@@ -183,7 +177,7 @@ export function BusinessSlideOverDrawer({
                 <h3 className="text-sm font-bold text-ink">A. Business Profile</h3>
                 <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
                   <div>
-                    <dt className="text-ink-subtle">Owner Name</dt>
+                    <dt className="text-ink-subtle">{ui("landing.access.owner")}</dt>
                     <dd className="font-semibold text-ink">{biz.ownerName || "-"}</dd>
                   </div>
                   <div>
@@ -191,7 +185,7 @@ export function BusinessSlideOverDrawer({
                     <dd className="font-semibold text-ink">{biz.email} &bull; {biz.phone || "-"}</dd>
                   </div>
                   <div>
-                    <dt className="text-ink-subtle">Address</dt>
+                    <dt className="text-ink-subtle">{ui("operations.address")}</dt>
                     <dd className="text-ink">
                       {[biz.addressLine1, biz.city, biz.state, biz.postalCode].filter(Boolean).join(", ")}
                     </dd>
@@ -202,11 +196,11 @@ export function BusinessSlideOverDrawer({
                   </div>
                   <div>
                     <dt className="text-ink-subtle">Registration Date</dt>
-                    <dd className="text-ink">{new Date(biz.createdAt).toLocaleString()}</dd>
+                    <dd className="text-ink">{new Date(biz.createdAt).toLocaleString(uiLanguage.locale)}</dd>
                   </div>
                   <div>
-                    <dt className="text-ink-subtle">Status</dt>
-                    <dd className="font-bold text-ink">{biz.status}</dd>
+                    <dt className="text-ink-subtle">{ui("operations.status")}</dt>
+                    <dd className="font-bold text-ink">{localStatus(biz.status)}</dd>
                   </div>
                 </dl>
               </section>
@@ -216,7 +210,7 @@ export function BusinessSlideOverDrawer({
                 <h3 className="text-sm font-bold text-ink">C. Current Plan &amp; Usage</h3>
                 <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
                   <div>
-                    <dt className="text-ink-subtle">Subscription Plan</dt>
+                    <dt className="text-ink-subtle">{ui("operations.subscriptionPlan")}</dt>
                     <dd className="font-bold text-brand-700">
                       {sub ? `${formatPlanName(sub.planCode)} (${sub.status})` : "No Subscription"}
                     </dd>
@@ -225,8 +219,12 @@ export function BusinessSlideOverDrawer({
                     <dt className="text-ink-subtle">Start &amp; Expiry</dt>
                     <dd className="text-ink">
                       {sub
-                        ? `${new Date(sub.startsAt || sub.createdAt).toLocaleDateString()} → ${
-                            sub.endsAt ? new Date(sub.endsAt).toLocaleDateString() : "N/A"
+                        ? `${new Date(sub.startsAt || sub.createdAt).toLocaleDateString(uiLanguage.locale)} → ${
+                            sub.status === "TRIAL" && sub.trialEndsAt
+                              ? new Date(sub.trialEndsAt).toLocaleDateString()
+                              : sub.endsAt
+                                ? new Date(sub.endsAt).toLocaleDateString()
+                                : "N/A"
                           }`
                         : "-"}
                     </dd>
@@ -244,15 +242,15 @@ export function BusinessSlideOverDrawer({
                       {usage.maxCustomers !== null && usage.maxCustomers !== undefined
                         ? usage.maxCustomers.toLocaleString()
                         : "Unlimited"}{" "}
-                      Customers
+                      {ui("navigation.items.customers")}
                     </dd>
                   </div>
                   {sub?.status === "TRIAL" ? (
                     <div className="sm:col-span-2">
                       <dt className="text-ink-subtle">Trial Expiry Date</dt>
-                      <dd className="font-semibold text-amber-800">
-                        {sub.trialEndsAt || sub.endsAt
-                          ? new Date(sub.trialEndsAt || sub.endsAt).toLocaleDateString()
+                      <dd className="font-semibold text-warning">
+                        {sub.trialEndsAt
+                          ? new Date(sub.trialEndsAt).toLocaleDateString()
                           : "Active Trial"}
                       </dd>
                     </div>
@@ -285,8 +283,8 @@ export function BusinessSlideOverDrawer({
                             {br.phone || br.email || "No contact"}
                           </div>
                         </div>
-                        <span className={`rounded-full px-2 py-0.5 font-semibold ${br.isActive ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"}`}>
-                          {br.isActive ? "Active" : "Inactive"}
+                        <span className={`rounded-full px-2 py-0.5 font-semibold ${br.isActive ? "bg-success-50 text-success" : "bg-surface-subtle text-ink-muted"}`}>
+                          {br.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
                         </span>
                       </div>
                     ))
@@ -300,25 +298,25 @@ export function BusinessSlideOverDrawer({
                 {payments.length === 0 ? (
                   <p className="mt-2 text-xs text-ink-subtle">No payment records for this business.</p>
                 ) : (
-                  <div className="mt-3 overflow-x-auto">
+                  <div tabIndex={0} className="mt-3 overflow-x-auto">
                     <table className="min-w-full divide-y divide-border text-left text-xs">
                       <thead className="bg-surface-subtle font-semibold uppercase text-ink-subtle">
                         <tr>
-                          <th className="px-3 py-2">Date</th>
-                          <th className="px-3 py-2">Amount</th>
-                          <th className="px-3 py-2">Method</th>
-                          <th className="px-3 py-2">Ref ID</th>
-                          <th className="px-3 py-2">Status</th>
+                          <th scope="col" className="px-3 py-2">{ui("operations.date")}</th>
+                          <th scope="col" className="px-3 py-2">{ui("operations.amount")}</th>
+                          <th scope="col" className="px-3 py-2">{ui("operations.method")}</th>
+                          <th scope="col" className="px-3 py-2">Ref ID</th>
+                          <th scope="col" className="px-3 py-2">{ui("operations.status")}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60">
                         {payments.map((p) => (
                           <tr key={p.id}>
-                            <td className="px-3 py-2">{new Date(p.createdAt).toLocaleDateString()}</td>
-                            <td className="px-3 py-2 font-semibold">₹{Number(p.amount || 0).toFixed(2)}</td>
+                            <td className="px-3 py-2">{new Date(p.createdAt).toLocaleDateString(uiLanguage.locale)}</td>
+                            <td className="px-3 py-2 font-semibold">₹{formatDecimal(Number(p.amount || 0))}</td>
                             <td className="px-3 py-2">{p.provider}</td>
                             <td className="px-3 py-2 font-mono">{p.providerPaymentId || p.providerOrderId || "-"}</td>
-                            <td className="px-3 py-2 font-semibold">{p.status}</td>
+                            <td className="px-3 py-2 font-semibold">{localStatus(p.status)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -329,7 +327,6 @@ export function BusinessSlideOverDrawer({
             </>
           ) : null}
         </ScrollableBody>
-      </aside>
-    </div>
+      </ModalDialog>
   );
 }

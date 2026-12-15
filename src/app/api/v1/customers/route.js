@@ -26,6 +26,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const result = await listCustomersForBusiness(session.business.id, {
       search: searchParams.get("q") || "",
+      onlineOnly: searchParams.get("onlineOnly") === "true",
       segment: searchParams.get("segment") || "ALL",
       branchId: searchParams.get("branchId") || "all",
       status: searchParams.get("status") || "all",

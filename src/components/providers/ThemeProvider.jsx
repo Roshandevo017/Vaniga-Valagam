@@ -40,10 +40,11 @@ export function ThemeProvider({ children }) {
     }
 
     const onStorage = (e) => {
-      if (e.key === THEME_STORAGE_KEY && (e.newValue === "dark" || e.newValue === "light")) {
-        setThemeState(e.newValue);
-        applyThemeToDocument(e.newValue);
-      }
+      if (e.key !== THEME_STORAGE_KEY && e.key !== null) return;
+      if (e.storageArea !== window.localStorage) return;
+      const next = e.newValue === "dark" || e.newValue === "light" ? e.newValue : DEFAULT_THEME;
+      setThemeState(next);
+      applyThemeToDocument(next);
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
