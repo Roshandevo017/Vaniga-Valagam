@@ -415,7 +415,7 @@ export function AdminBillingClient() {
                 transactions.map((t) => (
                   <tr key={t.id} className="hover:bg-surface-muted/40">
                     <td className="px-4 py-3 font-mono text-[11px] text-ink">
-                      <div>{t.id.slice(0, 8)}...</div>
+                      <div>{String(t.id || "").slice(0, 8)}...</div>
                       {t.invoiceNumber ? (
                         <div className="mt-0.5 text-[10px] font-semibold text-brand-700">{t.invoiceNumber}</div>
                       ) : null}

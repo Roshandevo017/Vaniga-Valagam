@@ -313,7 +313,7 @@ function RegisterForm() {
                     id="reg-ownerFullName"
                     value={form.ownerFullName}
                     onChange={(e) => updateField("ownerFullName", e.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   />
                 </div>
 
@@ -327,7 +327,7 @@ function RegisterForm() {
                       id="reg-ownerEmail"
                       value={form.ownerEmail}
                       onChange={(e) => updateField("ownerEmail", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -351,6 +351,7 @@ function RegisterForm() {
                         id="reg-password" aria-describedby="password-rule"
                         value={form.password}
                         onChange={(e) => updateField("password", e.target.value)}
+                        className="w-full px-3.5 py-2.5 pr-12 text-sm"
                       />
                       <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
                     </div>
@@ -367,7 +368,7 @@ function RegisterForm() {
                       onChange={(e) =>
                         updateField("confirmPassword", e.target.value)
                       }
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                 </div>
@@ -395,7 +396,7 @@ function RegisterForm() {
                       id="reg-businessName"
                       value={form.businessName}
                       onChange={(e) => updateField("businessName", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -404,7 +405,7 @@ function RegisterForm() {
                       id="reg-businessType"
                       value={form.businessType}
                       onChange={(e) => updateField("businessType", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     >
                       {BUSINESS_TYPES.map(({ value, label }) => (
                         <option key={value} value={value}>
@@ -424,7 +425,7 @@ function RegisterForm() {
                       id="reg-branchName"
                       value={form.branchName}
                       onChange={(e) => updateField("branchName", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -437,7 +438,7 @@ function RegisterForm() {
                       onChange={(e) =>
                         updateField("branchCode", e.target.value.toUpperCase())
                       }
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                 </div>
@@ -449,7 +450,7 @@ function RegisterForm() {
                     id="reg-businessEmail"
                     value={form.businessEmail}
                     onChange={(e) => updateField("businessEmail", e.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   />
                 </div>
 
@@ -461,7 +462,7 @@ function RegisterForm() {
                     id="reg-addressLine1"
                     value={form.addressLine1}
                     onChange={(e) => updateField("addressLine1", e.target.value)}
-                    className="mt-1.5"
+                    className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   />
                 </div>
 
@@ -474,7 +475,7 @@ function RegisterForm() {
                       id="reg-city"
                       value={form.city}
                       onChange={(e) => updateField("city", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -485,7 +486,7 @@ function RegisterForm() {
                       id="reg-state"
                       value={form.state}
                       onChange={(e) => updateField("state", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
@@ -496,7 +497,7 @@ function RegisterForm() {
                       id="reg-postalCode"
                       value={form.postalCode}
                       onChange={(e) => updateField("postalCode", e.target.value)}
-                      className="mt-1.5"
+                      className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
                     />
                   </div>
                 </div>
@@ -617,7 +618,7 @@ function RegisterForm() {
       )}
       {!confirmation && <p className="mt-6 text-center text-sm text-ink-muted">
         {t("authentication.haveAccount")}{" "}
-        <Link href="/login">{t("authentication.signIn")}</Link>
+        <Link href="/login" className="font-semibold text-primary hover:underline">{t("authentication.signIn")}</Link>
       </p>}
     </AuthShell>
   );

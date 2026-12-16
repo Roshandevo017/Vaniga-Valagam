@@ -18,7 +18,13 @@ export async function transitionOnlineOrder(session, saleId, target) {
     if (!order || order.transactionType !== "ONLINE_SHOP") return { ok: false, status: 404, code: "NOT_FOUND", message: "Online order not found." };
     requireStoreAccess(session, "store:orders:manage", order.branchId);
     const current = order.fulfillmentStatus || "PENDING";
-    const operations = normalizeOperationalSettings(JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}").operations);
+    let deliveryConfig = {};
+    try {
+      deliveryConfig = JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}");
+    } catch {
+      deliveryConfig = {};
+    }
+    const operations = normalizeOperationalSettings(deliveryConfig?.operations);
     if (target === "CANCELLED") {
       const sequence = ["PENDING", "CONFIRMED", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED"];
       if (operations.cancellationBefore === "NEVER" || sequence.indexOf(current) >= sequence.indexOf(operations.cancellationBefore)) return { ok: false, status: 422, code: "CANCELLATION_NOT_ALLOWED", message: "Cancellation is not allowed under the store cancellation rules." };

@@ -663,8 +663,9 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
     return { ok: false, status: 422, error: billing.message || "Billing calculation failed." };
   }
 
-  const subtotal = Number(billing.totalTaxableValue ?? billing.subtotal ?? 0);
-  const taxTotal = Number(billing.totalTaxAmount ?? billing.taxTotal ?? 0);
+  const subtotal = Number(billing.taxableValue ?? 0);
+  const taxTotal = Number(billing.taxAmount ?? 0);
+  const orderTotalBeforeShipping = Number(billing.totalAmount ?? 0);
   const normalizedItems = billing.lines.map((line) => ({
     product: productMap.get(line.productId),
     quantity: line.quantity,
@@ -683,7 +684,7 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
     branches: shop.shipping?._branches || [],
     pincode: deliveryAddress?.pincode || "",
     state: deliveryAddress?.state || "",
-    orderSubtotal: subtotal + taxTotal,
+    orderSubtotal: orderTotalBeforeShipping,
     fulfillmentType: payload?.fulfillmentType || "DELIVERY",
     shippingMethodId: payload?.shippingMethodId || "",
     pickupBranchId: payload?.pickupBranchId || "",
@@ -698,8 +699,8 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
   }
 
   const deliveryFee = Number(shippingQuote.shippingFee || 0);
-  const grandTotal = Number((subtotal + taxTotal + deliveryFee).toFixed(2));
-  if (subtotal + taxTotal < Number(shop.deliveryConfig.minOrderAmount || 0)) return { ok: false, status: 422, error: `Minimum order amount is ${shop.deliveryConfig.minOrderAmount}.` };
+  const grandTotal = Number((orderTotalBeforeShipping + deliveryFee).toFixed(2));
+  if (orderTotalBeforeShipping < Number(shop.deliveryConfig.minOrderAmount || 0)) return { ok: false, status: 422, error: `Minimum order amount is ${shop.deliveryConfig.minOrderAmount}.` };
 
   // Idempotency check (only when caller supplied an idempotency key)
   if (callerIdempotencyKey) {
@@ -739,19 +740,40 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
   }
 
   // Match or create CRM Customer
-  const custLookup = await executeAdminGraphql(
-    `query FindCustomerByPhone($businessId: UUID!, $phone: String!, $email: String!) {
-      customers(where: { businessId: { eq: $businessId }, _or: [{phone: {eq: $phone}}, {email: {eq: $email}}] }, limit: 2) {
-        id
-        fullName
+  let customerId = authenticatedCustomer?.id || null;
+  if (!customerId) {
+    const varDefs = ["$businessId: UUID!"];
+    const orClauses = [];
+    const variables = { businessId: shop.businessId };
+
+    if (customerPhone) {
+      varDefs.push("$phone: String!");
+      orClauses.push("{phone: {eq: $phone}}");
+      variables.phone = customerPhone;
+    }
+    if (customerEmail) {
+      varDefs.push("$email: String!");
+      orClauses.push("{email: {eq: $email}}");
+      variables.email = customerEmail;
+    }
+
+    if (orClauses.length > 0) {
+      const custLookup = await executeAdminGraphql(
+        `query FindCustomerByPhone(${varDefs.join(", ")}) {
+          customers(where: { _and: [{ businessId: { eq: $businessId } }, { _or: [${orClauses.join(", ")}] }] }, limit: 2) {
+            id
+            fullName
+          }
+        }`,
+        variables
+      );
+
+      if ((custLookup?.customers || []).length > 1) {
+        return { ok: false, status: 409, error: "Contact details match different customer profiles. Contact the store to resolve them." };
       }
-    }`,
-    { businessId: shop.businessId, phone: customerPhone, email: customerEmail || "__no_email__" }
-  );
-
-  if ((custLookup?.customers || []).length > 1) return { ok: false, status: 409, error: "Contact details match different customer profiles. Contact the store to resolve them." };
-
-  let customerId = authenticatedCustomer?.id || custLookup?.customers?.[0]?.id || null;
+      customerId = custLookup?.customers?.[0]?.id || null;
+    }
+  }
   if (!customerId) {
     if (!shop.operations.registrationEnabled) return { ok: false, status: 403, error: "New customer registration is disabled. Contact the store." };
     const newCustomerId = crypto.randomUUID();
@@ -991,9 +1013,10 @@ export async function quotePublicCartAndTax(businessSlug, payload = {}) {
     return { ok: false, status: 422, error: billing.message || "Unable to calculate billing." };
   }
 
-  const subtotal = Number(billing.totalTaxableValue ?? billing.subtotal ?? 0);
-  const taxTotal = Number(billing.totalTaxAmount ?? billing.taxTotal ?? 0);
-  const discountTotal = Number(billing.totalDiscountAmount ?? 0);
+  const subtotal = Number(billing.taxableValue ?? 0);
+  const taxTotal = Number(billing.taxAmount ?? 0);
+  const discountTotal = Number(billing.totalDiscount ?? 0);
+  const orderTotalBeforeShipping = Number(billing.totalAmount ?? 0);
 
   let shippingFee = 0;
   if (payload?.pincode || payload?.fulfillmentType === "PICKUP") {
@@ -1002,7 +1025,7 @@ export async function quotePublicCartAndTax(businessSlug, payload = {}) {
       branches: shop.shipping?._branches || [],
       pincode: payload?.pincode || "",
       state: payload?.deliveryState || "",
-      orderSubtotal: subtotal + taxTotal,
+      orderSubtotal: orderTotalBeforeShipping,
       fulfillmentType: payload?.fulfillmentType || "DELIVERY",
       shippingMethodId: payload?.shippingMethodId || "",
       pickupBranchId: payload?.pickupBranchId || "",
@@ -1012,7 +1035,7 @@ export async function quotePublicCartAndTax(businessSlug, payload = {}) {
     }
   }
 
-  const grandTotal = Number((subtotal + taxTotal + shippingFee).toFixed(2));
+  const grandTotal = Number((orderTotalBeforeShipping + shippingFee).toFixed(2));
   return {
     ok: true,
     status: 200,
@@ -1020,10 +1043,10 @@ export async function quotePublicCartAndTax(businessSlug, payload = {}) {
       subtotal,
       discountTotal,
       taxTotal,
-      cgstAmount: Number(billing.cgstAmount || 0),
-      sgstAmount: Number(billing.sgstAmount || 0),
-      igstAmount: Number(billing.igstAmount || 0),
-      cessAmount: Number(billing.cessAmount || 0),
+      cgstAmount: Number(billing.cgstAmount ?? 0),
+      sgstAmount: Number(billing.sgstAmount ?? 0),
+      igstAmount: Number(billing.igstAmount ?? 0),
+      cessAmount: Number(billing.gstSummary?.cessAmount ?? 0),
       shippingFee,
       grandTotal,
       supplyType: billing.supplyType || "INTRA_STATE",

@@ -126,6 +126,35 @@ export interface CreateGstRegistrationVariables {
   updatedAt: TimestampString;
 }
 
+export interface CreateInventoryReservationData {
+  inventoryReservation_insert: InventoryReservation_Key;
+}
+
+export interface CreateInventoryReservationVariables {
+  id: UUIDString;
+  businessId: UUIDString;
+  branchId: UUIDString;
+  productId: UUIDString;
+  saleOrderId: UUIDString;
+  saleItemId: UUIDString;
+  quantity: number;
+  expiresAt?: TimestampString | null;
+}
+
+export interface CreateOnlineShopData {
+  onlineShop_insert: OnlineShop_Key;
+}
+
+export interface CreateOnlineShopVariables {
+  businessId: UUIDString;
+  slug: string;
+  shopName: string;
+  fulfillmentBranchId: UUIDString;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  deliveryConfigJson?: string | null;
+}
+
 export interface CreateProductCategoryData {
   productCategory_insert: ProductCategory_Key;
 }
@@ -216,6 +245,11 @@ export interface CreateUserRoleVariables {
   userId: UUIDString;
   roleId: UUIDString;
   branchId?: UUIDString | null;
+}
+
+export interface CustomerWishlist_Key {
+  id: UUIDString;
+  __typename?: 'CustomerWishlist_Key';
 }
 
 export interface Customer_Key {
@@ -367,6 +401,262 @@ export interface GetCustomerByIdVariables {
   id: UUIDString;
 }
 
+export interface GetInventoryForShopData {
+  inventoryItems: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId: UUIDString;
+    productId: UUIDString;
+    quantityOnHand: number;
+    reservedQuantity: number;
+    reorderLevel: number;
+    product: {
+      id: UUIDString;
+      name: string;
+      sku: string;
+      sellingPrice: number;
+      isPublished: boolean;
+    } & Product_Key;
+  } & InventoryItem_Key)[];
+}
+
+export interface GetInventoryForShopVariables {
+  businessId: UUIDString;
+  branchId: UUIDString;
+}
+
+export interface GetInventoryReservationsForOrderData {
+  inventoryReservations: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId: UUIDString;
+    productId: UUIDString;
+    saleOrderId: UUIDString;
+    saleItemId: UUIDString;
+    quantity: number;
+    status: string;
+    expiresAt?: TimestampString | null;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    product: {
+      id: UUIDString;
+      name: string;
+      sku: string;
+    } & Product_Key;
+  } & InventoryReservation_Key)[];
+}
+
+export interface GetInventoryReservationsForOrderVariables {
+  saleOrderId: UUIDString;
+}
+
+export interface GetOnlineOrderByIdData {
+  saleOrder?: {
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId: UUIDString;
+    customerId?: UUIDString | null;
+    saleNumber: string;
+    invoiceNumber: string;
+    idempotencyKey: string;
+    customerName?: string | null;
+    status: string;
+    paymentStatus: string;
+    fulfillmentStatus?: string | null;
+    subtotalAmount: number;
+    discountAmount: number;
+    taxAmount: number;
+    totalAmount: number;
+    paidAmount: number;
+    customerPhone?: string | null;
+    customerEmail?: string | null;
+    shippingAddressJson?: string | null;
+    transactionType: string;
+    soldAt: TimestampString;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    customer?: {
+      id: UUIDString;
+      fullName: string;
+      phone: string;
+      email?: string | null;
+    } & Customer_Key;
+    branch: {
+      id: UUIDString;
+      code: string;
+      name: string;
+    } & Branch_Key;
+    saleItems_on_saleOrder: ({
+      id: UUIDString;
+      productId: UUIDString;
+      quantity: number;
+      unitPrice: number;
+      discountAmount: number;
+      lineTotal: number;
+      product: {
+        id: UUIDString;
+        name: string;
+        sku: string;
+        imageUrl?: string | null;
+      } & Product_Key;
+    } & SaleItem_Key)[];
+    salePayments_on_saleOrder: ({
+      id: UUIDString;
+      amount: number;
+      paymentMethod: string;
+      referenceNumber?: string | null;
+      paidAt: TimestampString;
+    } & SalePayment_Key)[];
+  } & SaleOrder_Key;
+}
+
+export interface GetOnlineOrderByIdVariables {
+  id: UUIDString;
+}
+
+export interface GetOnlineOrdersForBusinessData {
+  saleOrders: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId: UUIDString;
+    customerId?: UUIDString | null;
+    saleNumber: string;
+    invoiceNumber: string;
+    idempotencyKey: string;
+    customerName?: string | null;
+    status: string;
+    paymentStatus: string;
+    fulfillmentStatus?: string | null;
+    subtotalAmount: number;
+    discountAmount: number;
+    taxAmount: number;
+    totalAmount: number;
+    paidAmount: number;
+    customerPhone?: string | null;
+    customerEmail?: string | null;
+    shippingAddressJson?: string | null;
+    transactionType: string;
+    soldAt: TimestampString;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    customer?: {
+      id: UUIDString;
+      fullName: string;
+      phone: string;
+      email?: string | null;
+    } & Customer_Key;
+    branch: {
+      id: UUIDString;
+      code: string;
+      name: string;
+    } & Branch_Key;
+    saleItems_on_saleOrder: ({
+      id: UUIDString;
+      productId: UUIDString;
+      quantity: number;
+      unitPrice: number;
+      discountAmount: number;
+      lineTotal: number;
+      product: {
+        id: UUIDString;
+        name: string;
+        sku: string;
+        imageUrl?: string | null;
+      } & Product_Key;
+    } & SaleItem_Key)[];
+    salePayments_on_saleOrder: ({
+      id: UUIDString;
+      amount: number;
+      paymentMethod: string;
+      referenceNumber?: string | null;
+      paidAt: TimestampString;
+    } & SalePayment_Key)[];
+  } & SaleOrder_Key)[];
+}
+
+export interface GetOnlineOrdersForBusinessVariables {
+  businessId: UUIDString;
+  status?: string | null;
+}
+
+export interface GetOnlineShopByBusinessData {
+  onlineShops: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    slug: string;
+    shopName: string;
+    isEnabled: boolean;
+    isPublished: boolean;
+    fulfillmentBranchId: UUIDString;
+    logoUrl?: string | null;
+    bannerUrl?: string | null;
+    deliveryConfigJson?: string | null;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    fulfillmentBranch: {
+      id: UUIDString;
+      code: string;
+      name: string;
+      addressLine1: string;
+      city: string;
+      state: string;
+      postalCode: string;
+      phone?: string | null;
+      email?: string | null;
+    } & Branch_Key;
+  } & OnlineShop_Key)[];
+}
+
+export interface GetOnlineShopByBusinessVariables {
+  businessId: UUIDString;
+}
+
+export interface GetOnlineShopBySlugData {
+  onlineShops: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    slug: string;
+    shopName: string;
+    isEnabled: boolean;
+    isPublished: boolean;
+    fulfillmentBranchId: UUIDString;
+    logoUrl?: string | null;
+    bannerUrl?: string | null;
+    deliveryConfigJson?: string | null;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    business: {
+      id: UUIDString;
+      name: string;
+      slug: string;
+      logoUrl?: string | null;
+      email: string;
+      phone?: string | null;
+      addressLine1?: string | null;
+      city?: string | null;
+      state?: string | null;
+      postalCode?: string | null;
+      currency: string;
+      taxIdentifier?: string | null;
+    } & Business_Key;
+    fulfillmentBranch: {
+      id: UUIDString;
+      code: string;
+      name: string;
+      addressLine1: string;
+      city: string;
+      state: string;
+      postalCode: string;
+      phone?: string | null;
+      email?: string | null;
+    } & Branch_Key;
+  } & OnlineShop_Key)[];
+}
+
+export interface GetOnlineShopBySlugVariables {
+  slug: string;
+}
+
 export interface GetProductByIdData {
   product?: {
     id: UUIDString;
@@ -395,6 +685,42 @@ export interface GetProductByIdData {
 }
 
 export interface GetProductByIdVariables {
+  id: UUIDString;
+}
+
+export interface GetPublishedProductByIdData {
+  product?: {
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId?: UUIDString | null;
+    categoryId?: UUIDString | null;
+    name: string;
+    sku: string;
+    barcode?: string | null;
+    description?: string | null;
+    brand?: string | null;
+    unit: string;
+    productType: string;
+    sellingPrice: number;
+    taxRate?: number | null;
+    taxInclusive: boolean;
+    hsnCode?: string | null;
+    taxClassification: string;
+    imageUrl?: string | null;
+    variantsJson?: string | null;
+    isActive: boolean;
+    isPublished: boolean;
+    publishedAt?: TimestampString | null;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    category?: {
+      id: UUIDString;
+      name: string;
+    } & ProductCategory_Key;
+  } & Product_Key;
+}
+
+export interface GetPublishedProductByIdVariables {
   id: UUIDString;
 }
 
@@ -720,6 +1046,43 @@ export interface ListProductsByBusinessVariables {
   businessId: UUIDString;
 }
 
+export interface ListPublishedProductsForShopData {
+  products: ({
+    id: UUIDString;
+    businessId: UUIDString;
+    branchId?: UUIDString | null;
+    categoryId?: UUIDString | null;
+    name: string;
+    sku: string;
+    barcode?: string | null;
+    description?: string | null;
+    brand?: string | null;
+    unit: string;
+    productType: string;
+    sellingPrice: number;
+    taxRate?: number | null;
+    taxInclusive: boolean;
+    hsnCode?: string | null;
+    taxClassification: string;
+    imageUrl?: string | null;
+    variantsJson?: string | null;
+    isActive: boolean;
+    isPublished: boolean;
+    publishedAt?: TimestampString | null;
+    createdAt: TimestampString;
+    updatedAt: TimestampString;
+    category?: {
+      id: UUIDString;
+      name: string;
+    } & ProductCategory_Key;
+  } & Product_Key)[];
+}
+
+export interface ListPublishedProductsForShopVariables {
+  businessId: UUIDString;
+  categoryId?: UUIDString | null;
+}
+
 export interface ListSuppliersByBusinessData {
   suppliers: ({
     id: UUIDString;
@@ -873,6 +1236,11 @@ export interface ProductCategory_Key {
   __typename?: 'ProductCategory_Key';
 }
 
+export interface ProductReview_Key {
+  id: UUIDString;
+  __typename?: 'ProductReview_Key';
+}
+
 export interface Product_Key {
   id: UUIDString;
   __typename?: 'Product_Key';
@@ -881,6 +1249,17 @@ export interface Product_Key {
 export interface PromotionalOffer_Key {
   id: UUIDString;
   __typename?: 'PromotionalOffer_Key';
+}
+
+export interface PublishProductData {
+  product_update?: Product_Key | null;
+}
+
+export interface PublishProductVariables {
+  id: UUIDString;
+  isPublished: boolean;
+  publishedAt?: TimestampString | null;
+  updatedAt: TimestampString;
 }
 
 export interface PurchaseItem_Key {
@@ -940,6 +1319,15 @@ export interface RegisterBusinessOwnerVariables {
   maxUsers: number;
 }
 
+export interface ReleaseInventoryReservationData {
+  inventoryReservation_update?: InventoryReservation_Key | null;
+}
+
+export interface ReleaseInventoryReservationVariables {
+  id: UUIDString;
+  updatedAt: TimestampString;
+}
+
 export interface RoleModulePermission_Key {
   id: UUIDString;
   __typename?: 'RoleModulePermission_Key';
@@ -978,6 +1366,11 @@ export interface StockMovement_Key {
 export interface StockTransfer_Key {
   id: UUIDString;
   __typename?: 'StockTransfer_Key';
+}
+
+export interface StoreDomain_Key {
+  id: UUIDString;
+  __typename?: 'StoreDomain_Key';
 }
 
 export interface SubscriptionPayment_Key {
@@ -1093,6 +1486,44 @@ export interface UpdateGstRegistrationVariables {
   postalCode?: string | null;
   isDefault: boolean;
   isActive: boolean;
+  updatedAt: TimestampString;
+}
+
+export interface UpdateInventoryReservationData {
+  inventoryReservation_update?: InventoryReservation_Key | null;
+}
+
+export interface UpdateInventoryReservationVariables {
+  id: UUIDString;
+  status: string;
+  updatedAt: TimestampString;
+}
+
+export interface UpdateOnlineShopData {
+  onlineShop_update?: OnlineShop_Key | null;
+}
+
+export interface UpdateOnlineShopStatusData {
+  onlineShop_update?: OnlineShop_Key | null;
+}
+
+export interface UpdateOnlineShopStatusVariables {
+  id: UUIDString;
+  isEnabled: boolean;
+  isPublished: boolean;
+  updatedAt: TimestampString;
+}
+
+export interface UpdateOnlineShopVariables {
+  id: UUIDString;
+  slug: string;
+  shopName: string;
+  fulfillmentBranchId: UUIDString;
+  logoUrl?: string | null;
+  bannerUrl?: string | null;
+  deliveryConfigJson?: string | null;
+  isEnabled: boolean;
+  isPublished: boolean;
   updatedAt: TimestampString;
 }
 
@@ -1440,6 +1871,90 @@ export const dismissPlatformAnnouncementRef: DismissPlatformAnnouncementRef;
 export function dismissPlatformAnnouncement(vars: DismissPlatformAnnouncementVariables): MutationPromise<DismissPlatformAnnouncementData, DismissPlatformAnnouncementVariables>;
 export function dismissPlatformAnnouncement(dc: DataConnect, vars: DismissPlatformAnnouncementVariables): MutationPromise<DismissPlatformAnnouncementData, DismissPlatformAnnouncementVariables>;
 
+interface CreateOnlineShopRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: CreateOnlineShopVariables): MutationRef<CreateOnlineShopData, CreateOnlineShopVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: CreateOnlineShopVariables): MutationRef<CreateOnlineShopData, CreateOnlineShopVariables>;
+  operationName: string;
+}
+export const createOnlineShopRef: CreateOnlineShopRef;
+
+export function createOnlineShop(vars: CreateOnlineShopVariables): MutationPromise<CreateOnlineShopData, CreateOnlineShopVariables>;
+export function createOnlineShop(dc: DataConnect, vars: CreateOnlineShopVariables): MutationPromise<CreateOnlineShopData, CreateOnlineShopVariables>;
+
+interface UpdateOnlineShopRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: UpdateOnlineShopVariables): MutationRef<UpdateOnlineShopData, UpdateOnlineShopVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: UpdateOnlineShopVariables): MutationRef<UpdateOnlineShopData, UpdateOnlineShopVariables>;
+  operationName: string;
+}
+export const updateOnlineShopRef: UpdateOnlineShopRef;
+
+export function updateOnlineShop(vars: UpdateOnlineShopVariables): MutationPromise<UpdateOnlineShopData, UpdateOnlineShopVariables>;
+export function updateOnlineShop(dc: DataConnect, vars: UpdateOnlineShopVariables): MutationPromise<UpdateOnlineShopData, UpdateOnlineShopVariables>;
+
+interface UpdateOnlineShopStatusRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: UpdateOnlineShopStatusVariables): MutationRef<UpdateOnlineShopStatusData, UpdateOnlineShopStatusVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: UpdateOnlineShopStatusVariables): MutationRef<UpdateOnlineShopStatusData, UpdateOnlineShopStatusVariables>;
+  operationName: string;
+}
+export const updateOnlineShopStatusRef: UpdateOnlineShopStatusRef;
+
+export function updateOnlineShopStatus(vars: UpdateOnlineShopStatusVariables): MutationPromise<UpdateOnlineShopStatusData, UpdateOnlineShopStatusVariables>;
+export function updateOnlineShopStatus(dc: DataConnect, vars: UpdateOnlineShopStatusVariables): MutationPromise<UpdateOnlineShopStatusData, UpdateOnlineShopStatusVariables>;
+
+interface PublishProductRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: PublishProductVariables): MutationRef<PublishProductData, PublishProductVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: PublishProductVariables): MutationRef<PublishProductData, PublishProductVariables>;
+  operationName: string;
+}
+export const publishProductRef: PublishProductRef;
+
+export function publishProduct(vars: PublishProductVariables): MutationPromise<PublishProductData, PublishProductVariables>;
+export function publishProduct(dc: DataConnect, vars: PublishProductVariables): MutationPromise<PublishProductData, PublishProductVariables>;
+
+interface CreateInventoryReservationRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: CreateInventoryReservationVariables): MutationRef<CreateInventoryReservationData, CreateInventoryReservationVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: CreateInventoryReservationVariables): MutationRef<CreateInventoryReservationData, CreateInventoryReservationVariables>;
+  operationName: string;
+}
+export const createInventoryReservationRef: CreateInventoryReservationRef;
+
+export function createInventoryReservation(vars: CreateInventoryReservationVariables): MutationPromise<CreateInventoryReservationData, CreateInventoryReservationVariables>;
+export function createInventoryReservation(dc: DataConnect, vars: CreateInventoryReservationVariables): MutationPromise<CreateInventoryReservationData, CreateInventoryReservationVariables>;
+
+interface UpdateInventoryReservationRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: UpdateInventoryReservationVariables): MutationRef<UpdateInventoryReservationData, UpdateInventoryReservationVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: UpdateInventoryReservationVariables): MutationRef<UpdateInventoryReservationData, UpdateInventoryReservationVariables>;
+  operationName: string;
+}
+export const updateInventoryReservationRef: UpdateInventoryReservationRef;
+
+export function updateInventoryReservation(vars: UpdateInventoryReservationVariables): MutationPromise<UpdateInventoryReservationData, UpdateInventoryReservationVariables>;
+export function updateInventoryReservation(dc: DataConnect, vars: UpdateInventoryReservationVariables): MutationPromise<UpdateInventoryReservationData, UpdateInventoryReservationVariables>;
+
+interface ReleaseInventoryReservationRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: ReleaseInventoryReservationVariables): MutationRef<ReleaseInventoryReservationData, ReleaseInventoryReservationVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: ReleaseInventoryReservationVariables): MutationRef<ReleaseInventoryReservationData, ReleaseInventoryReservationVariables>;
+  operationName: string;
+}
+export const releaseInventoryReservationRef: ReleaseInventoryReservationRef;
+
+export function releaseInventoryReservation(vars: ReleaseInventoryReservationVariables): MutationPromise<ReleaseInventoryReservationData, ReleaseInventoryReservationVariables>;
+export function releaseInventoryReservation(dc: DataConnect, vars: ReleaseInventoryReservationVariables): MutationPromise<ReleaseInventoryReservationData, ReleaseInventoryReservationVariables>;
+
 interface GetBusinessBySlugRef {
   /* Allow users to create refs without passing in DataConnect */
   (vars: GetBusinessBySlugVariables): QueryRef<GetBusinessBySlugData, GetBusinessBySlugVariables>;
@@ -1727,4 +2242,100 @@ export const listAnnouncementDismissalsForUserRef: ListAnnouncementDismissalsFor
 
 export function listAnnouncementDismissalsForUser(vars: ListAnnouncementDismissalsForUserVariables, options?: ExecuteQueryOptions): QueryPromise<ListAnnouncementDismissalsForUserData, ListAnnouncementDismissalsForUserVariables>;
 export function listAnnouncementDismissalsForUser(dc: DataConnect, vars: ListAnnouncementDismissalsForUserVariables, options?: ExecuteQueryOptions): QueryPromise<ListAnnouncementDismissalsForUserData, ListAnnouncementDismissalsForUserVariables>;
+
+interface GetOnlineShopByBusinessRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetOnlineShopByBusinessVariables): QueryRef<GetOnlineShopByBusinessData, GetOnlineShopByBusinessVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetOnlineShopByBusinessVariables): QueryRef<GetOnlineShopByBusinessData, GetOnlineShopByBusinessVariables>;
+  operationName: string;
+}
+export const getOnlineShopByBusinessRef: GetOnlineShopByBusinessRef;
+
+export function getOnlineShopByBusiness(vars: GetOnlineShopByBusinessVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineShopByBusinessData, GetOnlineShopByBusinessVariables>;
+export function getOnlineShopByBusiness(dc: DataConnect, vars: GetOnlineShopByBusinessVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineShopByBusinessData, GetOnlineShopByBusinessVariables>;
+
+interface GetOnlineShopBySlugRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetOnlineShopBySlugVariables): QueryRef<GetOnlineShopBySlugData, GetOnlineShopBySlugVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetOnlineShopBySlugVariables): QueryRef<GetOnlineShopBySlugData, GetOnlineShopBySlugVariables>;
+  operationName: string;
+}
+export const getOnlineShopBySlugRef: GetOnlineShopBySlugRef;
+
+export function getOnlineShopBySlug(vars: GetOnlineShopBySlugVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineShopBySlugData, GetOnlineShopBySlugVariables>;
+export function getOnlineShopBySlug(dc: DataConnect, vars: GetOnlineShopBySlugVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineShopBySlugData, GetOnlineShopBySlugVariables>;
+
+interface ListPublishedProductsForShopRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: ListPublishedProductsForShopVariables): QueryRef<ListPublishedProductsForShopData, ListPublishedProductsForShopVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: ListPublishedProductsForShopVariables): QueryRef<ListPublishedProductsForShopData, ListPublishedProductsForShopVariables>;
+  operationName: string;
+}
+export const listPublishedProductsForShopRef: ListPublishedProductsForShopRef;
+
+export function listPublishedProductsForShop(vars: ListPublishedProductsForShopVariables, options?: ExecuteQueryOptions): QueryPromise<ListPublishedProductsForShopData, ListPublishedProductsForShopVariables>;
+export function listPublishedProductsForShop(dc: DataConnect, vars: ListPublishedProductsForShopVariables, options?: ExecuteQueryOptions): QueryPromise<ListPublishedProductsForShopData, ListPublishedProductsForShopVariables>;
+
+interface GetPublishedProductByIdRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetPublishedProductByIdVariables): QueryRef<GetPublishedProductByIdData, GetPublishedProductByIdVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetPublishedProductByIdVariables): QueryRef<GetPublishedProductByIdData, GetPublishedProductByIdVariables>;
+  operationName: string;
+}
+export const getPublishedProductByIdRef: GetPublishedProductByIdRef;
+
+export function getPublishedProductById(vars: GetPublishedProductByIdVariables, options?: ExecuteQueryOptions): QueryPromise<GetPublishedProductByIdData, GetPublishedProductByIdVariables>;
+export function getPublishedProductById(dc: DataConnect, vars: GetPublishedProductByIdVariables, options?: ExecuteQueryOptions): QueryPromise<GetPublishedProductByIdData, GetPublishedProductByIdVariables>;
+
+interface GetInventoryForShopRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetInventoryForShopVariables): QueryRef<GetInventoryForShopData, GetInventoryForShopVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetInventoryForShopVariables): QueryRef<GetInventoryForShopData, GetInventoryForShopVariables>;
+  operationName: string;
+}
+export const getInventoryForShopRef: GetInventoryForShopRef;
+
+export function getInventoryForShop(vars: GetInventoryForShopVariables, options?: ExecuteQueryOptions): QueryPromise<GetInventoryForShopData, GetInventoryForShopVariables>;
+export function getInventoryForShop(dc: DataConnect, vars: GetInventoryForShopVariables, options?: ExecuteQueryOptions): QueryPromise<GetInventoryForShopData, GetInventoryForShopVariables>;
+
+interface GetOnlineOrdersForBusinessRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetOnlineOrdersForBusinessVariables): QueryRef<GetOnlineOrdersForBusinessData, GetOnlineOrdersForBusinessVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetOnlineOrdersForBusinessVariables): QueryRef<GetOnlineOrdersForBusinessData, GetOnlineOrdersForBusinessVariables>;
+  operationName: string;
+}
+export const getOnlineOrdersForBusinessRef: GetOnlineOrdersForBusinessRef;
+
+export function getOnlineOrdersForBusiness(vars: GetOnlineOrdersForBusinessVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineOrdersForBusinessData, GetOnlineOrdersForBusinessVariables>;
+export function getOnlineOrdersForBusiness(dc: DataConnect, vars: GetOnlineOrdersForBusinessVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineOrdersForBusinessData, GetOnlineOrdersForBusinessVariables>;
+
+interface GetOnlineOrderByIdRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetOnlineOrderByIdVariables): QueryRef<GetOnlineOrderByIdData, GetOnlineOrderByIdVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetOnlineOrderByIdVariables): QueryRef<GetOnlineOrderByIdData, GetOnlineOrderByIdVariables>;
+  operationName: string;
+}
+export const getOnlineOrderByIdRef: GetOnlineOrderByIdRef;
+
+export function getOnlineOrderById(vars: GetOnlineOrderByIdVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineOrderByIdData, GetOnlineOrderByIdVariables>;
+export function getOnlineOrderById(dc: DataConnect, vars: GetOnlineOrderByIdVariables, options?: ExecuteQueryOptions): QueryPromise<GetOnlineOrderByIdData, GetOnlineOrderByIdVariables>;
+
+interface GetInventoryReservationsForOrderRef {
+  /* Allow users to create refs without passing in DataConnect */
+  (vars: GetInventoryReservationsForOrderVariables): QueryRef<GetInventoryReservationsForOrderData, GetInventoryReservationsForOrderVariables>;
+  /* Allow users to pass in custom DataConnect instances */
+  (dc: DataConnect, vars: GetInventoryReservationsForOrderVariables): QueryRef<GetInventoryReservationsForOrderData, GetInventoryReservationsForOrderVariables>;
+  operationName: string;
+}
+export const getInventoryReservationsForOrderRef: GetInventoryReservationsForOrderRef;
+
+export function getInventoryReservationsForOrder(vars: GetInventoryReservationsForOrderVariables, options?: ExecuteQueryOptions): QueryPromise<GetInventoryReservationsForOrderData, GetInventoryReservationsForOrderVariables>;
+export function getInventoryReservationsForOrder(dc: DataConnect, vars: GetInventoryReservationsForOrderVariables, options?: ExecuteQueryOptions): QueryPromise<GetInventoryReservationsForOrderData, GetInventoryReservationsForOrderVariables>;
 

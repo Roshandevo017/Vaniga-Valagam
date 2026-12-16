@@ -508,7 +508,7 @@ export default function StoreCouponsTab({ permissions, onNavigateTab }) {
             {coupons.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
-                  No coupons created yet. Click "+ New Coupon" to create one.
+                  No coupons created yet. Click &quot;+ New Coupon&quot; to create one.
                 </td>
               </tr>
             ) : (
@@ -616,7 +616,7 @@ export default function StoreCouponsTab({ permissions, onNavigateTab }) {
           onDismiss={() => setDeleteTarget(null)}
           className="m-auto w-full max-w-md rounded-2xl border border-border bg-surface p-6 text-ink shadow-xl backdrop:bg-black/50"
         >
-          <h3 className="text-base font-semibold text-ink">Delete "{deleteTarget.code}"?</h3>
+          <h3 className="text-base font-semibold text-ink">Delete &quot;{deleteTarget.code}&quot;?</h3>
           <p className="mt-2 text-xs text-ink-muted">
             This coupon will no longer be valid for storefront checkout.
           </p>

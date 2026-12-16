@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useStore, useStoreCart } from "@/components/shop/RetailContext";
 import Link from "next/link";
@@ -41,32 +41,93 @@ export default function PublicCheckoutPage() {
   const [error, setError] = useState("");
   const [orderConfirmation, setOrderConfirmation] = useState(null);
   const [quote, setQuote] = useState(null);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteError, setQuoteError] = useState("");
+  const [quoteRetryTick, setQuoteRetryTick] = useState(0);
+
+  const itemsKey = useMemo(
+    () =>
+      JSON.stringify(
+        items.map((i) => ({
+          productId: i.productId,
+          quantity: Number(i.quantity || 0),
+        })),
+      ),
+    [items],
+  );
 
   useEffect(() => {
-    if (!hydrated || items.length === 0) {
+    if (!hydrated) return;
+    if (items.length === 0) {
       setQuote(null);
+      setQuoting(false);
+      setQuoteError("");
       return;
     }
+
     let cancelled = false;
-    fetch(`/api/v1/public/shop/${businessSlug}/cart-quote`, {
+    const controller = new AbortController();
+    const requestItems = JSON.parse(itemsKey);
+
+    setQuoting(true);
+    setQuoteError("");
+
+    const timer = setTimeout(() => {
+      fetch(`/api/v1/public/shop/${businessSlug}/cart-quote`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
       body: JSON.stringify({
         branch: shop.branch || "",
         deliveryState: form.state || "",
         pincode: form.pincode || "",
-        items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+        items: requestItems,
       }),
     })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((res) => {
-        if (!cancelled && res?.ok && res.data) setQuote(res.data);
+      .then(async (r) => {
+        const res = await r.json().catch(() => null);
+        if (!r.ok || !res?.ok || !res?.data) {
+          const message =
+            (typeof res?.error === "string" && res.error) ||
+            res?.error?.message ||
+            res?.message ||
+            "Unable to calculate order totals.";
+          throw new Error(message);
+        }
+        return res.data;
       })
-      .catch(() => {});
+      .then((data) => {
+        if (cancelled) return;
+        setQuote({
+          subtotal: Number(data.subtotal ?? 0),
+          discountTotal: Number(data.discountTotal ?? 0),
+          taxTotal: Number(data.taxTotal ?? 0),
+          cgstAmount: Number(data.cgstAmount ?? 0),
+          sgstAmount: Number(data.sgstAmount ?? 0),
+          igstAmount: Number(data.igstAmount ?? 0),
+          cessAmount: Number(data.cessAmount ?? 0),
+          shippingFee: Number(data.shippingFee ?? 0),
+          grandTotal: Number(data.grandTotal ?? 0),
+          supplyType: data.supplyType || "INTRA_STATE",
+          gstRegistered: Boolean(data.gstRegistered),
+        });
+        setQuoteError("");
+      })
+      .catch((err) => {
+        if (cancelled || err?.name === "AbortError") return;
+        setQuoteError(err?.message || "Unable to calculate order totals.");
+      })
+      .finally(() => {
+        if (!cancelled) setQuoting(false);
+      });
+    }, 300);
+
     return () => {
       cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [hydrated, items, businessSlug, shop.branch, form.state, form.pincode]);
+  }, [hydrated, itemsKey, items.length, businessSlug, shop.branch, form.state, form.pincode, quoteRetryTick]);
   const [idempotencyKey] = useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID
       ? crypto.randomUUID()
@@ -388,6 +449,12 @@ export default function PublicCheckoutPage() {
                   {money(quote ? quote.subtotal : subtotal)}
                 </span>
               </div>
+              {quote && quote.discountTotal > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Discount</span>
+                  <span>−{money(quote.discountTotal)}</span>
+                </div>
+              )}
               {quote && quote.cgstAmount > 0 && (
                 <div className="flex justify-between text-ink-muted">
                   <span>CGST</span>
@@ -416,16 +483,26 @@ export default function PublicCheckoutPage() {
                     <span>{money(quote.taxTotal)}</span>
                   </div>
                 )}
-              {quote && (
-                <div className="flex justify-between text-ink-muted">
-                  <span>Shipping</span>
-                  <span>{quote.shippingFee > 0 ? money(quote.shippingFee) : "Free"}</span>
-                </div>
-              )}
+              <div className="flex justify-between text-ink-muted">
+                <span>Shipping</span>
+                <span>{quote ? money(quote.shippingFee) : "Calculated"}</span>
+              </div>
               <div className="flex justify-between border-t border-border pt-2 text-sm font-bold text-ink">
                 <span>Total</span>
-                <span>{money(quote ? quote.grandTotal : subtotal)}</span>
+                <span>{quoting ? "Updating..." : money(quote ? quote.grandTotal : subtotal)}</span>
               </div>
+              {quoteError && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <span>{quoteError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQuoteRetryTick((n) => n + 1)}
+                    className="shrink-0 font-semibold underline hover:text-amber-950"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </div>
             <button
               type="submit"

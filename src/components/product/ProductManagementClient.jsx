@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import { LayoutGrid, List, Package } from "lucide-react";
 import {
   emptyProductForm,
   ProductFormFields,
@@ -17,6 +18,7 @@ import {
 export function ProductManagementClient() {
   const { formatDecimal, t: ui } = useTranslation();
   const [activeTab, setActiveTab] = useState("products"); // "products" | "categories"
+  const [viewMode, setViewMode] = useState("grid"); // "grid" | "list"
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -419,6 +421,30 @@ export function ProductManagementClient() {
                   {s}
                 </button>
               ))}
+              <div className="inline-flex rounded-xl border border-border bg-porcelain p-1">
+                <button
+                  type="button"
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  onClick={() => setViewMode("grid")}
+                  className={`grid size-8 place-items-center rounded-lg transition ${
+                    viewMode === "grid" ? "bg-[#0C2922] text-[#CBE88B]" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <LayoutGrid className="size-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="List view"
+                  aria-pressed={viewMode === "list"}
+                  onClick={() => setViewMode("list")}
+                  className={`grid size-8 place-items-center rounded-lg transition ${
+                    viewMode === "list" ? "bg-[#0C2922] text-[#CBE88B]" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <List className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -430,6 +456,105 @@ export function ProductManagementClient() {
               <p className="mt-1 text-sm text-ink-muted">
                 Create your first product or adjust your search and filter settings.
               </p>
+            </div>
+          ) : viewMode === "grid" ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {products.map((p) => (
+                  <article
+                    key={p.id}
+                    className="group flex flex-col overflow-hidden rounded-card border border-border bg-surface shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-elevated"
+                  >
+                    <Link
+                      href={`/dashboard/products/${p.id}`}
+                      className="relative aspect-[4/3] overflow-hidden bg-porcelain"
+                    >
+                      {p.imageUrl ? (
+                        <img
+                          src={p.imageUrl}
+                          alt={p.name}
+                          className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="grid size-full place-items-center text-ink-subtle">
+                          <Package className="size-8" aria-hidden="true" />
+                        </div>
+                      )}
+                      <div className="absolute top-3 right-3">
+                        <Badge tone={p.isActive ? "success" : "neutral"}>
+                          {p.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
+                        </Badge>
+                      </div>
+                    </Link>
+
+                    <div className="flex flex-1 flex-col justify-between p-4">
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-ink-muted">
+                          <span className="truncate">{p.category?.name || "Uncategorized"}</span>
+                          <span className="font-mono">{p.sku}</span>
+                        </div>
+                        <Link
+                          href={`/dashboard/products/${p.id}`}
+                          className="font-display mt-1.5 line-clamp-2 text-sm font-bold text-ink hover:text-primary"
+                        >
+                          {p.name}
+                        </Link>
+                      </div>
+
+                      <div className="mt-4 flex items-center justify-between gap-2 border-t border-border pt-3">
+                        <div>
+                          <div className="font-display text-base font-extrabold text-primary tabular-nums">
+                            {formatDecimal(Number(p.sellingPrice))}
+                          </div>
+                          <div className="text-[11px] text-ink-muted">
+                            Cost: {formatDecimal(Number(p.costPrice))}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/dashboard/products/${p.id}`}
+                            className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted"
+                          >
+                            {ui("operations.details")}
+                          </Link>
+                          {permissions.canWrite ? (
+                            <button
+                              type="button"
+                              onClick={() => openEditProduct(p)}
+                              className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-brand-50"
+                            >
+                              {ui("common.edit")}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="flex flex-col gap-3 rounded-card border border-border bg-surface px-4 py-3 text-xs text-ink-muted shadow-card sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <span>
+                  {ui("common.pageOf", { page: pagination.page, total: pagination.totalPages })} ({pagination.totalCount} {ui("operations.total")})
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
+                  >
+                    {ui("common.previous")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                    className="rounded-lg border border-border px-3 py-1.5 font-semibold text-ink disabled:opacity-40"
+                  >
+                    {ui("common.next")}
+                  </button>
+                </div>
+              </div>
             </div>
           ) : (
             <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">

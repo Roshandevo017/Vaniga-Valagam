@@ -1,116 +1,268 @@
-/* Shared by the storefront and application. Keep the reference swatches
-   invariant so the storefront's inverse sections retain their own contrast. */
+/* Vaniga Valagam 2027 — Emerald Spatial Commerce Design Tokens */
 :root {
-  --paper: #f0efe3;
-  --ink: #232323;
-  --blue: #0b4fff;
-  --line: #e2e1d3;
-  --muted: #c3c2b2;
-  --fog: #d8dade;
-  --mono: 'Courier New',monospace;
-  --sans: Arial,sans-serif;
-  --prompt: #fefdf5;
-  --popover: #fffef7;
-  --night: #161616;
-  --panel: #303030;
-  --blue-light: #b1c4ff;
-  --error: #a32516;
-  --control-duration: .25s;
-  --flow-ease: cubic-bezier(.22,.8,.24,1);
-  --content-width: min(1232px,94%);
-  --heading-tracking: -.055em;
-  --copy-tracking: -.02em;
-  --image-shade: linear-gradient(transparent 31%,#081727e8);
-  --scrim: #10132099;
+  /* Primary Brand Colors */
+  --vv-forest-950: #0c2922;
+  --vv-forest-800: #124c3c;
+  --vv-emerald: #236b50;
+  --vv-emerald-hover: #19563f;
+  --vv-emerald-active: #103e30;
+  --vv-sage-soft: #e4ede3;
+  --vv-sage-muted: #a7bdaa;
+  --vv-lime: #cbe88b;
+
+  /* Neutral Colors (60% warm foundation + 30% supporting ink/sage) */
+  --vv-bg: #f6f7f2;
+  --vv-porcelain: #faf9f6;
+  --vv-ivory: #f5f3ed;
+  --vv-surface: #ffffff;
+  --vv-elevated: #ffffff;
+  --vv-muted: #f0f2ec;
+  --vv-subtle: #e6eae1;
+  --vv-ink: #18231e;
+  --vv-ink-muted: #626d65;
+  --vv-ink-subtle: #707a72;
+  --vv-border: #e1e6df;
+  --vv-border-strong: #c9d2c8;
+
+  /* Accent & Semantic Colors */
+  --vv-amber: #e5a64b;
+  --vv-amber-dark: #94600b;
+  --vv-amber-soft: #fff2d9;
+  --vv-terracotta: #b96b4d;
+  --vv-olive: #78866b;
+  --vv-success: #247a4d;
+  --vv-success-soft: #e8f5ec;
+  --vv-warning: #94600b;
+  --vv-warning-soft: #fff3d6;
+  --vv-danger: #b83e3e;
+  --vv-danger-soft: #fdecec;
+  --vv-info: #526d68;
+  --vv-info-soft: #e8f0ed;
+
+  /* Compatibility aliases for existing scoped modules */
+  --paper: var(--vv-bg);
+  --ink: var(--vv-ink);
+  --blue: var(--vv-emerald);
+  --line: var(--vv-border);
+  --muted: var(--vv-ink-muted);
+  --fog: var(--vv-muted);
+  --prompt: var(--vv-surface);
+  --popover: var(--vv-elevated);
+  --night: var(--vv-forest-950);
+  --panel: var(--vv-forest-950);
+  --blue-light: var(--vv-sage-muted);
+  --error: var(--vv-danger);
+
+  /* Typography */
+  --display: var(--font-manrope), 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --sans: var(--font-geist), 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --mono: var(--font-geist-mono), 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --heading-tracking: -0.03em;
+  --copy-tracking: -0.01em;
+
+  /* Motion Tokens */
+  --duration-instant: 80ms;
+  --duration-press: 100ms;
+  --duration-icon: 140ms;
+  --control-duration: 200ms;
+  --duration-tabs: 240ms;
+  --duration-modal: 280ms;
+  --duration-drawer: 320ms;
+  --duration-page: 300ms;
+  --flow-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --standard-ease: cubic-bezier(0.2, 0, 0, 1);
+  --exit-ease: cubic-bezier(0.4, 0, 1, 1);
+
+  /* Layout & Scrims */
+  --content-width: min(1440px, calc(100% - 2.5rem));
+  --image-shade: linear-gradient(transparent 25%, rgba(12, 41, 34, 0.88));
+  --scrim: rgba(12, 41, 34, 0.52);
+
+  /* Glassmorphism Variables */
+  --glass-light-bg: rgba(255, 255, 255, 0.78);
+  --glass-light-border: rgba(201, 210, 200, 0.58);
+  --glass-porcelain-bg: rgba(250, 249, 246, 0.86);
+  --glass-porcelain-border: rgba(225, 230, 223, 0.75);
+  --glass-forest-bg: rgba(12, 41, 34, 0.84);
+  --glass-forest-border: rgba(255, 255, 255, 0.14);
 }
 
 @theme static {
+  --font-display: var(--display);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
-  --color-background: var(--paper);
-  --color-surface: var(--prompt);
-  --color-elevated: var(--popover);
-  --color-surface-muted: var(--paper);
-  --color-surface-subtle: #e5e4d6;
-  --color-ink: var(--ink);
-  --color-ink-muted: color-mix(in srgb, var(--ink) 32%, #77766b);
-  --color-ink-subtle: var(--color-ink-muted);
-  --color-border: var(--line);
-  --color-border-strong: var(--muted);
-  --color-control-border: #77766b;
-  --color-primary: var(--blue);
-  --color-on-primary: white;
-  --color-primary-hover: var(--ink);
-  --color-accent: var(--blue);
-  --color-focus: #2d62ff;
-  --color-disabled: var(--fog);
-  --color-on-disabled: var(--color-ink-muted);
 
-  /* The reference uses blue for completion and red for validation.
-     Warning uses the inverse treatment with a visible label. */
-  --color-success: var(--color-accent);
-  --color-warning: var(--color-ink);
-  --color-danger: var(--error);
-  --color-success-50: var(--color-brand-50);
-  --color-success-300: var(--color-brand-300);
-  --color-success-600: var(--color-success);
-  --color-success-700: var(--color-success);
-  --color-warning-50: var(--color-surface-subtle);
-  --color-warning-600: var(--color-warning);
-  --color-warning-700: var(--color-warning);
-  --color-danger-50: color-mix(in srgb, var(--color-danger) 8%, var(--color-surface));
-  --color-danger-200: color-mix(in srgb, var(--color-danger) 32%, var(--color-surface));
-  --color-danger-500: var(--color-danger);
-  --color-danger-600: var(--color-danger);
-  --color-danger-700: var(--color-danger);
+  /* Semantic Surfaces (6-Level Spatial Depth) */
+  --color-background: var(--vv-bg);
+  --color-porcelain: var(--vv-porcelain);
+  --color-ivory: var(--vv-ivory);
+  --color-surface: var(--vv-surface);
+  --color-elevated: var(--vv-elevated);
+  --color-surface-muted: var(--vv-muted);
+  --color-surface-subtle: var(--vv-subtle);
 
-  /* Existing utility names remain usable during the module migrations. */
-  --color-brand-50: color-mix(in srgb, var(--color-accent) 7%, var(--color-surface));
-  --color-brand-100: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
-  --color-brand-200: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface));
-  --color-brand-300: var(--blue-light);
-  --color-brand-400: var(--color-accent);
-  --color-brand-500: var(--blue);
-  --color-brand-600: var(--blue);
-  --color-brand-700: var(--color-primary-hover);
-  --color-brand-900: var(--color-ink);
-  --color-aqua-50: var(--color-brand-50);
-  --color-aqua-100: var(--color-brand-100);
-  --color-aqua-500: var(--blue);
-  --color-aqua-600: var(--color-accent);
-  --color-coral-50: var(--color-danger-50);
-  --color-coral-100: var(--color-danger-200);
-  --color-coral-500: var(--error);
-  --color-coral-600: var(--color-danger);
+  /* Semantic Ink */
+  --color-ink: var(--vv-ink);
+  --color-ink-muted: var(--vv-ink-muted);
+  --color-ink-subtle: var(--vv-ink-subtle);
 
+  /* Borders */
+  --color-border: var(--vv-border);
+  --color-border-strong: var(--vv-border-strong);
+  --color-control-border: #c9d2c8;
+
+  /* Actions & Brand Accents */
+  --color-primary: var(--vv-emerald);
+  --color-on-primary: #ffffff;
+  --color-primary-hover: var(--vv-emerald-hover);
+  --color-primary-active: var(--vv-emerald-active);
+  --color-accent: var(--vv-forest-800);
+  --color-forest: var(--vv-forest-950);
+  --color-forest-800: var(--vv-forest-800);
+  --color-sage: var(--vv-sage-soft);
+  --color-sage-muted: var(--vv-sage-muted);
+  --color-lime: var(--vv-lime);
+  --color-amber: var(--vv-amber);
+  --color-terracotta: var(--vv-terracotta);
+  --color-olive: var(--vv-olive);
+  --color-navy: var(--vv-forest-950);
+  --color-focus: rgba(35, 107, 80, 0.28);
+  --color-disabled: #f0f2ec;
+  --color-on-disabled: #707a72;
+
+  /* Semantic Status Tokens */
+  --color-success: var(--vv-success);
+  --color-warning: var(--vv-warning);
+  --color-danger: var(--vv-danger);
+  --color-info: var(--vv-info);
+  --color-success-50: #e8f5ec;
+  --color-success-300: #8ec9a7;
+  --color-success-600: #247a4d;
+  --color-success-700: #1a5c39;
+  --color-warning-50: #fff3d6;
+  --color-warning-600: #94600b;
+  --color-warning-700: #784c07;
+  --color-danger-50: #fdecec;
+  --color-danger-200: #f5c2c2;
+  --color-danger-500: #b83e3e;
+  --color-danger-600: #9f3131;
+  --color-danger-700: #822525;
+  --color-info-50: #e8f0ed;
+
+  /* Brand Emerald Scale */
+  --color-brand-50: #e4ede3;
+  --color-brand-100: #d1e2d0;
+  --color-brand-200: #a7bdaa;
+  --color-brand-300: #7ea388;
+  --color-brand-400: #4c8669;
+  --color-brand-500: #236b50;
+  --color-brand-600: #19563f;
+  --color-brand-700: #124c3c;
+  --color-brand-900: #0c2922;
+
+  /* Secondary Accents mapped cleanly */
+  --color-aqua-50: #e8f0ed;
+  --color-aqua-100: #d2e2dc;
+  --color-aqua-500: #526d68;
+  --color-aqua-600: #3d5752;
+  --color-coral-50: #fdecec;
+  --color-coral-100: #f9d6d6;
+  --color-coral-500: #b96b4d;
+  --color-coral-600: #9d5338;
+
+  /* Radius Scale */
   --radius-sm: 8px;
-  --radius-md: 12px;
+  --radius-md: 10px;
   --radius-lg: 14px;
-  --radius-xl: 12px;
+  --radius-xl: 16px;
   --radius-2xl: 20px;
-  --radius-control: 12px;
-  --radius-card: 20px;
-  --radius-chip: 40px;
-  --shadow-card: 0 10px 28px #0001;
-  --shadow-elevated: 0 12px 30px #0002;
-  --shadow-prompt: 0 52px 60px -22px #0003,0 12px 27px #0002;
+  --radius-3xl: 24px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-chip: 9999px;
+
+  /* 6-Level Spatial Shadows */
+  --shadow-card: 0 1px 2px rgba(12, 41, 34, 0.04), 0 4px 12px rgba(12, 41, 34, 0.03);
+  --shadow-elevated: 0 6px 20px rgba(12, 41, 34, 0.06), 0 14px 36px rgba(12, 41, 34, 0.05);
+  --shadow-floating: 0 10px 30px -6px rgba(12, 41, 34, 0.1), 0 2px 8px rgba(12, 41, 34, 0.04);
+  --shadow-prompt: 0 24px 56px -12px rgba(12, 41, 34, 0.18), 0 8px 20px -6px rgba(12, 41, 34, 0.08);
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --content-width: min(1440px, calc(100% - 5rem));
+  }
+}
+
+@media (min-width: 80rem) {
+  :root {
+    --content-width: min(1440px, calc(100% - 8rem));
+  }
 }
 
 html.dark {
   color-scheme: dark;
-  --color-background: var(--night);
-  --color-surface: var(--ink);
-  --color-elevated: var(--panel);
-  --color-surface-muted: var(--night);
-  --color-surface-subtle: var(--panel);
-  --color-ink: var(--paper);
-  --color-ink-muted: var(--muted);
-  --color-border: #ffffff40;
-  --color-border-strong: #ffffff44;
-  --color-control-border: #aaa99b;
-  --color-primary-hover: #080331;
-  --color-accent: var(--blue-light);
-  --color-focus: var(--blue-light);
-  --color-disabled: var(--panel);
-  --color-danger: color-mix(in srgb, var(--error) 38%, var(--prompt));
+  --vv-bg: #081310;
+  --vv-porcelain: #0d1c17;
+  --vv-ivory: #10221c;
+  --vv-surface: #0f201b;
+  --vv-elevated: #152923;
+  --vv-muted: #12241e;
+  --vv-subtle: #1a3129;
+  --vv-ink: #f3f5ee;
+  --vv-ink-muted: #a7bdaa;
+  --vv-ink-subtle: #7f9684;
+  --vv-border: #1e372f;
+  --vv-border-strong: #2c4c41;
+
+  --color-background: #081310;
+  --color-porcelain: #0d1c17;
+  --color-ivory: #10221c;
+  --color-surface: #0f201b;
+  --color-elevated: #152923;
+  --color-surface-muted: #12241e;
+  --color-surface-subtle: #1a3129;
+  --color-ink: #f3f5ee;
+  --color-ink-muted: #a7bdaa;
+  --color-ink-subtle: #7f9684;
+  --color-border: #1e372f;
+  --color-border-strong: #2c4c41;
+  --color-control-border: #2c4c41;
+  --color-primary: #2d8765;
+  --color-primary-hover: #369e77;
+  --color-primary-active: #236b50;
+  --color-accent: #cbe88b;
+  --color-focus: rgba(203, 232, 139, 0.35);
+  --color-disabled: #12241e;
+  --color-on-disabled: #657c6c;
+
+  --color-brand-50: rgba(35, 107, 80, 0.22);
+  --color-brand-100: rgba(35, 107, 80, 0.32);
+  --color-brand-200: rgba(167, 189, 170, 0.32);
+  --color-brand-700: #cbe88b;
+  --color-brand-900: #e4ede3;
+  --color-success-50: rgba(36, 122, 77, 0.2);
+  --color-success-600: #56c288;
+  --color-success-700: #7be0a8;
+  --color-warning-50: rgba(229, 166, 75, 0.16);
+  --color-warning-600: #e5a64b;
+  --color-warning-700: #f3be6d;
+  --color-danger-50: rgba(184, 62, 62, 0.18);
+  --color-danger-200: rgba(224, 102, 102, 0.35);
+  --color-danger-600: #ea7878;
+  --color-danger-700: #f59c9c;
+  --color-info-50: rgba(82, 109, 104, 0.22);
+
+  --glass-light-bg: rgba(15, 32, 27, 0.8);
+  --glass-light-border: rgba(167, 189, 170, 0.18);
+  --glass-porcelain-bg: rgba(13, 28, 23, 0.88);
+  --glass-porcelain-border: rgba(167, 189, 170, 0.22);
+  --glass-forest-bg: rgba(8, 22, 18, 0.88);
+  --glass-forest-border: rgba(203, 232, 139, 0.16);
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.45), 0 16px 40px rgba(0, 0, 0, 0.32);
+  --shadow-floating: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-prompt: 0 24px 60px rgba(0, 0, 0, 0.65);
+  --scrim: rgba(4, 12, 9, 0.76);
 }

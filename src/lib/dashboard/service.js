@@ -50,6 +50,45 @@ export async function getMainDashboardData(session, filters = {}) {
     authorizedBranchIds: scope.authorizedBranchIds,
   });
 
+  const normalizedByProduct = (report.salesReport?.byProduct || [])
+    .slice(0, 8)
+    .map((p) => {
+      const resolvedName =
+        typeof p?.name === "string" && p.name.trim()
+          ? p.name.trim()
+          : typeof p?.productName === "string" && p.productName.trim()
+            ? p.productName.trim()
+            : "Deleted or Unknown Product";
+      const unitsSold = Number(p?.netQuantity ?? p?.quantitySold ?? 0) || 0;
+      return {
+        productId: p?.productId || "unknown",
+        productName: resolvedName,
+        name: resolvedName,
+        sku: p?.sku || "—",
+        categoryName: p?.categoryName || "Uncategorized",
+        unitsSold,
+        netQuantity: Number(p?.netQuantity ?? unitsSold) || 0,
+        quantitySold: Number(p?.quantitySold ?? unitsSold) || 0,
+        revenue: Number(p?.revenue || 0) || 0,
+      };
+    });
+
+  const normalizedByBranch = (report.salesReport?.byBranch || []).map((b) => {
+    const resolvedLabel =
+      typeof b?.label === "string" && b.label.trim()
+        ? b.label.trim()
+        : typeof b?.branchLabel === "string" && b.branchLabel.trim()
+          ? b.branchLabel.trim()
+          : "Unknown Branch";
+    return {
+      branchId: b?.branchId || "unknown",
+      branchLabel: resolvedLabel,
+      label: resolvedLabel,
+      orderCount: Number(b?.orderCount || 0) || 0,
+      netSales: Number(b?.netSales || 0) || 0,
+    };
+  });
+
   return {
     ok: true,
     data: {
@@ -59,8 +98,8 @@ export async function getMainDashboardData(session, filters = {}) {
         ? {
             totals: report.dashboard.salesSummary,
             byDate: report.salesReport.byDate,
-            byProduct: report.salesReport.byProduct.slice(0, 8),
-            byBranch: report.salesReport.byBranch,
+            byProduct: normalizedByProduct,
+            byBranch: normalizedByBranch,
             byPaymentMethod: report.salesReport.byPaymentMethod,
           }
         : null,

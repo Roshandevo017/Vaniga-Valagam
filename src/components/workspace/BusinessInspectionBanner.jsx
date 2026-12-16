@@ -34,20 +34,20 @@ export function BusinessInspectionBanner({ impersonation }) {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-ink px-4 py-2.5 text-sm font-medium text-surface sm:px-6 lg:px-8"
+      className="flex flex-wrap items-center justify-between gap-3 border-b border-[#124C3C] bg-[#0C2922] px-4 py-2.5 text-sm font-medium text-[#FAF9F6] sm:px-6 lg:px-8"
     >
-      <div className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-surface" />
+      <div className="flex min-w-0 items-center gap-2.5 [overflow-wrap:anywhere]">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-[#CBE88B]" />
         <span>
           {t("navigation.workspace.viewingAsSuperAdmin", "Viewing Business as Super Admin")} &mdash;{" "}
-          <strong className="font-bold">{impersonation.businessName}</strong>
+          <strong className="font-bold text-[#CBE88B]">{impersonation.businessName}</strong>
         </span>
       </div>
       <button
         type="button"
         disabled={exiting}
         onClick={handleExit}
-        className="min-h-11 rounded-control bg-surface px-4 py-2 text-sm text-ink transition-colors hover:bg-surface-subtle disabled:opacity-60"
+        className="min-h-9 rounded-control bg-[#CBE88B] px-3.5 py-1.5 text-xs font-bold text-[#0C2922] transition-colors hover:bg-[#d9f1a4] disabled:opacity-60"
       >
         {exiting ? t("common.loading", "Restoring...") : t("navigation.workspace.backToSuperAdmin", "Back to Super Admin")}
       </button>

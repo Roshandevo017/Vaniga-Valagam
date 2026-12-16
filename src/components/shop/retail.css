@@ -1,22 +1,16 @@
 .retail {
-  --ink: #0f172a;
-  --body: #475569;
-  --line: #e2e8f0;
-  --wash: #f8fafc;
-  --brand: var(--color-brand-600, #047857);
-  --accent: var(--vv-store-secondary, #4338ca);
-  --tint: color-mix(in srgb, var(--brand) 8%, white);
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--body);
-  --color-background: var(--wash);
-  --color-surface: white;
-  --color-border: var(--line);
-  --color-control-border: #cbd5e1;
-  color-scheme: light;
+  --ink: var(--color-ink, #18231e);
+  --body: var(--color-ink-muted, #626d65);
+  --line: var(--color-border, #e1e6df);
+  --wash: var(--color-porcelain, #faf9f6);
+  --brand: var(--color-primary, #124c3c);
+  --accent: var(--vv-store-secondary, #0c2922);
+  --tint: color-mix(in srgb, var(--brand) 8%, var(--color-surface, #ffffff));
+  --color-control-border: var(--color-border-strong, #c9d2c8);
   min-height: 100dvh;
   background: var(--wash);
   color: var(--body);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 450;
   line-height: 1.55;
   overflow-wrap: anywhere;
@@ -46,16 +40,17 @@
     max-width: 100%;
   }
   & :where(input)::placeholder {
-    color: #64748b;
+    color: var(--color-ink-subtle, #707a72);
   }
   & :where(h1, h2, h3, strong, b) {
     color: var(--ink);
   }
   & :where(h1, h2) {
-    font-size: clamp(20px, 2vw, 28px);
-    font-weight: 720;
-    line-height: 1.2;
-    letter-spacing: -0.035em;
+    font-family: var(--font-display, inherit);
+    font-size: clamp(22px, 2.3vw, 32px);
+    font-weight: 700;
+    line-height: 1.16;
+    letter-spacing: -0.03em;
   }
   & svg {
     flex: none;
@@ -82,10 +77,11 @@
     position: sticky;
     top: 0;
     z-index: 50;
-    background: #fffffff7;
-    backdrop-filter: blur(16px);
+    background: color-mix(in srgb, var(--color-porcelain, #faf9f6) 86%, transparent);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border-bottom: 1px solid var(--line);
-    box-shadow: 0 3px 12px #0f172a05;
+    box-shadow: 0 6px 24px -8px rgba(12, 41, 34, 0.07);
   }
   &
     :where(
@@ -249,11 +245,11 @@
     left: 0;
     width: 100%;
     z-index: 3;
-    background: white;
-    border-radius: 15px;
+    background: var(--color-elevated, #ffffff);
+    border-radius: 16px;
     border: 1px solid var(--line);
     padding: 6px;
-    box-shadow: 0 14px 40px #0f172a20;
+    box-shadow: var(--shadow-elevated);
     max-height: 52dvh;
     overflow: auto;
   }
@@ -284,7 +280,7 @@
     display: none;
   }
   & dialog {
-    background: white;
+    background: var(--color-surface, #ffffff);
     color: var(--body);
     width: min(90vw, 390px);
     max-width: none;
@@ -292,11 +288,19 @@
     max-height: none;
     margin: 0;
     border: 0;
+    border-right: 1px solid var(--line);
     animation: retailEnter 0.25s ease-out;
   }
+  & dialog[data-side="right"] {
+    width: min(94vw, 480px);
+    margin: 0 0 0 auto;
+    border-right: 0;
+    border-left: 1px solid var(--line);
+    animation: retailEnterRight 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  }
   & dialog::backdrop {
-    background: #0f172a66;
-    backdrop-filter: blur(3px);
+    background: rgba(12, 41, 34, 0.45);
+    backdrop-filter: blur(4px);
   }
   & .sheet {
     padding: 22px;
@@ -371,8 +375,8 @@
     justify-content: center;
     flex-direction: column;
     gap: 10px;
-    background: linear-gradient(90deg, #020617d9, transparent);
-    padding: 24px 5%;
+    background: linear-gradient(90deg, rgba(12, 41, 34, 0.86), rgba(12, 41, 34, 0.18));
+    padding: 28px 5%;
   }
   & .copy h2 {
     color: white;
@@ -406,11 +410,12 @@
     bottom: 14px;
     display: flex;
     align-items: center;
-    background: #02061785;
+    background: rgba(12, 41, 34, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 30px;
     max-width: 90%;
     overflow: auto;
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(10px);
   }
   & .controls button {
     padding: 9px 6px;
@@ -430,7 +435,7 @@
   }
   & .categoryGrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
     gap: 16px;
   }
   & .categoryGrid button {
@@ -444,24 +449,30 @@
   & .categoryGrid button > span {
     display: grid;
     place-items: center;
-    background: white;
+    background: var(--color-surface, #ffffff);
     border: 1px solid var(--line);
-    border-radius: 30%;
-    aspect-ratio: 1;
-    width: min(100%, 110px);
+    border-radius: 18px;
+    aspect-ratio: 4/3;
+    width: 100%;
     padding: 12px;
     margin-bottom: 10px;
     overflow: hidden;
-    transition: transform 0.2s;
+    box-shadow: var(--shadow-card);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   }
   & .categoryGrid img {
     min-height: 0;
-    max-height: 86px;
-    border-radius: 18%;
+    max-height: 92px;
+    border-radius: 12px;
+    transition: transform 0.3s ease;
   }
   & .categoryGrid button:hover > span {
     transform: translateY(-4px);
     border-color: var(--brand);
+    box-shadow: var(--shadow-elevated);
+  }
+  & .categoryGrid button:hover img {
+    transform: scale(1.06);
   }
   & .categoryGrid small {
     color: var(--body);
@@ -492,20 +503,21 @@
     min-width: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-card);
-    background: white;
+    background: var(--color-surface, #ffffff);
     padding: 14px;
-    box-shadow: 0 2px 4px #0f172a04;
+    box-shadow: var(--shadow-card);
     scroll-snap-align: start;
     transition:
-      box-shadow 0.25s,
-      transform 0.25s;
+      box-shadow 0.22s ease,
+      border-color 0.22s ease,
+      transform 0.22s ease;
   }
   & .productMedia {
     position: relative;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: 10px;
-    background: #fafbfd;
+    border-radius: 12px;
+    background: var(--color-surface-muted, #f1f5f9);
   }
   & [data-ratio="portrait"] .productMedia {
     aspect-ratio: 4/5;
@@ -701,10 +713,11 @@
   }
   & .listing aside {
     align-self: start;
-    background: white;
+    background: var(--color-surface, #ffffff);
     padding: 18px;
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
   }
   & .filters {
     display: grid;
@@ -785,11 +798,12 @@
   }
   & .detail {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
     gap: clamp(20px, 4vw, 58px);
-    background: white;
+    background: var(--color-surface, #ffffff);
     border: 1px solid var(--line);
-    border-radius: var(--radius-card);
+    border-radius: 20px;
+    box-shadow: var(--shadow-card);
     padding: clamp(16px, 3vw, 38px);
   }
   & .gallery {
@@ -888,10 +902,11 @@
     margin-block: 6px;
   }
   & .trust {
-    padding: 22px 10px;
-    background: white;
+    padding: 22px 14px;
+    background: var(--color-surface, #ffffff);
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     justify-content: space-around;
     flex-wrap: wrap;
     gap: 18px;
@@ -903,9 +918,9 @@
     font-size: 13px;
   }
   & footer {
-    background: white;
+    background: var(--color-surface, #ffffff);
     border-top: 1px solid var(--line);
-    padding: 40px 0;
+    padding: 44px 0;
     scroll-margin-top: 150px;
   }
   & .about {
@@ -1128,11 +1143,11 @@
     & .hero .slide {
       aspect-ratio: 4/3;
     }
-    & .copy,
-    & .hero .copy {
-      padding: 22px 18px 54px;
-      background: linear-gradient(90deg, #020617df, #02061755);
-    }
+  & .copy,
+  & .hero .copy {
+    padding: 22px 18px 54px;
+    background: linear-gradient(90deg, rgba(12, 41, 34, 0.88), rgba(12, 41, 34, 0.35));
+  }
     & .copy span {
       padding: 8px 13px;
     }
@@ -1171,6 +1186,14 @@
 @keyframes retailEnter {
   from {
     transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes retailEnterRight {
+  from {
+    transform: translateX(100%);
   }
   to {
     transform: none;

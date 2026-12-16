@@ -71,7 +71,6 @@ const Q_POS_BOOTSTRAP = `
       supplyType
       transactionType
       fulfillmentStatus
-      fulfillmentStatus
       deliveryState
       notes
       soldAt

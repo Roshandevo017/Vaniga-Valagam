@@ -356,7 +356,7 @@ export default function StoreNotificationsTab({ permissions, onNavigateTab }) {
         <h3 className="text-sm font-semibold text-ink">Delivery Status &amp; Retry Log</h3>
         {logs.length === 0 ? (
           <p className="text-xs text-ink-muted">
-            No notification dispatches recorded yet. Use "Simulate Test Dispatch" above to test a template.
+            No notification dispatches recorded yet. Use &quot;Simulate Test Dispatch&quot; above to test a template.
           </p>
         ) : (
           <div className="overflow-x-auto">

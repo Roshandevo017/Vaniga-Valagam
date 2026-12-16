@@ -2,11 +2,16 @@ import crypto from "node:crypto";
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone, AUTH_CONFIG } from "@/lib/auth/config";
 import { attachSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
 import { signSessionToken } from "@/lib/auth/crypto";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { findUserProfileByAuthUid } from "@/lib/auth/store";
 
 export async function POST(request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`customer-auth:register:${ip}`, { maxRequests: 8, windowMs: 15 * 60_000 });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
+
   let body;
   try {
     body = await request.json();

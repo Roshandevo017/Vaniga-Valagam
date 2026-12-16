@@ -300,17 +300,24 @@ export async function generateBusinessReports(businessId, options = {}) {
     const unitNet = si.quantity > 0 ? Number(si.lineTotal || 0) / si.quantity : 0;
     const rev = round2(unitNet * netQty);
 
+    const resolvedName =
+      typeof p?.name === "string" && p.name.trim()
+        ? p.name.trim()
+        : "Deleted or Unknown Product";
     const prevP = salesByProductMap.get(si.productId) || {
       productId: si.productId,
-      name: p?.name || "Unknown",
+      productName: resolvedName,
+      name: resolvedName,
       sku: p?.sku || "—",
       categoryName: p?.category?.name || "Uncategorized",
       quantitySold: 0,
       netQuantity: 0,
+      unitsSold: 0,
       revenue: 0,
     };
     prevP.quantitySold += si.quantity;
     prevP.netQuantity += netQty;
+    prevP.unitsSold += netQty;
     prevP.revenue = round2(prevP.revenue + rev);
     salesByProductMap.set(si.productId, prevP);
 

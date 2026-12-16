@@ -1,17 +1,24 @@
 import Link from "next/link";
+import { Store, ArrowLeft } from "lucide-react";
 
 export default function StorefrontNotFound() {
   return (
-    <div className="mx-auto max-w-xl px-4 py-16 text-center">
-      <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-8 shadow-[var(--shadow-card)]">
-        <h1 className="text-2xl font-bold text-ink">Storefront Unavailable</h1>
-        <p className="mt-2 text-sm text-ink-muted">
+    <div className="mx-auto max-w-xl px-4 py-20 text-center">
+      <div className="rounded-2xl border border-border bg-surface p-8 shadow-elevated sm:p-10">
+        <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-brand-50 text-primary">
+          <Store className="size-7" aria-hidden="true" />
+        </div>
+        <h1 className="mt-5 text-2xl font-bold tracking-tight text-ink">
+          Storefront Unavailable
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
           This online store is not published, is temporarily disabled, or could not be found.
         </p>
         <Link
           href="/"
-          className="mt-6 inline-block rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-brand-700"
+          className="mt-7 inline-flex items-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-card transition hover:bg-primary-hover"
         >
+          <ArrowLeft className="size-4" aria-hidden="true" />
           Back to Vaniga Valagam
         </Link>
       </div>

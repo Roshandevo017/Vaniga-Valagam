@@ -29,7 +29,9 @@ type CustomerWishlist @table(name: "customer_wishlists") @unique(fields: ["busin
   updatedAt: Timestamp! @default(expr: "request.time")
 }
 
-type StoreDomain @table(name: "store_domains") {
+type StoreDomain
+  @table(name: "store_domains")
+  @index(fields: ["businessId"]) {
   id: UUID! @default(expr: "uuidV4()")
   business: Business! @ref(fields: "businessId", references: "id")
   businessId: UUID!

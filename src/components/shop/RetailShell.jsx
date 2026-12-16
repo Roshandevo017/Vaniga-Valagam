@@ -7,6 +7,7 @@ import { usePublicCart } from "./PublicCartContext";
 import {
   StoreContext,
   useStore,
+  useStoreCart,
   Icon,
   Photo,
   Drawer,
@@ -240,8 +241,10 @@ export default function RetailShell({
           </div>
         )}
         {drawer && (
-          <Drawer title={drawer} close={() => show("")}>
-            {drawer === "My Profile" && account.signedIn ? (
+          <Drawer title={drawer} right={drawer === "Shopping Bag"} close={() => show("")}>
+            {drawer === "Shopping Bag" ? (
+              <CartDrawerBody close={() => show("")} />
+            ) : drawer === "My Profile" && account.signedIn ? (
               <form className="filters" onSubmit={saveProfile}>
                 {profileBusy && !profile ? (
                   <p>Loading profile...</p>
@@ -602,14 +605,18 @@ function Header() {
               <Icon name="heart" />
               {saved.size > 0 && <sup>{saved.size}</sup>}
             </button>
-            <Link
+            <button
+              type="button"
               className="icon"
               aria-label={"Cart, " + itemCount + " items"}
-              href={url("/cart")}
+              onClick={() => {
+                setMenu("");
+                show("Shopping Bag");
+              }}
             >
               <Icon name="bag" />
               <sup>{itemCount}</sup>
-            </Link>
+            </button>
           </div>
         </div>
         <nav className="wrap secondary" aria-label="Shop">
@@ -776,5 +783,100 @@ function Footer() {
         {footer.showFooter && <HeaderPreferences compact />}
       </div>
     </footer>
+  );
+}
+
+function CartDrawerBody({ close }) {
+  const { url, money, products } = useStore();
+  const { items, subtotal, updateQuantity, removeItem } = useStoreCart();
+
+  if (!items.length) {
+    return (
+      <div className="space-y-4 py-8 text-center">
+        <p className="font-medium text-ink">Your shopping bag is currently empty.</p>
+        <p className="text-xs text-ink-muted">Explore curated products and add items to your bag.</p>
+        <Link href={url("", { catalog: 1 })} onClick={close} className="action">
+          Browse Catalog
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="divide-y divide-border">
+        {items.map((item) => {
+          const product = products.find((p) => p.id === item.productId);
+          return (
+            <div key={`${item.productId}-${item.variant || ""}`} className="flex items-start gap-3 py-3.5">
+              <div className="size-16 shrink-0 overflow-hidden rounded-xl border border-border bg-porcelain p-1">
+                <Photo src={product?.imageUrl || item.imageUrl} alt={item.name} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <Link
+                  href={url("/product/" + item.productId)}
+                  onClick={close}
+                  className="line-clamp-2 text-sm font-semibold text-ink hover:underline"
+                >
+                  {item.name}
+                </Link>
+                {item.variant ? (
+                  <p className="mt-0.5 text-xs text-ink-muted">{item.variant}</p>
+                ) : null}
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-lg border border-border px-2 py-1 text-xs font-bold">
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${item.name}`}
+                      onClick={() => updateQuantity(item.productId, item.quantity - 1)}
+                      className="px-1"
+                    >
+                      −
+                    </button>
+                    <span className="tabular-nums">{item.quantity}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase ${item.name}`}
+                      onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                      className="px-1"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <strong className="text-sm tabular-nums">
+                    {money(Number(item.sellingPrice || 0) * Number(item.quantity || 0))}
+                  </strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeItem(item.productId)}
+                  className="mt-1.5 text-[11px] font-semibold text-danger hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="space-y-3 border-t border-border pt-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium text-ink-muted">Estimated Subtotal</span>
+          <strong className="text-lg tabular-nums">{money(subtotal)}</strong>
+        </div>
+        <p className="text-xs text-ink-muted">
+          Taxes (GST) and shipping fees are calculated accurately at cart &amp; checkout.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Link href={url("/cart")} onClick={close} className="action alt">
+            View Full Cart
+          </Link>
+          <Link href={url("/checkout")} onClick={close} className="action">
+            Checkout →
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 }

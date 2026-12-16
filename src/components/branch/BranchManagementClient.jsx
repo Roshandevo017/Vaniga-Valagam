@@ -9,6 +9,7 @@ import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { CardSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import { LayoutGrid, List } from "lucide-react";
 import {
   BranchFormFields,
   branchToForm,
@@ -30,6 +31,7 @@ export function BranchManagementClient() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [viewMode, setViewMode] = useState("grid");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -230,6 +232,30 @@ export function BranchManagementClient() {
               {statusOption}
             </button>
           ))}
+          <div className="inline-flex rounded-xl border border-border bg-porcelain p-1">
+            <button
+              type="button"
+              aria-label="Grid view"
+              aria-pressed={viewMode === "grid"}
+              onClick={() => setViewMode("grid")}
+              className={`grid size-8 place-items-center rounded-lg transition ${
+                viewMode === "grid" ? "bg-[#0C2922] text-[#CBE88B]" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <LayoutGrid className="size-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              aria-label="List view"
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+              className={`grid size-8 place-items-center rounded-lg transition ${
+                viewMode === "list" ? "bg-[#0C2922] text-[#CBE88B]" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <List className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -244,6 +270,62 @@ export function BranchManagementClient() {
               ? "Try adjusting your search query or status filter."
               : "Create your first branch to start managing store locations."}
           </p>
+        </div>
+      ) : viewMode === "list" ? (
+        <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+          <div tabIndex={0} className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-border text-left text-xs">
+              <thead>
+                <tr>
+                  <th scope="col" className="px-4 py-3">Branch</th>
+                  <th scope="col" className="px-4 py-3">Location</th>
+                  <th scope="col" className="px-4 py-3">GSTIN</th>
+                  <th scope="col" className="px-4 py-3">{ui("operations.status")}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{ui("common.actions")}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/60">
+                {branches.map((branch) => (
+                  <tr key={branch.id}>
+                    <td className="px-4 py-3">
+                      <div className="font-bold text-ink">{branch.name}</div>
+                      <div className="font-mono text-[11px] text-ink-muted">{branch.code}</div>
+                    </td>
+                    <td className="px-4 py-3 text-ink-muted">
+                      {[branch.city, branch.state, branch.country].filter(Boolean).join(", ")}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-ink-muted">
+                      {branch.gstRegistration?.gstin || "Default"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge tone={branch.isActive ? "success" : "neutral"}>
+                        {branch.isActive ? ui("statuses.ACTIVE") : ui("statuses.INACTIVE")}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <Link
+                          href={`/dashboard/branch/${branch.id}`}
+                          className="rounded-lg border border-border px-2.5 py-1 font-semibold text-ink hover:bg-surface-muted"
+                        >
+                          {ui("businessSupport.viewDetails")}
+                        </Link>
+                        {permissions.canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(branch)}
+                            className="rounded-lg border border-border px-2.5 py-1 font-semibold text-primary hover:bg-brand-50"
+                          >
+                            {ui("common.edit")}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

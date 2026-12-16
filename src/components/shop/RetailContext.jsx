@@ -1,6 +1,6 @@
 "use client";
 import {usePublicCart, getMaxAllowedQuantity} from "./PublicCartContext";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 export const StoreContext = createContext(null);
 export const useStore = () => useContext(StoreContext);
@@ -62,7 +62,7 @@ export function Photo({ src, alt = "", eager = false, icon = "box" }) {
   );
 }
 
-export function Drawer({ title, close, children }) {
+export function Drawer({ title, close, right = false, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -78,6 +78,7 @@ export function Drawer({ title, close, children }) {
     <dialog
       ref={ref}
       aria-label={title}
+      data-side={right ? "right" : "left"}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();
@@ -118,16 +119,19 @@ export function categoryItems(products, categories, id) {
 
 export function useStoreCart() {
   const cart = usePublicCart();
-  const {products} = useStore();
-  const current = new Map(products.map(p => [p.id,p]));
-  const items = cart.items.map(item => {
-    const product = current.get(item.productId);
-    const invalid = !product?.inStock || item.quantity > getMaxAllowedQuantity(product);
-    return {...item, invalid, sellingPrice: product?.sellingPrice ?? item.sellingPrice};
-  });
-  return {
-    ...cart, items,
-    blocked: items.some(item => item.invalid),
-    subtotal: items.reduce((sum,item) => sum + item.sellingPrice * item.quantity, 0)
-  };
+  const { products } = useStore();
+  return useMemo(() => {
+    const current = new Map(products.map((p) => [p.id, p]));
+    const items = cart.items.map((item) => {
+      const product = current.get(item.productId);
+      const invalid = !product?.inStock || item.quantity > getMaxAllowedQuantity(product);
+      return { ...item, invalid, sellingPrice: product?.sellingPrice ?? item.sellingPrice };
+    });
+    return {
+      ...cart,
+      items,
+      blocked: items.some((item) => item.invalid),
+      subtotal: items.reduce((sum, item) => sum + item.sellingPrice * item.quantity, 0),
+    };
+  }, [cart, products]);
 }

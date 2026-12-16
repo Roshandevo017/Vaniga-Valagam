@@ -321,6 +321,104 @@ exports.dismissPlatformAnnouncement = function dismissPlatformAnnouncement(dcOrV
 }
 ;
 
+const createOnlineShopRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'CreateOnlineShop', inputVars);
+}
+createOnlineShopRef.operationName = 'CreateOnlineShop';
+exports.createOnlineShopRef = createOnlineShopRef;
+
+exports.createOnlineShop = function createOnlineShop(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(createOnlineShopRef(dcInstance, inputVars));
+}
+;
+
+const updateOnlineShopRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'UpdateOnlineShop', inputVars);
+}
+updateOnlineShopRef.operationName = 'UpdateOnlineShop';
+exports.updateOnlineShopRef = updateOnlineShopRef;
+
+exports.updateOnlineShop = function updateOnlineShop(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(updateOnlineShopRef(dcInstance, inputVars));
+}
+;
+
+const updateOnlineShopStatusRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'UpdateOnlineShopStatus', inputVars);
+}
+updateOnlineShopStatusRef.operationName = 'UpdateOnlineShopStatus';
+exports.updateOnlineShopStatusRef = updateOnlineShopStatusRef;
+
+exports.updateOnlineShopStatus = function updateOnlineShopStatus(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(updateOnlineShopStatusRef(dcInstance, inputVars));
+}
+;
+
+const publishProductRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'PublishProduct', inputVars);
+}
+publishProductRef.operationName = 'PublishProduct';
+exports.publishProductRef = publishProductRef;
+
+exports.publishProduct = function publishProduct(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(publishProductRef(dcInstance, inputVars));
+}
+;
+
+const createInventoryReservationRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'CreateInventoryReservation', inputVars);
+}
+createInventoryReservationRef.operationName = 'CreateInventoryReservation';
+exports.createInventoryReservationRef = createInventoryReservationRef;
+
+exports.createInventoryReservation = function createInventoryReservation(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(createInventoryReservationRef(dcInstance, inputVars));
+}
+;
+
+const updateInventoryReservationRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'UpdateInventoryReservation', inputVars);
+}
+updateInventoryReservationRef.operationName = 'UpdateInventoryReservation';
+exports.updateInventoryReservationRef = updateInventoryReservationRef;
+
+exports.updateInventoryReservation = function updateInventoryReservation(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(updateInventoryReservationRef(dcInstance, inputVars));
+}
+;
+
+const releaseInventoryReservationRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return mutationRef(dcInstance, 'ReleaseInventoryReservation', inputVars);
+}
+releaseInventoryReservationRef.operationName = 'ReleaseInventoryReservation';
+exports.releaseInventoryReservationRef = releaseInventoryReservationRef;
+
+exports.releaseInventoryReservation = function releaseInventoryReservation(dcOrVars, vars) {
+  const { dc: dcInstance, vars: inputVars } = validateArgs(connectorConfig, dcOrVars, vars, true);
+  return executeMutation(releaseInventoryReservationRef(dcInstance, inputVars));
+}
+;
+
 const getBusinessBySlugRef = (dcOrVars, vars) => {
   const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
   dcInstance._useGeneratedSdk();
@@ -678,5 +776,125 @@ exports.listAnnouncementDismissalsForUser = function listAnnouncementDismissalsF
   
   const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
   return executeQuery(listAnnouncementDismissalsForUserRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getOnlineShopByBusinessRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetOnlineShopByBusiness', inputVars);
+}
+getOnlineShopByBusinessRef.operationName = 'GetOnlineShopByBusiness';
+exports.getOnlineShopByBusinessRef = getOnlineShopByBusinessRef;
+
+exports.getOnlineShopByBusiness = function getOnlineShopByBusiness(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getOnlineShopByBusinessRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getOnlineShopBySlugRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetOnlineShopBySlug', inputVars);
+}
+getOnlineShopBySlugRef.operationName = 'GetOnlineShopBySlug';
+exports.getOnlineShopBySlugRef = getOnlineShopBySlugRef;
+
+exports.getOnlineShopBySlug = function getOnlineShopBySlug(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getOnlineShopBySlugRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const listPublishedProductsForShopRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'ListPublishedProductsForShop', inputVars);
+}
+listPublishedProductsForShopRef.operationName = 'ListPublishedProductsForShop';
+exports.listPublishedProductsForShopRef = listPublishedProductsForShopRef;
+
+exports.listPublishedProductsForShop = function listPublishedProductsForShop(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(listPublishedProductsForShopRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getPublishedProductByIdRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetPublishedProductById', inputVars);
+}
+getPublishedProductByIdRef.operationName = 'GetPublishedProductById';
+exports.getPublishedProductByIdRef = getPublishedProductByIdRef;
+
+exports.getPublishedProductById = function getPublishedProductById(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getPublishedProductByIdRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getInventoryForShopRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetInventoryForShop', inputVars);
+}
+getInventoryForShopRef.operationName = 'GetInventoryForShop';
+exports.getInventoryForShopRef = getInventoryForShopRef;
+
+exports.getInventoryForShop = function getInventoryForShop(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getInventoryForShopRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getOnlineOrdersForBusinessRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetOnlineOrdersForBusiness', inputVars);
+}
+getOnlineOrdersForBusinessRef.operationName = 'GetOnlineOrdersForBusiness';
+exports.getOnlineOrdersForBusinessRef = getOnlineOrdersForBusinessRef;
+
+exports.getOnlineOrdersForBusiness = function getOnlineOrdersForBusiness(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getOnlineOrdersForBusinessRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getOnlineOrderByIdRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetOnlineOrderById', inputVars);
+}
+getOnlineOrderByIdRef.operationName = 'GetOnlineOrderById';
+exports.getOnlineOrderByIdRef = getOnlineOrderByIdRef;
+
+exports.getOnlineOrderById = function getOnlineOrderById(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getOnlineOrderByIdRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
+}
+;
+
+const getInventoryReservationsForOrderRef = (dcOrVars, vars) => {
+  const { dc: dcInstance, vars: inputVars} = validateArgs(connectorConfig, dcOrVars, vars, true);
+  dcInstance._useGeneratedSdk();
+  return queryRef(dcInstance, 'GetInventoryReservationsForOrder', inputVars);
+}
+getInventoryReservationsForOrderRef.operationName = 'GetInventoryReservationsForOrder';
+exports.getInventoryReservationsForOrderRef = getInventoryReservationsForOrderRef;
+
+exports.getInventoryReservationsForOrder = function getInventoryReservationsForOrder(dcOrVars, varsOrOptions, options) {
+  
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateArgsWithOptions(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  return executeQuery(getInventoryReservationsForOrderRef(dcInstance, inputVars), inputOpts && { fetchPolicy: inputOpts.fetchPolicy });
 }
 ;

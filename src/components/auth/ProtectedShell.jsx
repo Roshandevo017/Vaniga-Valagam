@@ -3,20 +3,56 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ROLE_LABELS, USER_ROLES, getNavigationForUser } from "@/lib/auth/rbac";
+import { motion } from "framer-motion";
+import { USER_ROLES, getNavigationForUser } from "@/lib/auth/rbac";
 import { getFirebaseAuth } from "@/lib/firebase/auth";
 import { signOut } from "firebase/auth";
 import styles from "./ProtectedShell.module.css";
 import { Button } from "@/components/ui/Button";
+import { BrandLogo } from "@/components/ui/BrandLogo";
+import { CommandPalette } from "@/components/ui/CommandPalette";
 import { BusinessInspectionBanner } from "@/components/workspace/BusinessInspectionBanner";
 import { WorkspaceSwitcher } from "@/components/workspace/WorkspaceSwitcher";
 import { DashboardAnnouncementBanners } from "@/components/dashboard/DashboardAnnouncementBanners";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
-import { Skeleton } from "@/components/ui/LoadingState";
+import { Skeleton, Spinner } from "@/components/ui/LoadingState";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { useFlash } from "@/components/providers/FlashNotificationProvider";
+import { DURATION, EASE } from "@/lib/motion/tokens";
+import {
+  Activity,
+  BadgePercent,
+  BarChart3,
+  Bell,
+  Briefcase,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  CreditCard,
+  FileSpreadsheet,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  Menu,
+  MessageSquare,
+  Package,
+  Receipt,
+  Search,
+  Settings,
+  Shield,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+  Truck,
+  UserCheck,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 
 const sidebarScrollMemory = new Map();
 const ProtectedShellContext = createContext(null);
@@ -59,6 +95,16 @@ const GROUP_TITLE_KEYS = {
   "Finance & Analytics": "navigation.groups.financeAnalytics",
   Administration: "navigation.groups.administration",
   Workspace: "navigation.items.workspace",
+};
+
+const GROUP_ICON_MAP = {
+  "Platform Governance": Shield,
+  "Retail & Operations": ShoppingCart,
+  "Online Store": Store,
+  "Catalog & Inventory": Package,
+  "Finance & Analytics": BarChart3,
+  Administration: Building2,
+  Workspace: Briefcase,
 };
 
 const HREF_LABEL_KEYS = {
@@ -167,141 +213,44 @@ const NAV_GROUPS = [
   },
 ];
 
-function NavIcon({ href, active }) {
-  const cls = active ? "size-4 shrink-0 text-on-primary" : "size-4 shrink-0 text-ink-muted";
+const NAV_ICON_MAP = {
+  "/admin": LayoutDashboard,
+  "/dashboard": LayoutDashboard,
+  "/dashboard/pos": ShoppingCart,
+  "/dashboard/shop": Store,
+  "/dashboard/customers": Users,
+  "/admin/users": Users,
+  "/dashboard/offers": BadgePercent,
+  "/admin/subscriptions": CreditCard,
+  "/dashboard/products": Package,
+  "/dashboard/inventory": ClipboardCheck,
+  "/dashboard/suppliers": Truck,
+  "/dashboard/purchases": ShoppingBag,
+  "/dashboard/expenses": Wallet,
+  "/dashboard/gst": FileSpreadsheet,
+  "/dashboard/reports": BarChart3,
+  "/dashboard/business": Building2,
+  "/admin/businesses": Building2,
+  "/dashboard/branch": MapPin,
+  "/dashboard/employees": UserCheck,
+  "/admin/activity": Activity,
+  "/admin/roles": Shield,
+  "/dashboard/notifications": Bell,
+  "/dashboard/subscription": Receipt,
+  "/admin/billing": Receipt,
+  "/admin/support": MessageSquare,
+  "/dashboard/support": MessageSquare,
+  "/dashboard/workspace": Briefcase,
+};
 
-  switch (href) {
-    case "/admin":
-    case "/dashboard":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z" />
-        </svg>
-      );
-    case "/dashboard/pos":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-1.5 6h13M10 21a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z" />
-        </svg>
-      );
-    case "/dashboard/shop":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 9l1.5-5h15L21 9M3 9v10a2 2 0 002 2h14a2 2 0 002-2V9M3 9h18M9 21v-6h6v6" />
-        </svg>
-      );
-    case "/dashboard/customers":
-    case "/admin/users":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m8-10a4 4 0 100-8 4 4 0 000 8zm13 10v-2a4 4 0 00-3-3.87m-4-12a4 4 0 010 7.75" />
-        </svg>
-      );
-    case "/dashboard/offers":
-    case "/admin/subscriptions":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6L12 2z" />
-        </svg>
-      );
-    case "/dashboard/products":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12" />
-        </svg>
-      );
-    case "/dashboard/inventory":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-        </svg>
-      );
-    case "/dashboard/suppliers":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M1 3h15v13H1zM16 8h4l3 3v5h-7V8zm-10.5 13a2.5 2.5 0 100-5 2.5 2.5 0 000 5zm13 0a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
-        </svg>
-      );
-    case "/dashboard/purchases":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-        </svg>
-      );
-    case "/dashboard/expenses":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 12V7H5a2 2 0 010-4h14v4M3 5v14a2 2 0 002 2h16v-5M18 12a2 2 0 100 4 2 2 0 000-4z" />
-        </svg>
-      );
-    case "/dashboard/reports":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M18 20V10M12 20V4M6 20v-6" />
-        </svg>
-      );
-    case "/dashboard/business":
-    case "/admin/businesses":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01" />
-        </svg>
-      );
-    case "/dashboard/branch":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 21s-6-5.33-6-10a6 6 0 1112 0c0 4.67-6 10-6 10z" />
-          <circle cx="12" cy="11" r="2" />
-        </svg>
-      );
-    case "/dashboard/employees":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2m7.5-10a4 4 0 100-8 4 4 0 000 8zm6.5 3l2 2 4-4" />
-        </svg>
-      );
-    case "/admin/activity":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M22 12h-4l-3 9L9 3l-3 9H2" />
-        </svg>
-      );
-    case "/admin/roles":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        </svg>
-      );
-    case "/dashboard/notifications":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
-        </svg>
-      );
-    case "/dashboard/subscription":
-    case "/dashboard/gst":
-    case "/admin/billing":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <rect x="2" y="5" width="20" height="14" rx="2" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="M2 10h20" />
-        </svg>
-      );
-    case "/admin/support":
-    case "/dashboard/support":
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-        </svg>
-      );
-    default:
-      return (
-        <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h10" />
-        </svg>
-      );
-  }
+function NavIcon({ href, active }) {
+  const Icon = NAV_ICON_MAP[href] || LayoutDashboard;
+  return (
+    <Icon
+      className={`size-4 shrink-0 ${active ? "text-[#CBE88B]" : "text-ink-muted"}`}
+      aria-hidden="true"
+    />
+  );
 }
 
 function getInitials(label) {
@@ -338,6 +287,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const router = useRouter();
   const pathname = usePathname();
   const { t, translateRole } = useTranslation();
+  const flash = useFlash();
   const { session: authSession, syncSession, refreshSession, clearSession } = useAuth();
   const [registeredPageHeader, setRegisteredPageHeader] = useState(null);
   const shellContext = useMemo(
@@ -352,6 +302,8 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const [loggingOut, setLoggingOut] = useState(false);
   const [switchingBranch, setSwitchingBranch] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState({});
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifLoaded, setNotifLoaded] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -364,7 +316,17 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     }
   }, [serverSession, syncSession]);
 
-  // An in-flight bell request belongs only to the scope that opened it.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const notificationRequest = useRef(null);
   useLayoutEffect(() => {
     setNotifOpen(false);
@@ -406,7 +368,22 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     return groups;
   }, [navItems]);
 
-  // Close mobile drawer on route change
+  const localizedPaletteGroups = useMemo(
+    () =>
+      groupedNav.map((group) => ({
+        title: GROUP_TITLE_KEYS[group.title]
+          ? t(GROUP_TITLE_KEYS[group.title], group.title)
+          : group.title,
+        items: group.items.map((item) => ({
+          ...item,
+          label: HREF_LABEL_KEYS[item.href]
+            ? t(HREF_LABEL_KEYS[item.href], item.label)
+            : item.label,
+        })),
+      })),
+    [groupedNav, t]
+  );
+
   useEffect(() => {
     setMobileNavOpen(false);
     setNotifOpen(false);
@@ -487,7 +464,6 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     session.business?.id || session.user?.role === USER_ROLES.SUPER_ADMIN
   );
 
-  // Fetch notifications only when the user explicitly clicks the bell icon, and cache in state
   const handleToggleNotifications = async () => {
     const nextOpen = !notifOpen;
     setNotifOpen(nextOpen);
@@ -560,7 +536,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const handleBranchSwitch = async (branchId) => {
     const currentSelection =
       session.branchScope === "ALL" ? "ALL" : session.activeBranch?.id || "";
-    if (!branchId || branchId === currentSelection) return;
+    if (!branchId || branchId === currentSelection || switchingBranch) return;
     setSwitchingBranch(true);
     try {
       const res = await fetch("/api/v1/auth/switch-branch", {
@@ -568,10 +544,15 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ branchId }),
       });
-      if (res.ok) {
-        await refreshSession();
-        router.refresh();
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        flash.error(json?.error?.message || "Unable to switch branch.");
+        return;
       }
+      await refreshSession();
+      router.refresh();
+    } catch {
+      flash.error("Network error while switching branch.");
     } finally {
       setSwitchingBranch(false);
     }
@@ -590,7 +571,9 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     ? t(routeHeader.subtitle, pageSubtitle)
     : currentPageHeader?.subtitle || (navLabel ? "" : pageSubtitle);
 
-  const businessTitle = session.business ? session.business.name : t("navigation.workspace.superAdminConsole", "Platform Admin");
+  const businessTitle = session.business
+    ? session.business.name
+    : t("navigation.workspace.superAdminConsole", "Platform Admin");
   const businessInitials = getInitials(businessTitle);
   const settingsHref =
     session.user.role === USER_ROLES.SUPER_ADMIN
@@ -606,40 +589,59 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     return pathname.startsWith(`${href}/`);
   };
 
-  const renderSidebar = (navRef) => (
+  const activeGroupTitle = useMemo(() => {
+    const found = groupedNav.find((g) => g.items.some((item) => isRouteActive(item.href)));
+    return found?.title || groupedNav[0]?.title || "";
+  }, [groupedNav, pathname]);
+
+  const activeGroupLabel = GROUP_TITLE_KEYS[activeGroupTitle]
+    ? t(GROUP_TITLE_KEYS[activeGroupTitle], activeGroupTitle)
+    : activeGroupTitle;
+
+  const renderContextualSidebar = (navRef, isMobile = false) => (
     <div className={styles.sidebar}>
       <div className={styles.identity}>
-        <div className="flex items-center justify-between gap-2">
-          <div className={styles.brand}>{t("common.appName")}</div>
-          <button
-            type="button"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label={t("common.closeMenu")}
-            className="grid size-11 shrink-0 place-items-center rounded-control text-ink-muted hover:bg-surface-subtle lg:hidden"
-          >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
+        {isMobile ? (
+          <div className={styles.brandRow}>
+            <Link href="/" className="min-w-0">
+              <BrandLogo size="sm" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label={t("common.closeMenu")}
+              className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted lg:hidden"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
 
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-control bg-ink font-mono text-sm text-surface">
+        <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+          <span
+            aria-hidden="true"
+            className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#0C2922] font-mono text-[11px] font-bold text-[#CBE88B]"
+          >
             {businessInitials}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold" title={businessTitle}>{businessTitle}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">{translateRole(session.user.role)}</p>
+            <p className="font-display truncate text-xs font-bold text-ink" title={businessTitle}>
+              {businessTitle}
+            </p>
+            <p className="mt-0.5 truncate text-[11px] font-medium text-ink-muted">
+              {translateRole(session.user.role)}
+            </p>
           </div>
         </div>
+
         {session.authorizedBranches?.length > 1 ? (
-          <div className="relative mt-3">
+          <div className="relative mt-2.5">
             <select
               aria-label={t("dashboard.branchFilter")}
               disabled={switchingBranch}
               value={session.branchScope === "ALL" ? "ALL" : session.activeBranch?.id || ""}
               onChange={(e) => handleBranchSwitch(e.target.value)}
-              className="min-h-11 w-full cursor-pointer appearance-none rounded-control border border-control-border bg-surface py-2 pr-8 pl-3 text-sm text-ink hover:border-accent"
+              className="min-h-9 w-full cursor-pointer appearance-none rounded-control border border-border bg-surface py-1.5 pr-8 pl-2.5 text-xs font-semibold text-ink hover:border-primary disabled:opacity-60"
             >
               {session.user.role === USER_ROLES.BUSINESS_OWNER ||
               session.user.role === USER_ROLES.BUSINESS_ADMIN ? (
@@ -651,19 +653,18 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                 </option>
               ))}
             </select>
-            <svg
-              className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
-            </svg>
+            {switchingBranch ? (
+              <Spinner size="xs" className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-primary" />
+            ) : (
+              <ChevronDown
+                className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+            )}
           </div>
         ) : session.activeBranch ? (
-          <div className="mt-3 flex items-center gap-2 rounded-control bg-surface-muted px-3 py-2 text-sm text-ink">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
+          <div className="mt-2.5 flex items-center gap-2 rounded-control border border-border bg-surface px-2.5 py-1.5 text-xs font-medium text-ink">
+            <span className="size-2 shrink-0 rounded-full bg-success" />
             <span className="truncate">
               {session.activeBranch.name} ({session.activeBranch.code})
             </span>
@@ -681,54 +682,81 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
           }
         }}
         aria-label={t("navigation.workspace.menu")}
-        className="sidebar-scroll min-h-32 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-5"
+        className="sidebar-scroll min-h-32 flex-1 space-y-4 overflow-y-auto overscroll-contain px-2.5 py-3.5"
       >
-        {groupedNav.map((group, idx) => (
-          <div
-            key={group.title}
-            className={idx > 0 ? "border-t border-border/60 pt-4" : ""}
-          >
-            <p className={styles.group}>
-              {GROUP_TITLE_KEYS[group.title] ? t(GROUP_TITLE_KEYS[group.title], group.title) : group.title}
-            </p>
-            <div className="space-y-1">
-              {group.items.map((item) => {
-                const active = isRouteActive(item.href);
-                const label = HREF_LABEL_KEYS[item.href] ? t(HREF_LABEL_KEYS[item.href], item.label) : item.label;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    data-nav-active={active ? "true" : undefined}
-                    aria-current={active ? "page" : undefined}
-                    className={styles.item}
-                    onNavigate={() => setMobileNavOpen(false)}
-                  >
-                    <NavIcon href={item.href} active={active} />
-                    <span className="min-w-0 leading-snug break-words">{label}</span>
-                  </Link>
-                );
-              })}
+        {groupedNav.map((group, idx) => {
+          const isCollapsed = Boolean(collapsedGroups[group.title]);
+          const groupTitle = GROUP_TITLE_KEYS[group.title]
+            ? t(GROUP_TITLE_KEYS[group.title], group.title)
+            : group.title;
+
+          return (
+            <div
+              key={group.title}
+              className={idx > 0 ? "border-t border-border/70 pt-3" : ""}
+            >
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() =>
+                  setCollapsedGroups((prev) => ({
+                    ...prev,
+                    [group.title]: !prev[group.title],
+                  }))
+                }
+                className={styles.groupBtn}
+              >
+                <span className="truncate">{groupTitle}</span>
+                <ChevronDown
+                  className={`size-3 shrink-0 transition-transform duration-200 ${
+                    isCollapsed ? "-rotate-90" : ""
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              {!isCollapsed ? (
+                <div className="space-y-0.5">
+                  {group.items.map((item) => {
+                    const active = isRouteActive(item.href);
+                    const label = HREF_LABEL_KEYS[item.href]
+                      ? t(HREF_LABEL_KEYS[item.href], item.label)
+                      : item.label;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        data-nav-active={active ? "true" : undefined}
+                        aria-current={active ? "page" : undefined}
+                        className={styles.item}
+                        onNavigate={() => setMobileNavOpen(false)}
+                      >
+                        <NavIcon href={item.href} active={active} />
+                        <span className="min-w-0 leading-snug break-words">{label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* Unified Workspace Switcher */}
       <WorkspaceSwitcher session={session} onSwitched={() => setMobileNavOpen(false)} />
 
-      {/* Bottom Business Profile & Settings Section */}
-      <div className="shrink-0 border-t border-border bg-surface p-3.5">
+      {/* Bottom User Profile & Settings */}
+      <div className="shrink-0 border-t border-border bg-surface p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-xs font-bold text-ink">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-bold text-primary">
               {getInitials(session.user.fullName)}
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-ink">
+              <p className="truncate text-xs font-bold text-ink">
                 {session.user.fullName}
               </p>
-              <p className="truncate text-xs text-ink-muted" title={session.user.email}>
+              <p className="truncate text-[11px] text-ink-muted" title={session.user.email}>
                 {session.user.email}
               </p>
             </div>
@@ -738,16 +766,10 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
             href={settingsHref}
             title={t("settings.title")}
             aria-label={t("settings.title")}
-            className={styles.icon} onNavigate={() => setMobileNavOpen(false)}
+            className={styles.icon}
+            onNavigate={() => setMobileNavOpen(false)}
           >
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9}>
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-              />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Settings className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
@@ -756,20 +778,108 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
 
   return (
     <ProtectedShellContext.Provider value={shellContext}>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        groups={localizedPaletteGroups}
+      />
+
       <div className={isPos ? styles.shell + " " + styles.billing : styles.shell}>
-        <a href="#workspace-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-elevated focus:p-3">
+        <a
+          href="#workspace-main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-elevated focus:p-3"
+        >
           {t("navigation.workspace.skip")}
         </a>
-        <aside className={styles.rail}>
-          {renderSidebar(desktopNavRef)}
+
+        {/* Desktop 64px Deep Forest Rail + 224px Warm Porcelain Sidebar */}
+        <aside className={styles.desktopAside}>
+          <div className={styles.iconRail} aria-label="Workspace groups">
+            <div className="flex flex-col items-center gap-4">
+              <Link
+                href="/"
+                title="Vaniga Valagam"
+                aria-label="Vaniga Valagam Home"
+                className="rounded-xl focus-visible:outline-2 focus-visible:outline-[#CBE88B]"
+              >
+                <BrandLogo size="sm" showText={false} />
+              </Link>
+
+              <div className="h-px w-7 bg-white/15" />
+
+              <div className="flex flex-col items-center gap-2">
+                {groupedNav.map((group) => {
+                  const Icon = GROUP_ICON_MAP[group.title] || LayoutDashboard;
+                  const active = group.title === activeGroupTitle;
+                  const groupLabel = GROUP_TITLE_KEYS[group.title]
+                    ? t(GROUP_TITLE_KEYS[group.title], group.title)
+                    : group.title;
+                  const firstHref = group.items[0]?.href || "/dashboard";
+                  return (
+                    <Link
+                      key={group.title}
+                      href={firstHref}
+                      title={groupLabel}
+                      aria-label={groupLabel}
+                      className={`relative grid size-10 place-items-center rounded-xl transition-colors ${
+                        active
+                          ? "text-[#0C2922]"
+                          : "text-[#A7BDAA] hover:bg-white/10 hover:text-[#FAF9F6]"
+                      }`}
+                    >
+                      {active ? (
+                        <motion.span
+                          layoutId="vv-rail-active"
+                          transition={{ duration: DURATION.sidebar, ease: EASE.standard }}
+                          className="absolute inset-0 rounded-xl bg-[#CBE88B]"
+                        />
+                      ) : null}
+                      <Icon className="relative z-10 size-4" aria-hidden="true" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                title="Quick Command (Ctrl+K)"
+                aria-label="Open command palette"
+                className="grid size-10 place-items-center rounded-xl text-[#A7BDAA] transition hover:bg-white/10 hover:text-[#CBE88B]"
+              >
+                <Search className="size-4" aria-hidden="true" />
+              </button>
+              <Link
+                href={settingsHref}
+                title={t("settings.title")}
+                aria-label={t("settings.title")}
+                className="grid size-10 place-items-center rounded-xl text-[#A7BDAA] transition hover:bg-white/10 hover:text-[#FAF9F6]"
+              >
+                <Settings className="size-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.contextSidebar}>
+            {renderContextualSidebar(desktopNavRef, false)}
+          </div>
         </aside>
+
         {mobileNavOpen && (
-          <ModalDialog label={t("navigation.workspace.menu")} className={styles.drawer} onDismiss={() => setMobileNavOpen(false)}>
-            {renderSidebar(mobileNavRef)}
+          <ModalDialog
+            label={t("navigation.workspace.menu")}
+            className={styles.drawer}
+            onDismiss={() => setMobileNavOpen(false)}
+          >
+            {renderContextualSidebar(mobileNavRef, true)}
           </ModalDialog>
         )}
+
         <div className={styles.body}>
           <BusinessInspectionBanner impersonation={session.impersonation} />
+
           <header className={styles.header}>
             <div className={styles.bar}>
               <div className="flex min-w-0 items-center gap-3">
@@ -779,23 +889,45 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                   aria-label={t("common.openMenu")}
                   aria-haspopup="dialog"
                   aria-expanded={mobileNavOpen}
-                  className="grid size-11 shrink-0 place-items-center rounded-control border border-border-strong bg-surface hover:bg-surface-subtle lg:hidden"
+                  className="grid size-10 shrink-0 place-items-center rounded-control border border-border bg-surface hover:bg-surface-muted lg:hidden"
                 >
-                  <svg aria-hidden="true" className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" d="M4 6h16M4 12h16M4 18h16" />
-                  </svg>
+                  <Menu className="size-5" aria-hidden="true" />
                 </button>
-                <div className="hidden min-w-0 sm:block">
-                  <p className="truncate text-sm font-medium" title={businessTitle}>{businessTitle}</p>
-                  <p className="truncate text-xs text-ink-muted">
-                    {session.branchScope === "ALL" && session.business
+
+                {/* Breadcrumbs & Branch Context */}
+                <div className="hidden min-w-0 items-center gap-2 sm:flex">
+                  <span className="truncate text-xs font-semibold text-ink-muted">
+                    {activeGroupLabel || businessTitle}
+                  </span>
+                  <ChevronRight className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                  <span className="font-display truncate text-sm font-bold text-ink">
+                    {resolvedPageTitle}
+                  </span>
+                  <span className="hidden rounded-full border border-border bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted md:inline-flex">
+                    {switchingBranch
+                      ? "Switching branch..."
+                      : session.branchScope === "ALL" && session.business
                       ? t("navigation.workspace.allBranches")
                       : session.activeBranch?.name || translateRole(session.user.role)}
-                  </p>
+                  </span>
                 </div>
               </div>
 
               <div className={styles.controls}>
+                {/* Command Palette Trigger */}
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(true)}
+                  aria-label="Search workspace"
+                  className="hidden h-10 items-center gap-2.5 rounded-control border border-border bg-surface px-3 text-xs font-medium text-ink-muted transition hover:border-border-strong hover:text-ink md:inline-flex"
+                >
+                  <Search className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>Quick Jump</span>
+                  <kbd className="rounded border border-border bg-porcelain px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-subtle">
+                    ⌘K
+                  </kbd>
+                </button>
+
                 {canUseNotifications ? (
                   <div ref={bellRef}>
                     <button
@@ -807,19 +939,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                       onClick={handleToggleNotifications}
                       className={styles.icon + " relative"}
                     >
-                      <svg
-                        className="h-4.5 w-4.5"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={1.9}
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"
-                        />
-                      </svg>
+                      <Bell className="size-4" aria-hidden="true" />
                       {unreadCount > 0 ? (
                         <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-on-primary">
                           {unreadCount > 99 ? "99+" : unreadCount}
@@ -828,29 +948,33 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                     </button>
 
                     {notifOpen ? (
-                      <div className={styles.bell}>
-                        <div className="flex items-center justify-between border-b border-border pb-2">
-                          <span className="text-xs font-bold text-ink">
-                            {t("notifications.title", "Notifications")} ({t("notifications.unreadCount", { count: unreadCount })})
+                      <div className={`${styles.bell} vv-glass-porcelain`}>
+                        <div className="flex items-center justify-between border-b border-border pb-2.5">
+                          <span className="font-display text-xs font-bold text-ink">
+                            {t("notifications.title", "Notifications")} (
+                            {t("notifications.unreadCount", { count: unreadCount })})
                           </span>
                           {session.business?.id ? (
                             <Link
-                              href="/dashboard/notifications" onNavigate={() => setNotifOpen(false)}
-                              className="shrink-0 p-2 text-sm text-accent hover:underline"
+                              href="/dashboard/notifications"
+                              onNavigate={() => setNotifOpen(false)}
+                              className="shrink-0 text-xs font-semibold text-primary hover:underline"
                             >
                               {t("notifications.viewAll", "View all")}
                             </Link>
                           ) : null}
                         </div>
-                        <div className="mt-2 max-h-64 space-y-1.5 overflow-y-auto overscroll-contain">
+                        <div className="mt-2.5 max-h-64 space-y-1.5 overflow-y-auto overscroll-contain">
                           {notifLoading ? (
                             <div className="space-y-2 py-2">
                               <Skeleton className="h-10 w-full rounded-xl" />
                               <Skeleton className="h-10 w-full rounded-xl" />
                             </div>
                           ) : recentNotifs.length === 0 ? (
-                            <p className="py-4 text-center text-xs text-ink-subtle">
-                              {notifLoaded ? t("notifications.empty") : t("navigation.workspace.notificationError")}
+                            <p className="py-5 text-center text-xs text-ink-muted">
+                              {notifLoaded
+                                ? t("notifications.empty")
+                                : t("navigation.workspace.notificationError")}
                             </p>
                           ) : (
                             recentNotifs.map((n) => (
@@ -858,12 +982,12 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                                 key={n.id}
                                 type="button"
                                 onClick={() => handleNotificationClick(n)}
-                                className={`block min-h-11 w-full rounded-control p-3 text-left text-sm transition-colors hover:bg-surface-subtle ${
-                                  n.isRead ? "bg-elevated" : "bg-brand-50"
+                                className={`block w-full rounded-xl p-3 text-left text-xs transition-colors hover:bg-surface-muted ${
+                                  n.isRead ? "bg-surface" : "bg-brand-50/75"
                                 }`}
                               >
-                                <div className="font-semibold text-ink">{n.title}</div>
-                                <div className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
+                                <div className="font-bold text-ink">{n.title}</div>
+                                <div className="mt-0.5 line-clamp-2 text-ink-muted">
                                   {n.message}
                                 </div>
                               </button>
@@ -877,12 +1001,20 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
 
                 {session.user.role !== USER_ROLES.SUPER_ADMIN &&
                 session.user.permissions?.includes("pos:write") ? (
-                  <Button href="/dashboard/pos" variant="primary" size="sm" aria-label={t("common.posTerminal")} title={t("common.posTerminal")}>
-                    <NavIcon href="/dashboard/pos" active />
+                  <Button
+                    href="/dashboard/pos"
+                    variant="primary"
+                    size="sm"
+                    aria-label={t("common.posTerminal")}
+                    title={t("common.posTerminal")}
+                  >
+                    <ShoppingCart className="size-4" aria-hidden="true" />
                     <span className="hidden xl:inline">{t("common.posTerminal")}</span>
                   </Button>
                 ) : null}
+
                 <HeaderPreferences compact />
+
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -892,14 +1024,13 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                   title={t("common.logout")}
                   className={styles.icon}
                 >
-                  <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 4H5v16h5m4-13 5 5-5 5m-5-5h10" />
-                  </svg>
+                  <LogOut className="size-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
             <ErrorIndicatorLine />
           </header>
+
           <main id="workspace-main" tabIndex={-1} className={styles.main}>
             <div
               key={
@@ -909,16 +1040,18 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
               }
               className={`${styles.content} vv-workspace`}
             >
-              <div className={isPos ? "mb-4" : hasOwnHeading ? "sm:hidden" : "mb-6 sm:mb-8"}>
-                <p className="mb-2 truncate text-sm text-ink-muted sm:hidden">
+              <div className={isPos ? "mb-4" : hasOwnHeading ? "sm:hidden" : "mb-6 sm:mb-7"}>
+                <p className="mb-1.5 truncate text-xs font-medium text-ink-muted sm:hidden">
                   {businessTitle}
                   {session.business && session.branchScope === "ALL"
-                    ? " / " + t("navigation.workspace.allBranches")
-                    : session.activeBranch ? " / " + session.activeBranch.name : ""}
+                    ? " · " + t("navigation.workspace.allBranches")
+                    : session.activeBranch
+                    ? " · " + session.activeBranch.name
+                    : ""}
                 </p>
                 {!hasOwnHeading && <h1 className={styles.heading}>{resolvedPageTitle}</h1>}
                 {!hasOwnHeading && resolvedPageSubtitle && (
-                  <p className={isPos ? "sr-only" : "mt-2 max-w-3xl text-sm leading-relaxed text-ink-muted sm:text-base"}>
+                  <p className={isPos ? "sr-only" : "mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-muted"}>
                     {resolvedPageSubtitle}
                   </p>
                 )}

@@ -33,7 +33,14 @@ export async function GET(_req, { params }) {
         ) {
           id invoiceNumber fulfillmentStatus status totalAmount paidAmount refundedAmount soldAt
         }
-        saleReturns(where: { businessId: { eq: $businessId } }, limit: 100) {
+        saleReturns(
+          where: {
+            businessId: { eq: $businessId },
+            saleOrder: { customerId: { eq: $customerId } }
+          },
+          orderBy: [{ returnedAt: DESC }],
+          limit: 50
+        ) {
           id saleOrderId refundAmount refundStatus reason itemsJson returnedAt
           saleOrder { customerId invoiceNumber }
         }
@@ -44,9 +51,13 @@ export async function GET(_req, { params }) {
       { businessId, customerId: customer.id }
     );
 
-    const settings = normalizeOperationalSettings(
-      JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}").operations
-    );
+    let deliveryConfig = {};
+    try {
+      deliveryConfig = JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}");
+    } catch {
+      deliveryConfig = {};
+    }
+    const settings = normalizeOperationalSettings(deliveryConfig?.operations);
     const windowMs = (settings.returnWindowDays || 7) * 86400000;
 
     const orders = data.saleOrders || [];
@@ -58,20 +69,18 @@ export async function GET(_req, { params }) {
 
     const itemsByOrder = {};
     if (eligibleOrders.length > 0) {
+      const orderIds = eligibleOrders.map((o) => o.id);
       const itemsRes = await query(
-        `query CustomerOrderItems($businessId: UUID!) {
-          saleItems(where: { businessId: { eq: $businessId } }, limit: 300) {
+        `query CustomerOrderItems($businessId: UUID!, $orderIds: [UUID!]!) {
+          saleItems(where: { businessId: { eq: $businessId }, saleOrderId: { in: $orderIds } }, limit: 500) {
             id saleOrderId productId quantity quantityReturned lineTotal
             product { name }
           }
         }`,
-        { businessId }
+        { businessId, orderIds }
       );
-      const orderIds = new Set(eligibleOrders.map((o) => o.id));
       for (const item of itemsRes.saleItems || []) {
-        if (orderIds.has(item.saleOrderId)) {
-          (itemsByOrder[item.saleOrderId] ||= []).push(item);
-        }
+        (itemsByOrder[item.saleOrderId] ||= []).push(item);
       }
     }
 
@@ -170,9 +179,13 @@ export async function POST(req, { params }) {
       return NextResponse.json({ ok: true, returnRequest: dup, deduplicated: true });
     }
 
-    const settings = normalizeOperationalSettings(
-      JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}").operations
-    );
+    let deliveryConfig = {};
+    try {
+      deliveryConfig = JSON.parse(data.onlineShops?.[0]?.deliveryConfigJson || "{}");
+    } catch {
+      deliveryConfig = {};
+    }
+    const settings = normalizeOperationalSettings(deliveryConfig?.operations);
     if (Date.now() - Date.parse(sale.soldAt) > (settings.returnWindowDays || 7) * 86400000) {
       return NextResponse.json(
         { error: "Return window has expired for this order." },

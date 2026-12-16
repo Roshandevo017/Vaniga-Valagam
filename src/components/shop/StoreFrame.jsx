@@ -79,8 +79,8 @@ export default async function StoreFrame({
     shop.hasPublishedDesign
       ? shop.design
       : {
-          primaryColor: "#047857",
-          secondaryColor: "#4338ca",
+          primaryColor: "#124c3c",
+          secondaryColor: "#0c2922",
           typography: { fontFamily: "inter" },
         },
   );

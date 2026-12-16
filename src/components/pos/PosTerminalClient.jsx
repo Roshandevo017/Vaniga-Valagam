@@ -11,6 +11,19 @@ import { PosGstInvoiceView } from "@/components/pos/PosGstInvoiceView";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 import { calculateServerBilling } from "@/lib/billing/billingService";
 import { round2 } from "@/lib/gst/gst-rounding";
+import {
+  Banknote,
+  Building,
+  CreditCard,
+  Minus,
+  Package,
+  Plus,
+  Search,
+  ShoppingCart,
+  Smartphone,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 
 const INDIAN_STATES = [
   "Andhra Pradesh",
@@ -77,6 +90,7 @@ export function PosTerminalClient() {
   });
 
   const [selectedBranchId, setSelectedBranchId] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [productQuery, setProductQuery] = useState("");
   const [salesQuery, setSalesQuery] = useState("");
   const [salesStatusFilter, setSalesStatusFilter] = useState("ALL");
@@ -642,8 +656,27 @@ export function PosTerminalClient() {
     }
   }
 
+  const categoryOptions = useMemo(() => {
+    const map = new Map();
+    for (const p of products) {
+      const catName = p.categoryName || p.category?.name;
+      if (catName) map.set(catName, catName);
+    }
+    return ["ALL", ...Array.from(map.values())];
+  }, [products]);
+
+  const cartQtyMap = useMemo(() => {
+    const m = new Map();
+    for (const item of cart) m.set(item.productId, item.quantity);
+    return m;
+  }, [cart]);
+
   const filteredProducts = products.filter((p) => {
     if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) return false;
+    if (selectedCategory !== "ALL") {
+      const catName = p.categoryName || p.category?.name || "";
+      if (catName !== selectedCategory) return false;
+    }
     const q = productQuery.trim().toLowerCase();
     if (!q) return true;
     return [p.name, p.sku, p.barcode]
@@ -682,6 +715,8 @@ export function PosTerminalClient() {
           aria-label={ui("dashboard.branchFilter")}
           value={selectedBranchId}
           onChange={(e) => {
+            setError("");
+            setFeedback("");
             setSelectedBranchId(e.target.value);
           }}
           className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink shadow-xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
@@ -697,59 +732,120 @@ export function PosTerminalClient() {
       </div>
 
       {activeTab === "pos" ? (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(25rem,42%)]">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,65fr)_minmax(23rem,35fr)]">
           {/* Product Catalog */}
           <div id="pos-products" tabIndex={-1} className="scroll-mt-28 space-y-4">
-            <a href="#pos-bill" className="sticky top-[calc(var(--bar)+0.5rem)] z-10 inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-on-primary xl:hidden">
+            <a
+              href="#pos-bill"
+              className="sticky top-[calc(var(--bar)+0.5rem)] z-10 inline-flex min-h-11 items-center gap-2 rounded-control bg-primary px-4 text-sm font-semibold text-on-primary shadow-elevated xl:hidden"
+            >
+              <ShoppingCart className="size-4" aria-hidden="true" />
               {ui("operations.currentBill")} ({cart.length})
             </a>
-            <input aria-label={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
-              type="search"
-              value={productQuery}
-              onChange={(e) => setProductQuery(e.target.value)}
-              placeholder={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
-              className="w-full rounded-xl border border-border bg-surface px-4 py-3 text-sm text-ink shadow-xs placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
-            />
+
+            <div className="rounded-card border border-border bg-surface p-3.5 shadow-card space-y-3">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <input
+                  aria-label={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
+                  type="search"
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  placeholder={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
+                  className="min-h-11 w-full rounded-xl border border-border bg-porcelain py-2.5 pr-4 pl-10 text-sm text-ink placeholder:text-ink-subtle"
+                />
+              </div>
+
+              {categoryOptions.length > 1 ? (
+                <div className="flex gap-1.5 overflow-x-auto pb-1">
+                  {categoryOptions.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedCategory(cat)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                        selectedCategory === cat
+                          ? "bg-primary text-on-primary shadow-xs"
+                          : "border border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink"
+                      }`}
+                    >
+                      {cat === "ALL" ? ui("operations.allCategories", "All Categories") : cat}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
             {loading && products.length === 0 ? (
               <CardSkeleton
-                count={4}
-                columnsClass="grid gap-3 sm:grid-cols-2"
-                heightClass="h-32"
+                count={6}
+                columnsClass="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                heightClass="h-36"
               />
             ) : filteredProducts.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border bg-surface p-8 text-center text-sm text-ink-muted">
+              <div className="rounded-card border border-dashed border-border bg-surface p-10 text-center text-sm text-ink-muted">
                 {ui("operations.noMatchingActiveProductsFound")}
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredProducts.map((p) => {
                   const avail = stockMap[`${selectedBranchId}:${p.id}`] ?? 0;
+                  const inCartQty = cartQtyMap.get(p.id) || 0;
                   return (
                     <button
                       key={p.id}
                       type="button"
                       onClick={() => addToCart(p)}
-                      className="flex min-h-32 min-w-0 flex-col justify-between rounded-[var(--radius-xl)] border border-border bg-surface p-4 text-left shadow-[var(--shadow-card)] transition hover:border-brand-300 hover:shadow-[var(--shadow-elevated)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                      className={`group relative flex min-h-36 min-w-0 flex-col justify-between rounded-card border p-3.5 text-left shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:shadow-elevated active:scale-[0.99] ${
+                        inCartQty > 0
+                          ? "border-primary bg-brand-50/40 ring-1 ring-primary/25"
+                          : "border-border bg-surface hover:border-border-strong"
+                      }`}
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-mono text-[11px] text-ink-muted">
-                            {p.sku}
-                          </span>
-                          <Badge tone={avail > 0 ? "success" : "danger"}>
-                            {ui("operations.stock")}: {avail}
-                          </Badge>
+                      <div className="flex items-start gap-3">
+                        <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-surface-muted/70 text-ink-muted">
+                          {p.imageUrl ? (
+                            <img
+                              src={p.imageUrl}
+                              alt=""
+                              className="size-full object-cover"
+                            />
+                          ) : (
+                            <Package className="size-5" aria-hidden="true" />
+                          )}
                         </div>
-                        <div className="mt-1.5 font-bold text-ink">{p.name}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="truncate font-mono text-[10px] font-semibold text-ink-muted">
+                              {p.sku}
+                            </span>
+                            <Badge tone={avail > 0 ? "success" : "danger"} className="px-2 py-0 text-[10px]">
+                              {avail}
+                            </Badge>
+                          </div>
+                          <div className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-ink">
+                            {p.name}
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-3 flex w-full flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-sm font-bold text-brand-700">
+
+                      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
+                        <span className="text-sm font-extrabold text-primary tabular-nums">
                           {formatDecimal(Number(p.sellingPrice || 0))}
                         </span>
-                        <span className="text-ink-muted">
-                          {p.taxRate ? `Tax ${p.taxRate}%` : "No Tax"}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {inCartQty > 0 ? (
+                            <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-on-primary">
+                              ×{inCartQty}
+                            </span>
+                          ) : null}
+                          <span className="text-[11px] text-ink-muted">
+                            {p.taxRate ? `GST ${p.taxRate}%` : "No Tax"}
+                          </span>
+                        </div>
                       </div>
                     </button>
                   );
@@ -792,35 +888,42 @@ export function PosTerminalClient() {
                 {cart.map((item) => (
                   <div
                     key={item.productId}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/40 p-3"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-muted/40 p-2.5"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-bold text-ink">
+                      <div className="truncate text-xs font-bold text-ink">
                         {item.name}
                       </div>
-                      <div className="text-[11px] text-ink-muted">
-                        {formatDecimal(item.unitPrice)} &times; {item.quantity}
+                      <div className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                        {formatDecimal(item.unitPrice)} &times; {item.quantity} ={" "}
+                        <span className="font-bold text-ink">
+                          {formatDecimal(item.unitPrice * item.quantity)}
+                        </span>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.productId, item.quantity - 1)}
                         aria-label={`Decrease ${item.name} quantity`}
-                        className="h-11 w-11 rounded-control border border-border bg-surface text-xs font-bold text-ink transition hover:border-brand-300 hover:text-brand-700"
+                        className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-ink transition hover:border-primary hover:text-primary"
                       >
-                        -
+                        {item.quantity === 1 ? (
+                          <Trash2 className="size-3.5 text-danger" aria-hidden="true" />
+                        ) : (
+                          <Minus className="size-3.5" aria-hidden="true" />
+                        )}
                       </button>
-                      <span className="min-w-6 text-center text-xs font-bold">
+                      <span className="min-w-6 text-center text-xs font-bold tabular-nums">
                         {item.quantity}
                       </span>
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.productId, item.quantity + 1)}
                         aria-label={`Increase ${item.name} quantity`}
-                        className="h-11 w-11 rounded-control border border-border bg-surface text-xs font-bold text-ink transition hover:border-brand-300 hover:text-brand-700"
+                        className="grid size-8 place-items-center rounded-lg border border-border bg-surface text-ink transition hover:border-primary hover:text-primary"
                       >
-                        +
+                        <Plus className="size-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -856,23 +959,34 @@ export function PosTerminalClient() {
                   />
                 </label>
               </div>
-              <div>
-                <label className="block min-w-0">
-                  <span className="block text-xs font-semibold text-ink">
-                    {ui("operations.paymentMethod")}
-                  </span>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
-                  >
-                    <option value="CASH">{ui("operations.cash")}</option>
-                    <option value="UPI">UPI</option>
-                    <option value="CARD">{ui("operations.card")}</option>
-                    <option value="BANK_TRANSFER">{ui("operations.bankTransfer")}</option>
-                    <option value="OTHER">{ui("operations.other")}</option>
-                  </select>
-                </label>
+              <div className="sm:col-span-2">
+                <span className="block text-xs font-semibold text-ink">
+                  {ui("operations.paymentMethod")}
+                </span>
+                <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                  {[
+                    { id: "CASH", label: ui("operations.cash"), Icon: Banknote },
+                    { id: "UPI", label: "UPI", Icon: Smartphone },
+                    { id: "CARD", label: ui("operations.card"), Icon: CreditCard },
+                    { id: "BANK_TRANSFER", label: "Bank", Icon: Building },
+                    { id: "OTHER", label: ui("operations.other"), Icon: Wallet },
+                  ].map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={paymentMethod === id}
+                      onClick={() => setPaymentMethod(id)}
+                      className={`flex flex-col items-center justify-center gap-1 rounded-xl border py-2 text-[11px] font-semibold transition ${
+                        paymentMethod === id
+                          ? "border-primary bg-brand-50 text-primary shadow-xs"
+                          : "border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink"
+                      }`}
+                    >
+                      <Icon className="size-3.5" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1149,9 +1263,11 @@ export function PosTerminalClient() {
                   </span>
                 </div>
               ) : null}
-              <div className="flex justify-between border-t border-border pt-2.5 text-base font-bold text-ink">
-                <span>{ui("operations.grandTotal")}</span>
-                <span>{formatDecimal(liveQuote?.valid ? liveQuote.totalAmount : finalTotal)}</span>
+              <div className="mt-2 flex items-center justify-between rounded-xl bg-[#0C2922] px-4 py-3 text-[#FAF9F6]">
+                <span className="font-display text-sm font-bold">{ui("operations.grandTotal")}</span>
+                <span className="font-display text-xl font-extrabold text-[#CBE88B] tabular-nums">
+                  {formatDecimal(liveQuote?.valid ? liveQuote.totalAmount : finalTotal)}
+                </span>
               </div>
             </div>
 
@@ -1160,7 +1276,7 @@ export function PosTerminalClient() {
                 type="button"
                 disabled={submitting || cart.length === 0}
                 onClick={() => handleCheckout("PENDING")}
-                className="rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-ink hover:bg-surface-muted disabled:opacity-50"
+                className="min-h-11 rounded-xl border border-border px-4 py-2.5 text-xs font-bold text-ink transition hover:bg-surface-muted active:scale-[0.98] disabled:opacity-50"
               >
                 {ui("operations.holdPending")}
               </button>
@@ -1168,7 +1284,7 @@ export function PosTerminalClient() {
                 type="button"
                 disabled={submitting || cart.length === 0}
                 onClick={() => handleCheckout("COMPLETED")}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-bold text-white shadow-[var(--shadow-card)] transition hover:bg-brand-700 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-on-primary shadow-card transition hover:bg-primary-hover active:scale-[0.98] disabled:opacity-50"
               >
                 {submitting ? <Spinner size="xs" /> : null}
                 {submitting ? ui("common.processing") : ui("operations.completeSale")}

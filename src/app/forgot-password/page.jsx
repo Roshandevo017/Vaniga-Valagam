@@ -64,7 +64,7 @@ export default function ForgotPasswordPage() {
                 href={`/reset-password?token=${encodeURIComponent(
                   successData.devPreviewResetToken
                 )}`}
-                className="mt-1.5 inline-block font-semibold text-accent underline"
+                className="mt-1.5 inline-block font-semibold text-primary underline"
               >
                 Continue to Reset Password &rarr;
               </Link>
@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
           <div className="pt-2 text-center">
             <Link
               href="/login"
-              className="text-xs font-semibold text-accent hover:underline"
+              className="text-xs font-semibold text-primary hover:underline"
             >
               {t("authentication.backToLogin")}
             </Link>
@@ -97,7 +97,7 @@ export default function ForgotPasswordPage() {
               required
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              className="mt-1.5"
+              className="mt-1.5 min-h-11 w-full px-3.5 py-2.5 text-sm"
             />
           </div>
 
@@ -105,14 +105,15 @@ export default function ForgotPasswordPage() {
             type="submit"
             variant="primary"
             size="lg"
-            disabled={submitting}
+            loading={submitting}
+            loadingText={t("common.submitting")}
             className="w-full"
           >
-            {submitting ? t("common.submitting") : t("landing.access.send")}
+            {t("landing.access.send")}
           </Button>
 
           <p className="pt-2 text-center text-sm text-ink-muted">
-            <Link href="/login" className="font-semibold text-accent hover:underline">
+            <Link href="/login" className="font-semibold text-primary hover:underline">
               {t("authentication.signIn")}
             </Link>
           </p>

@@ -3,19 +3,60 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
+import { KpiCard } from "@/components/ui/KpiCard";
+import {
+  CategoryDonutChart,
+  ChartCard,
+  HorizontalMetricBarChart,
+  MultiSeriesBarChart,
+  RevenueAreaChart,
+} from "@/components/ui/Charts";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
-import { CardSkeleton, InlineLoadingBar, TableSkeleton } from "@/components/ui/LoadingState";
+import {
+  CardSkeleton,
+  ChartSkeleton,
+  InlineLoadingBar,
+  TableSkeleton,
+} from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
+import {
+  formatShortDateLabel,
+  normalizeReportPayload,
+  truncateLabel,
+} from "@/lib/utils/normalize";
+import { ErrorState } from "@/components/ui/EmptyState";
+import { useAuth } from "@/components/providers/AuthProvider";
+import {
+  Download,
+  IndianRupee,
+  Package,
+  ShoppingBag,
+  Users,
+  Wallet,
+} from "lucide-react";
+
+function toIsoDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 export function ReportsAnalyticsClient() {
   const { formatDecimal, t: ui } = useTranslation();
-  const [activeTab, setActiveTab] = useState("overview"); // "overview" | "sales" | "inventory" | "purchases" | "financial"
+  const { session: authSession } = useAuth();
+  const [activeTab, setActiveTab] = useState("overview");
 
   const [report, setReport] = useState(null);
+  const [preset, setPreset] = useState("all");
   const [channel, setChannel] = useState("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [branchId, setBranchId] = useState("all");
+  const [branchId, setBranchId] = useState(() =>
+    authSession?.branchScope === "SINGLE" && authSession?.activeBranch?.id
+      ? authSession.activeBranch.id
+      : "all"
+  );
   const [categoryId, setCategoryId] = useState("all");
   const [productId, setProductId] = useState("all");
 
@@ -23,6 +64,14 @@ export function ReportsAnalyticsClient() {
   const [error, setError] = useState("");
   useSyncedFlash(error, "");
   const { beginRequest, isCurrent } = useLatestRequest();
+
+  useEffect(() => {
+    const nextBranch =
+      authSession?.branchScope === "SINGLE" && authSession?.activeBranch?.id
+        ? authSession.activeBranch.id
+        : "all";
+    setBranchId((prev) => (prev === nextBranch ? prev : nextBranch));
+  }, [authSession?.branchScope, authSession?.activeBranch?.id]);
 
   const buildQueryParams = useCallback(() => {
     const params = new URLSearchParams();
@@ -47,12 +96,14 @@ export function ReportsAnalyticsClient() {
       );
       if (!isCurrent(requestId)) return;
       if (!res.ok || !json?.success) {
+        setReport(null);
         setError(json?.error?.message || "Unable to load reports.");
         return;
       }
-      setReport(json.data.report);
+      setReport(normalizeReportPayload(json.data.report));
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
+      setReport(null);
       setError(err.message || "Network error while loading reports.");
     } finally {
       if (isCurrent(requestId)) {
@@ -65,6 +116,58 @@ export function ReportsAnalyticsClient() {
     loadReports();
   }, [loadReports]);
 
+  function applyPreset(nextPreset) {
+    setPreset(nextPreset);
+    const now = new Date();
+    const today = toIsoDate(now);
+    if (nextPreset === "all") {
+      setFromDate("");
+      setToDate("");
+      return;
+    }
+    if (nextPreset === "today") {
+      setFromDate(today);
+      setToDate(today);
+      return;
+    }
+    if (nextPreset === "yesterday") {
+      const y = new Date(now);
+      y.setDate(y.getDate() - 1);
+      const yStr = toIsoDate(y);
+      setFromDate(yStr);
+      setToDate(yStr);
+      return;
+    }
+    if (nextPreset === "7d") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 6);
+      setFromDate(toIsoDate(s));
+      setToDate(today);
+      return;
+    }
+    if (nextPreset === "30d") {
+      const s = new Date(now);
+      s.setDate(s.getDate() - 29);
+      setFromDate(toIsoDate(s));
+      setToDate(today);
+      return;
+    }
+    if (nextPreset === "this_month") {
+      setFromDate(toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+      setToDate(today);
+      return;
+    }
+    if (nextPreset === "last_month") {
+      setFromDate(toIsoDate(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      setToDate(toIsoDate(new Date(now.getFullYear(), now.getMonth(), 0)));
+      return;
+    }
+    if (nextPreset === "this_year") {
+      setFromDate(toIsoDate(new Date(now.getFullYear(), 0, 1)));
+      setToDate(today);
+    }
+  }
+
   function handleExportCsv() {
     const params = buildQueryParams();
     const section = activeTab === "overview" ? "sales" : activeTab;
@@ -74,45 +177,123 @@ export function ReportsAnalyticsClient() {
   }
 
   const d = report?.dashboard;
-  const maxSalesDay = Math.max(
-    1,
-    ...(report?.salesReport?.byDate || []).map((x) => Number(x.netSales || 0))
-  );
+
+  const trendChartData = (report?.salesReport?.byDate || []).map((row) => ({
+    label: formatShortDateLabel(row?.date),
+    netSales: Number(row?.netSales || 0),
+    orders: Number(row?.orderCount || 0),
+  }));
+
+  const paymentDonutData = (report?.salesReport?.byPaymentMethod || []).map((pm) => ({
+    name: truncateLabel(pm?.method, 24, "OTHER"),
+    value: Number(pm?.amount || 0),
+  }));
+
+  const productBarData = (report?.salesReport?.byProduct || []).slice(0, 8).map((p) => ({
+    name: truncateLabel(p?.productName ?? p?.name, 20, "Deleted or Unknown Product"),
+    value: Number(p?.revenue || 0),
+  }));
+
+  const branchBarData = (report?.salesReport?.byBranch || []).map((b) => ({
+    label: truncateLabel(b?.branchLabel ?? b?.label, 24, "Unknown Branch"),
+    netSales: Number(b?.netSales || 0),
+  }));
+
+  const supplierBarData = (report?.purchaseReport?.bySupplier || []).slice(0, 8).map((s) => ({
+    label: truncateLabel(s?.companyName, 14, "Unknown Supplier"),
+    paid: Number(s?.paidAmount || 0),
+    outstanding: Number(s?.outstandingAmount || 0),
+  }));
 
   return (
     <div className="space-y-6">
       {/* Filter Toolbar */}
-      <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">
-        <label className="text-xs text-ink">Sales channel<select className="mt-1 w-full rounded-xl border border-border bg-surface p-2 text-ink" value={channel} onChange={e => setChannel(e.target.value)}><option value="all">All sales</option><option value="online">Online store</option><option value="offline">In-store sales</option></select></label>
-        <div>
+      <div className="rounded-card border border-border bg-surface p-4 shadow-card sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: "all", label: ui("operations.allTime", "All Time") },
+              { id: "today", label: "Today" },
+              { id: "yesterday", label: "Yesterday" },
+              { id: "7d", label: `7 ${ui("operations.days", "Days")}` },
+              { id: "30d", label: `30 ${ui("operations.days", "Days")}` },
+              { id: "this_month", label: "This Month" },
+              { id: "last_month", label: "Last Month" },
+              { id: "this_year", label: "This Year" },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={preset === p.id}
+                onClick={() => applyPreset(p.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  preset === p.id
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "border border-border bg-surface-muted/50 text-ink-muted hover:border-border-strong hover:text-ink"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-xs font-semibold text-on-primary shadow-card transition hover:bg-primary-hover"
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            {ui("common.exportCsv")}
+          </button>
+        </div>
+
+        <div className="vv-filters">
           <label className="block min-w-0">
-            <span className="block text-[11px] font-semibold text-ink-muted">{ui("operations.fromDate")}</span>
+            <span className="block">Sales channel</span>
+            <select
+              className="mt-1 w-full px-3 py-2 text-xs"
+              value={channel}
+              onChange={(e) => setChannel(e.target.value)}
+            >
+              <option value="all">All sales</option>
+              <option value="online">Online store</option>
+              <option value="offline">In-store sales</option>
+            </select>
+          </label>
+          <label className="block min-w-0">
+            <span className="block">{ui("operations.fromDate")}</span>
             <input
               type="date"
               value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              onChange={(e) => {
+                setPreset("custom");
+                setFromDate(e.target.value);
+              }}
+              className="mt-1 w-full px-3 py-2 text-xs"
             />
           </label>
-        </div>
-        <div>
           <label className="block min-w-0">
-            <span className="block text-[11px] font-semibold text-ink-muted">{ui("operations.toDate")}</span>
+            <span className="block">{ui("operations.toDate")}</span>
             <input
               type="date"
               value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              onChange={(e) => {
+                setPreset("custom");
+                setToDate(e.target.value);
+              }}
+              className="mt-1 w-full px-3 py-2 text-xs"
             />
           </label>
-        </div>
-        <div>
           <label className="block min-w-0">
-            <span className="block text-[11px] font-semibold text-ink-muted">{ui("dashboard.branchFilter")}</span>
+            <span className="block">{ui("dashboard.branchFilter")}</span>
             <select
               value={branchId}
-              onChange={(e) => setBranchId(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              onChange={(e) => {
+                setReport(null);
+                setError("");
+                setBranchId(e.target.value);
+              }}
+              className="mt-1 w-full px-3 py-2 text-xs"
             >
               <option value="all">{ui("navigation.workspace.allBranches")}</option>
               {(report?.filters?.branches || []).map((b) => (
@@ -122,14 +303,12 @@ export function ReportsAnalyticsClient() {
               ))}
             </select>
           </label>
-        </div>
-        <div>
           <label className="block min-w-0">
-            <span className="block text-[11px] font-semibold text-ink-muted">{ui("operations.category")}</span>
+            <span className="block">{ui("operations.category")}</span>
             <select
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              className="mt-1 w-full px-3 py-2 text-xs"
             >
               <option value="all">{ui("operations.allCategories")}</option>
               {(report?.filters?.categories || []).map((c) => (
@@ -139,14 +318,12 @@ export function ReportsAnalyticsClient() {
               ))}
             </select>
           </label>
-        </div>
-        <div>
           <label className="block min-w-0">
-            <span className="block text-[11px] font-semibold text-ink-muted">{ui("operations.product")}</span>
+            <span className="block">{ui("operations.product")}</span>
             <select
               value={productId}
               onChange={(e) => setProductId(e.target.value)}
-              className="mt-1 w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+              className="mt-1 w-full px-3 py-2 text-xs"
             >
               <option value="all">{ui("operations.allProducts")}</option>
               {(report?.filters?.products || []).map((p) => (
@@ -157,20 +334,15 @@ export function ReportsAnalyticsClient() {
             </select>
           </label>
         </div>
-        <div className="flex items-end">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="w-full rounded-xl bg-brand-600 px-3.5 py-2.5 text-xs font-semibold text-white shadow-[var(--shadow-card)] transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
-          >
-            {ui("common.exportCsv")}
-          </button>
-        </div>
       </div>
 
       {loading && !report ? (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <CardSkeleton count={5} columnsClass="vv-metrics" />
+          <div className="grid gap-5 xl:grid-cols-2">
+            <ChartSkeleton />
+            <ChartSkeleton />
+          </div>
           <TableSkeleton rows={5} columns={5} />
         </div>
       ) : !report ? null : (
@@ -180,57 +352,48 @@ export function ReportsAnalyticsClient() {
               <InlineLoadingBar />
             </div>
           ) : null}
-          {/* 5 Dashboard Summary Cards */}
+
+          {/* 5 Dashboard Summary KPI Cards */}
           <div className="vv-metrics">
-            <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-              <p className="text-xs font-semibold text-ink-muted">{ui("operations.netSales")}</p>
-              <p className="mt-1 text-xl font-bold text-ink">
-                {formatDecimal(d.salesSummary.netSales)}
-              </p>
-              <p className="text-[11px] text-ink-muted">
-                {d.salesSummary.orderCount} {ui("operations.orders")}
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-              <p className="text-xs font-semibold text-ink-muted">{ui("navigation.items.purchases")}</p>
-              <p className="mt-1 text-xl font-bold text-ink">
-                {formatDecimal(d.purchaseSummary.totalAmount)}
-              </p>
-              <p className="text-[11px] text-ink-muted">
-                {ui("operations.outstanding")}: {formatDecimal(d.purchaseSummary.outstandingAmount)}
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-              <p className="text-xs font-semibold text-ink-muted">{ui("navigation.items.expenses")}</p>
-              <p className="mt-1 text-xl font-bold text-ink">
-                {formatDecimal(d.expenseSummary.totalRecorded)}
-              </p>
-              <p className="text-[11px] text-ink-muted">
-                {ui("operations.approved")}: {formatDecimal(d.expenseSummary.approvedSpend)}
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-              <p className="text-xs font-semibold text-ink-muted">{ui("operations.availableUnits")}</p>
-              <p className="mt-1 text-xl font-bold text-ink">
-                {d.inventorySummary.totalAvailable}
-              </p>
-              <p className="text-[11px] text-danger-700">
-                {ui("operations.lowStock")}: {d.inventorySummary.lowStockCount}
-              </p>
-            </div>
-            <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
-              <p className="text-xs font-semibold text-ink-muted">{ui("navigation.items.customers")}</p>
-              <p className="mt-1 text-xl font-bold text-ink">
-                {d.customerSummary.totalCustomers}
-              </p>
-              <p className="text-[11px] text-ink-muted">
-                VIP: {d.customerSummary.vipCustomers}
-              </p>
-            </div>
+            <KpiCard
+              label={ui("operations.netSales")}
+              value={formatDecimal(d.salesSummary.netSales)}
+              icon={IndianRupee}
+              tone="blue"
+              subtitle={`${d.salesSummary.orderCount} ${ui("operations.orders")}`}
+            />
+            <KpiCard
+              label={ui("navigation.items.purchases")}
+              value={formatDecimal(d.purchaseSummary.totalAmount)}
+              icon={ShoppingBag}
+              tone="violet"
+              subtitle={`${ui("operations.outstanding")}: ${formatDecimal(d.purchaseSummary.outstandingAmount)}`}
+            />
+            <KpiCard
+              label={ui("navigation.items.expenses")}
+              value={formatDecimal(d.expenseSummary.totalRecorded)}
+              icon={Wallet}
+              tone="amber"
+              subtitle={`${ui("operations.approved")}: ${formatDecimal(d.expenseSummary.approvedSpend)}`}
+            />
+            <KpiCard
+              label={ui("operations.availableUnits")}
+              value={d.inventorySummary.totalAvailable}
+              icon={Package}
+              tone={d.inventorySummary.lowStockCount > 0 ? "danger" : "emerald"}
+              subtitle={`${ui("operations.lowStock")}: ${d.inventorySummary.lowStockCount}`}
+            />
+            <KpiCard
+              label={ui("navigation.items.customers")}
+              value={d.customerSummary.totalCustomers}
+              icon={Users}
+              tone="cyan"
+              subtitle={`VIP: ${d.customerSummary.vipCustomers}`}
+            />
           </div>
 
           {/* Section Tabs */}
-          <div className="inline-flex flex-wrap rounded-xl border border-border bg-surface p-1">
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl border border-border bg-surface p-1.5 shadow-xs">
             {[
               { id: "overview", label: "Overview & Trends" },
               { id: "online", label: "Online Store" },
@@ -239,12 +402,15 @@ export function ReportsAnalyticsClient() {
               { id: "purchases", label: "Purchase Reports" },
               { id: "financial", label: "Financial Summary" },
             ].map((t) => (
-              <button aria-pressed={activeTab === t.id}
+              <button
+                aria-pressed={activeTab === t.id}
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                  activeTab === t.id ? "bg-brand-600 text-white" : "text-ink-muted"
+                className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${
+                  activeTab === t.id
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "text-ink-muted hover:bg-surface-muted hover:text-ink"
                 }`}
               >
                 {t.label}
@@ -252,186 +418,214 @@ export function ReportsAnalyticsClient() {
             ))}
           </div>
 
-          {activeTab === "online" && <section className="space-y-4 text-ink"><p>{report.storefrontReport?.attributionNote}</p>{Object.entries(report.storefrontReport || {}).filter(([, value]) => Array.isArray(value)).map(([key, rows]) => <div key={key} className="rounded-xl border border-border bg-surface p-4"><h3 className="font-semibold capitalize">{key}</h3><table className="mt-3 w-full text-left text-sm"><thead><tr><th>Group</th><th>Count</th><th>Amount</th></tr></thead><tbody>{rows.map(row => <tr key={row.label}><td>{row.label}</td><td>{row.count}</td><td>{formatDecimal(row.amount)}</td></tr>)}</tbody></table>{!rows.length && <p>No records in this scope.</p>}</div>)}</section>}
-          {activeTab === "overview" ? (
-            <div className="grid gap-5 xl:grid-cols-2">
-              {/* Sales Trend Chart */}
-              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-                <h3 className="text-sm font-bold text-ink">{ui("operations.salesTrendByDate")}</h3>
-                {report.salesReport.byDate.length === 0 ? (
-                  <p className="mt-3 text-xs text-ink-muted">{ui("operations.noSalesRecordedForTheSelectedFilters")}</p>
-                ) : (
-                  <div className="mt-4 max-h-96 space-y-2.5 overflow-y-auto pr-2">
-                    {report.salesReport.byDate.map((row) => {
-                      const pct = Math.max(4, Math.round((row.netSales / maxSalesDay) * 100));
-                      return (
-                        <div key={row.date} className="space-y-1 text-xs">
-                          <div className="flex flex-wrap justify-between gap-x-3">
-                            <span className="font-mono">{row.date}</span>
-                            <span className="font-bold">
-                              {formatDecimal(row.netSales)} ({row.orderCount} {ui("operations.orders")})
-                            </span>
-                          </div>
-                          <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-                            <div
-                              className="h-full rounded-full bg-brand-600"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+          {activeTab === "online" && (
+            <section className="space-y-4 text-ink">
+              <p className="rounded-xl border border-border bg-surface px-4 py-3 text-xs text-ink-muted">
+                {report.storefrontReport?.attributionNote}
+              </p>
+              <div className="grid gap-5 lg:grid-cols-2">
+                {Object.entries(report.storefrontReport || {})
+                  .filter(([, value]) => Array.isArray(value))
+                  .map(([key, rows]) => (
+                    <div
+                      key={key}
+                      className="overflow-hidden rounded-card border border-border bg-surface shadow-card"
+                    >
+                      <div className="border-b border-border px-5 py-3.5">
+                        <h3 className="text-sm font-bold capitalize text-ink">{key}</h3>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr>
+                              <th className="px-4 py-2.5">Group</th>
+                              <th className="px-4 py-2.5">Count</th>
+                              <th className="px-4 py-2.5 text-right">Amount</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/60">
+                            {rows.length === 0 ? (
+                              <tr>
+                                <td colSpan={3} className="px-4 py-6 text-center text-ink-muted">
+                                  No records in this scope.
+                                </td>
+                              </tr>
+                            ) : (
+                              rows.map((row) => (
+                                <tr key={row.label}>
+                                  <td className="px-4 py-2.5 font-medium text-ink">{row.label}</td>
+                                  <td className="px-4 py-2.5 text-ink-muted">{row.count}</td>
+                                  <td className="px-4 py-2.5 text-right font-bold text-ink">
+                                    {formatDecimal(row.amount)}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ))}
               </div>
+            </section>
+          )}
 
-              {/* Payment Methods */}
-              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-                <h3 className="text-sm font-bold text-ink">{ui("operations.salesByPaymentMethod")}</h3>
-                {report.salesReport.byPaymentMethod.length === 0 ? (
-                  <p className="mt-3 text-xs text-ink-muted">{ui("operations.noPayments")}</p>
-                ) : (
-                  <ul className="mt-4 space-y-2 text-xs">
-                    {report.salesReport.byPaymentMethod.map((pm) => (
-                      <li
-                        key={pm.method}
-                        className="flex items-center justify-between rounded-xl border border-border p-3"
-                      >
-                        <span className="font-semibold text-ink">
-                          {pm.method} ({pm.count})
-                        </span>
-                        <span className="font-bold text-ink">{formatDecimal(pm.amount)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+          {activeTab === "overview" ? (
+            <div className="grid gap-6 xl:grid-cols-3">
+              <ChartCard
+                className="xl:col-span-2"
+                title={ui("operations.salesTrendByDate")}
+                subtitle="Daily net sales trajectory across selected filters"
+                empty={trendChartData.length === 0}
+                emptyTitle={ui("operations.noSalesRecordedForTheSelectedFilters")}
+                height={290}
+              >
+                <RevenueAreaChart
+                  data={trendChartData}
+                  xKey="label"
+                  series={[{ key: "netSales", name: ui("operations.netSales"), color: "#236B50" }]}
+                  valueFormatter={(v) => formatDecimal(v)}
+                  height={290}
+                />
+              </ChartCard>
+
+              <ChartCard
+                title={ui("operations.salesByPaymentMethod")}
+                subtitle="Revenue share by payment instrument"
+                empty={paymentDonutData.length === 0}
+                emptyTitle={ui("operations.noPayments")}
+                height={290}
+              >
+                <CategoryDonutChart
+                  data={paymentDonutData}
+                  valueFormatter={(v) => formatDecimal(v)}
+                  height={290}
+                />
+              </ChartCard>
             </div>
           ) : activeTab === "sales" ? (
-            <div className="grid gap-5 xl:grid-cols-2">
-              <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
-                <div className="border-b border-border px-5 py-3 text-sm font-bold text-ink">
-                  {ui("operations.salesByProduct")}
-                </div>
-                <div tabIndex={0} className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border text-left text-xs">
-                    <thead className="bg-surface-muted/60 uppercase text-ink-muted">
-                      <tr>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.product")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.netQty")}</th>
-                        <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.revenue")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {report.salesReport.byProduct.map((p) => (
-                        <tr key={p.productId}>
-                          <td className="px-4 py-2.5 font-semibold text-ink">
-                            {p.name} ({p.sku})
-                          </td>
-                          <td className="px-4 py-2.5">{p.netQuantity}</td>
-                          <td className="px-4 py-2.5 text-right font-bold">
-                            {formatDecimal(p.revenue)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+            <div className="space-y-6">
+              <div className="grid gap-6 xl:grid-cols-2">
+                <ChartCard
+                  title={ui("operations.salesByProduct")}
+                  subtitle="Top revenue products"
+                  empty={productBarData.length === 0}
+                  height={260}
+                >
+                  <HorizontalMetricBarChart
+                    data={productBarData}
+                    seriesName={ui("operations.revenue")}
+                    color="#236B50"
+                    valueFormatter={(v) => formatDecimal(v)}
+                    height={260}
+                  />
+                </ChartCard>
+
+                <ChartCard
+                  title={ui("operations.salesByBranch")}
+                  subtitle="Branch net sales comparison"
+                  empty={branchBarData.length === 0}
+                  height={260}
+                >
+                  <MultiSeriesBarChart
+                    data={branchBarData}
+                    xKey="label"
+                    series={[{ key: "netSales", name: ui("operations.netSales"), color: "#78866B" }]}
+                    valueFormatter={(v) => formatDecimal(v)}
+                    height={260}
+                  />
+                </ChartCard>
               </div>
 
-              <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
-                <div className="border-b border-border px-5 py-3 text-sm font-bold text-ink">
-                  {ui("operations.salesByBranch")}
-                </div>
-                <div tabIndex={0} className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border text-left text-xs">
-                    <thead className="bg-surface-muted/60 uppercase text-ink-muted">
-                      <tr>
-                        <th scope="col" className="px-4 py-2.5">{ui("dashboard.branchFilter")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.orders")}</th>
-                        <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.netSales")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {report.salesReport.byBranch.map((b) => (
-                        <tr key={b.branchId}>
-                          <td className="px-4 py-2.5 font-semibold text-ink">{b.label}</td>
-                          <td className="px-4 py-2.5">{b.orderCount}</td>
-                          <td className="px-4 py-2.5 text-right font-bold">
-                            {formatDecimal(b.netSales)}
-                          </td>
+              <div className="grid gap-5 xl:grid-cols-2">
+                <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+                  <div className="border-b border-border px-5 py-3.5 text-sm font-bold text-ink">
+                    {ui("operations.salesByProduct")}
+                  </div>
+                  <div tabIndex={0} className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-border text-left text-xs">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="px-4 py-2.5">{ui("operations.product")}</th>
+                          <th scope="col" className="px-4 py-2.5">{ui("operations.netQty")}</th>
+                          <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.revenue")}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {report.salesReport.byProduct.map((p) => (
+                          <tr key={p.productId}>
+                            <td className="px-4 py-2.5 font-semibold text-ink">
+                              {p.name} ({p.sku})
+                            </td>
+                            <td className="px-4 py-2.5">{p.netQuantity}</td>
+                            <td className="px-4 py-2.5 text-right font-bold">
+                              {formatDecimal(p.revenue)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+                  <div className="border-b border-border px-5 py-3.5 text-sm font-bold text-ink">
+                    {ui("operations.salesByBranch")}
+                  </div>
+                  <div tabIndex={0} className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-border text-left text-xs">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="px-4 py-2.5">{ui("dashboard.branchFilter")}</th>
+                          <th scope="col" className="px-4 py-2.5">{ui("operations.orders")}</th>
+                          <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.netSales")}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {report.salesReport.byBranch.map((b) => (
+                          <tr key={b.branchId}>
+                            <td className="px-4 py-2.5 font-semibold text-ink">{b.label}</td>
+                            <td className="px-4 py-2.5">{b.orderCount}</td>
+                            <td className="px-4 py-2.5 text-right font-bold">
+                              {formatDecimal(b.netSales)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             </div>
           ) : activeTab === "inventory" ? (
-            <div className="space-y-5">
-              <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
-                <div className="border-b border-border px-5 py-3 text-sm font-bold text-ink">
-                  {ui("operations.branchStock")}
-                </div>
-                <div tabIndex={0} className="overflow-x-auto">
-                  <table className="min-w-full divide-y divide-border text-left text-xs">
-                    <thead className="bg-surface-muted/60 uppercase text-ink-muted">
-                      <tr>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.product")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("dashboard.branchFilter")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.onHand")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.available")}</th>
-                        <th scope="col" className="px-4 py-2.5">{ui("operations.status")}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {report.inventoryReport.currentStock.map((i) => (
-                        <tr key={i.id}>
-                          <td className="px-4 py-2.5 font-semibold text-ink">
-                            {i.productName} ({i.sku})
-                          </td>
-                          <td className="px-4 py-2.5">{i.branchLabel}</td>
-                          <td className="px-4 py-2.5">{i.quantityOnHand}</td>
-                          <td className="px-4 py-2.5 font-bold">{i.availableQuantity}</td>
-                          <td className="px-4 py-2.5">
-                            <Badge tone={i.isLowStock ? "danger" : "success"}>
-                              {i.isLowStock ? ui("operations.lowStock") : "Healthy"}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          ) : activeTab === "purchases" ? (
-            <div className="overflow-hidden rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
-              <div className="border-b border-border px-5 py-3 text-sm font-bold text-ink">
-                {ui("operations.purchasesBySupplier")}
+            <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+              <div className="border-b border-border px-5 py-3.5 text-sm font-bold text-ink">
+                {ui("operations.branchStock")}
               </div>
               <div tabIndex={0} className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-border text-left text-xs">
-                  <thead className="bg-surface-muted/60 uppercase text-ink-muted">
+                  <thead>
                     <tr>
-                      <th scope="col" className="px-4 py-2.5">{ui("operations.supplier")}</th>
-                      <th scope="col" className="px-4 py-2.5">{ui("operations.orders")}</th>
-                      <th scope="col" className="px-4 py-2.5">{ui("operations.total")}</th>
-                      <th scope="col" className="px-4 py-2.5">{ui("operations.paid")}</th>
-                      <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.outstanding")}</th>
+                      <th scope="col" className="px-4 py-2.5">{ui("operations.product")}</th>
+                      <th scope="col" className="px-4 py-2.5">{ui("dashboard.branchFilter")}</th>
+                      <th scope="col" className="px-4 py-2.5">{ui("operations.onHand")}</th>
+                      <th scope="col" className="px-4 py-2.5">{ui("operations.available")}</th>
+                      <th scope="col" className="px-4 py-2.5">{ui("operations.status")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {report.purchaseReport.bySupplier.map((s) => (
-                      <tr key={s.supplierId}>
+                    {report.inventoryReport.currentStock.map((i) => (
+                      <tr key={i.id}>
                         <td className="px-4 py-2.5 font-semibold text-ink">
-                          {s.companyName}
+                          {i.productName} ({i.sku})
                         </td>
-                        <td className="px-4 py-2.5">{s.orderCount}</td>
-                        <td className="px-4 py-2.5">{formatDecimal(s.totalAmount)}</td>
-                        <td className="px-4 py-2.5">{formatDecimal(s.paidAmount)}</td>
-                        <td className="px-4 py-2.5 text-right font-bold text-danger-700">
-                          {formatDecimal(s.outstandingAmount)}
+                        <td className="px-4 py-2.5">{i.branchLabel}</td>
+                        <td className="px-4 py-2.5">{i.quantityOnHand}</td>
+                        <td className="px-4 py-2.5 font-bold">{i.availableQuantity}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={i.isLowStock ? "danger" : "success"}>
+                            {i.isLowStock ? ui("operations.lowStock") : "Healthy"}
+                          </Badge>
                         </td>
                       </tr>
                     ))}
@@ -439,51 +633,126 @@ export function ReportsAnalyticsClient() {
                 </table>
               </div>
             </div>
+          ) : activeTab === "purchases" ? (
+            <div className="space-y-6">
+              <ChartCard
+                title={ui("operations.purchasesBySupplier")}
+                subtitle="Paid vs. outstanding payables by supplier"
+                empty={supplierBarData.length === 0}
+                height={260}
+              >
+                <MultiSeriesBarChart
+                  data={supplierBarData}
+                  xKey="label"
+                  stacked
+                  series={[
+                    { key: "paid", name: ui("operations.paid"), color: "#236B50" },
+                    { key: "outstanding", name: ui("operations.outstanding"), color: "#E5A64B" },
+                  ]}
+                  valueFormatter={(v) => formatDecimal(v)}
+                  height={260}
+                />
+              </ChartCard>
+
+              <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card">
+                <div className="border-b border-border px-5 py-3.5 text-sm font-bold text-ink">
+                  {ui("operations.purchasesBySupplier")}
+                </div>
+                <div tabIndex={0} className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-border text-left text-xs">
+                    <thead>
+                      <tr>
+                        <th scope="col" className="px-4 py-2.5">{ui("operations.supplier")}</th>
+                        <th scope="col" className="px-4 py-2.5">{ui("operations.orders")}</th>
+                        <th scope="col" className="px-4 py-2.5">{ui("operations.total")}</th>
+                        <th scope="col" className="px-4 py-2.5">{ui("operations.paid")}</th>
+                        <th scope="col" className="px-4 py-2.5 text-right">{ui("operations.outstanding")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {report.purchaseReport.bySupplier.map((s) => (
+                        <tr key={s.supplierId}>
+                          <td className="px-4 py-2.5 font-semibold text-ink">
+                            {s.companyName}
+                          </td>
+                          <td className="px-4 py-2.5">{s.orderCount}</td>
+                          <td className="px-4 py-2.5">{formatDecimal(s.totalAmount)}</td>
+                          <td className="px-4 py-2.5">{formatDecimal(s.paidAmount)}</td>
+                          <td className="px-4 py-2.5 text-right font-bold text-danger-700">
+                            {formatDecimal(s.outstandingAmount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           ) : (
             /* Financial Summary */
-            <div className="vv-metrics">
-              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-                <p className="text-xs font-semibold text-ink-muted">{ui("operations.netSalesRevenue")}</p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {formatDecimal(report.financialReport.netSalesRevenue)}
-                </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  {ui("operations.beforeExpenses")}
-                </p>
+            <div className="space-y-6">
+              <div className="vv-metrics">
+                <KpiCard
+                  label={ui("operations.netSalesRevenue")}
+                  value={formatDecimal(report.financialReport.netSalesRevenue)}
+                  icon={IndianRupee}
+                  tone="blue"
+                  subtitle={ui("operations.beforeExpenses")}
+                />
+
+                <KpiCard
+                  label={`${ui("operations.estimatedCOGS")} & ${ui("operations.grossProfit")}`}
+                  value={
+                    report.financialReport.grossProfit !== null
+                      ? formatDecimal(report.financialReport.grossProfit)
+                      : "—"
+                  }
+                  icon={ShoppingBag}
+                  tone="emerald"
+                  subtitle={
+                    report.financialReport.grossProfit !== null
+                      ? `COGS: ${formatDecimal(report.financialReport.estimatedCogs)} · ${ui("operations.margin")}: ${
+                          report.financialReport.grossMarginPercent !== null
+                            ? `${report.financialReport.grossMarginPercent}%`
+                            : "—"
+                        }`
+                      : ui("operations.insufficientData")
+                  }
+                />
+
+                <KpiCard
+                  label={ui("operations.operatingExpenses")}
+                  value={formatDecimal(report.financialReport.totalActiveExpenses)}
+                  icon={Wallet}
+                  tone="amber"
+                  subtitle={`${ui("operations.approved")}: ${formatDecimal(report.financialReport.approvedExpenses)}`}
+                />
               </div>
 
-              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-                <p className="text-xs font-semibold text-ink-muted">
-                  {ui("operations.estimatedCOGS")} &amp; {ui("operations.grossProfit")}
-                </p>
-                {report.financialReport.grossProfit !== null ? (
-                  <>
-                    <p className="mt-1 text-2xl font-bold text-success-700">
-                      {formatDecimal(report.financialReport.grossProfit)}
-                    </p>
-                    <p className="mt-1 text-[11px] text-ink-muted">
-                      COGS: {formatDecimal(report.financialReport.estimatedCogs)} &middot; {ui("operations.margin")}:{" "}
-                      {report.financialReport.grossMarginPercent !== null
-                        ? `${report.financialReport.grossMarginPercent}%`
-                        : "—"}
-                    </p>
-                  </>
-                ) : (
-                  <p className="mt-2 text-xs text-ink-muted">
-                    {ui("operations.insufficientData")}
-                  </p>
-                )}
-              </div>
-
-              <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-                <p className="text-xs font-semibold text-ink-muted">{ui("operations.operatingExpenses")}</p>
-                <p className="mt-1 text-2xl font-bold text-ink">
-                  {formatDecimal(report.financialReport.totalActiveExpenses)}
-                </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  {ui("operations.approved")}: {formatDecimal(report.financialReport.approvedExpenses)}
-                </p>
-              </div>
+              <ChartCard
+                title="Financial Breakdown"
+                subtitle="Revenue vs COGS vs Operating Expenses"
+                height={260}
+              >
+                <MultiSeriesBarChart
+                  data={[
+                    {
+                      label: "Summary",
+                      revenue: Number(report.financialReport.netSalesRevenue || 0),
+                      cogs: Number(report.financialReport.estimatedCogs || 0),
+                      expenses: Number(report.financialReport.totalActiveExpenses || 0),
+                    },
+                  ]}
+                  xKey="label"
+                  series={[
+                    { key: "revenue", name: ui("operations.netSalesRevenue"), color: "#236B50" },
+                    { key: "cogs", name: ui("operations.estimatedCOGS"), color: "#78866B" },
+                    { key: "expenses", name: ui("operations.operatingExpenses"), color: "#E5A64B" },
+                  ]}
+                  valueFormatter={(v) => formatDecimal(v)}
+                  height={260}
+                />
+              </ChartCard>
             </div>
           )}
         </>

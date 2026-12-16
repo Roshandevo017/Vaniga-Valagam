@@ -1,150 +1,263 @@
-/* Operational screens share the storefront's type, surfaces and controls.
-   Keep print and the invoice document independent of workspace density. */
+/* Operational Workspace Layout & Emerald Spatial Commerce Standards */
 @media screen {
   .vv-store h1 {
-    font-size: clamp(2rem,4vw,3.25rem);
-    line-height: 1.12;
-    font-weight: 500;
+    font-size: clamp(1.85rem, 3.6vw, 3rem);
+    line-height: 1.15;
+    font-weight: 700;
     letter-spacing: var(--heading-tracking);
   }
-  .vv-store :is(button,a) { font-size: .9375rem; }
-  .vv-store :is(button,a).bg-brand-600 { min-height: 44px; }
-  .vv-metrics, .vv-filters {
+  .vv-store :is(button, a) {
+    font-size: 0.9375rem;
+  }
+  .vv-store :is(button, a).bg-brand-600 {
+    min-height: 44px;
+  }
+
+  .vv-metrics,
+  .vv-filters {
     display: grid;
     gap: 1rem;
-    grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   }
   .vv-metrics:has(> :nth-child(5)) {
-    grid-template-columns: repeat(auto-fit,minmax(min(100%,12.75rem),1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   }
   .vv-metrics > * {
     min-width: 0;
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
     container-type: inline-size;
+    transition: transform var(--control-duration) var(--flow-ease),
+      box-shadow var(--control-duration) var(--flow-ease),
+      border-color var(--control-duration) var(--flow-ease);
   }
-  .vv-metrics > * > :first-child, .vv-workspace thead th:not(.vv-invoice-modal-backdrop *) {
-    font: 600 .8125rem/1.45 var(--font-mono);
-    letter-spacing: .025em;
+  .vv-metrics > *:hover {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-elevated);
+  }
+  .vv-metrics > * > :first-child,
+  .vv-workspace thead th:not(.vv-invoice-modal-backdrop *) {
+    font-family: var(--font-sans);
+    font-size: 0.725rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
-  .vv-metrics > * > :is(.text-2xl,.text-xl,.text-3xl) {
-    font-size: clamp(1.25rem,10cqi,2rem);
-    letter-spacing: var(--copy-tracking);
-    font-weight: 600;
+  .vv-metrics > * > :is(.text-2xl, .text-xl, .text-3xl) {
+    font-size: clamp(1.3rem, 9.5cqi, 1.85rem);
+    letter-spacing: -0.025em;
+    font-weight: 700;
     line-height: 1.25;
   }
+
   .vv-filters {
     align-items: end;
-    grid-template-columns: repeat(auto-fit,minmax(min(100%,13.5rem),1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   }
-  .vv-filters :is(input,select) { width: 100%; }
-  .vv-workspace :is(.grid,.flex) > :where(div,section,form,fieldset):not([class*="min-w-"]) { min-width: 0; }
-  .vv-workspace :is(h1,h2,h3,p,dd,label):not(.vv-invoice-modal-backdrop *) {
+  .vv-filters :is(input, select) {
+    width: 100%;
+  }
+
+  .vv-workspace :is(.grid, .flex) > :where(div, section, form, fieldset):not([class*="min-w-"]) {
+    min-width: 0;
+  }
+  .vv-workspace :is(h1, h2, h3, p, dd, label):not(.vv-invoice-modal-backdrop *) {
     overflow-wrap: anywhere;
   }
   .vv-workspace button:not(.vv-invoice-modal-backdrop *) {
     overflow-wrap: break-word;
     max-width: 100%;
   }
-  .vv-workspace :is(h2,h3):not(.vv-invoice-modal-backdrop *) {
+  .vv-workspace :is(h2, h3):not(.vv-invoice-modal-backdrop *) {
+    font-family: var(--font-display);
     letter-spacing: var(--copy-tracking);
     line-height: 1.3;
-    font-weight: 600;
+    font-weight: 650;
   }
-  .vv-workspace h2.text-base { font-size: 1.25rem; }
-  .vv-workspace :is(h1,h2,h3,th):not(:lang(en)) {
+  .vv-workspace h2.text-base {
+    font-size: 1.125rem;
+  }
+  .vv-workspace :is(h1, h2, h3, th):not(:lang(en)) {
     letter-spacing: normal;
-    line-height: 1.55;
+    line-height: 1.5;
   }
-  .vv-workspace :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=color]),select,textarea) {
+
+  .vv-workspace :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"], [type="color"]), select, textarea) {
     max-width: 100%;
-    min-height: 2.625rem;
+    min-height: 2.75rem;
     border-color: var(--color-control-border);
     border-radius: var(--radius-control);
   }
-  .vv-workspace :is(button,a,input,select,textarea,summary):focus-visible {
-    outline: 3px solid var(--color-focus);
+  .vv-workspace :is(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
-  .vv-workspace button:enabled { cursor: pointer; }
-  .vv-workspace button:disabled { cursor: not-allowed; }
-  .vv-workspace :is(.overflow-auto,.overflow-x-auto) {
+  .vv-workspace button:enabled {
+    cursor: pointer;
+  }
+  .vv-workspace button:disabled {
+    cursor: not-allowed;
+  }
+
+  .vv-workspace :is(.overflow-auto, .overflow-x-auto) {
     max-width: 100%;
     overscroll-behavior-inline: contain;
-    scrollbar-color: var(--color-control-border) transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
   }
   .vv-workspace table:not(.vv-invoice-modal-backdrop *) {
     font-variant-numeric: tabular-nums;
     line-height: 1.5;
   }
-  .vv-workspace td:not(.vv-invoice-modal-backdrop *) { overflow-wrap: break-word; }
-  .vv-workspace :is(.overflow-x-auto,.overflow-auto):focus-visible {
-    outline: 3px solid var(--color-focus);
-    outline-offset: -3px;
+  .vv-workspace td:not(.vv-invoice-modal-backdrop *) {
+    overflow-wrap: break-word;
   }
-  .vv-workspace :is(button,input,select,textarea,a) { scroll-margin-block: 6rem 1rem; }
-  .vv-workspace .vv-filters > * { min-width: 0; }
-  .vv-workspace :is(.vv-filters,.vv-dialog) label > span.text-xs,
-  .vv-workspace .vv-filters label > span { font-size: .875rem; line-height: 1.5; }
-  .vv-workspace .vv-filters :is(select,input,button) { font-size: .875rem; }
-  .vv-workspace .vv-dialog h2, .vv-workspace .vv-dialog h3 {
-    font-size: clamp(1.25rem,2vw,1.625rem);
-    font-weight: 500;
+  .vv-workspace :is(.overflow-x-auto, .overflow-auto):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
   }
+  .vv-workspace :is(button, input, select, textarea, a) {
+    scroll-margin-block: 6rem 1rem;
+  }
+  .vv-workspace .vv-filters > * {
+    min-width: 0;
+  }
+  .vv-workspace :is(.vv-filters, .vv-dialog) label > span.text-xs,
+  .vv-workspace .vv-filters label > span {
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--color-ink-muted);
+  }
+  .vv-workspace .vv-filters :is(select, input, button) {
+    font-size: 0.84rem;
+  }
+  .vv-workspace .vv-dialog h2,
+  .vv-workspace .vv-dialog h3 {
+    font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+    font-weight: 650;
+  }
+
   .vv-workspace #pos-bill .flex.justify-between {
     flex-wrap: wrap;
-    column-gap: .75rem;
+    column-gap: 0.75rem;
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
-  .vv-workspace #pos-bill .flex.justify-between > span:last-child { margin-left: auto; }
-  .vv-workspace [aria-pressed=true].bg-brand-600 { color: var(--color-on-primary); }
-  .vv-invoice-modal-backdrop .vv-invoice-sheet { overflow-wrap: anywhere; }
-  .vv-invoice-modal-backdrop .vv-invoice-sheet :is(th,td) { letter-spacing: normal; }
-  .vv-invoice-modal-backdrop :focus-visible { outline: 3px solid var(--color-focus); outline-offset: -3px; }
-  .vv-workspace table.text-xs:not(.vv-invoice-modal-backdrop *) { font-size: .875rem; }
+  .vv-workspace #pos-bill .flex.justify-between > span:last-child {
+    margin-left: auto;
+  }
+  .vv-workspace [aria-pressed="true"].bg-brand-600 {
+    color: var(--color-on-primary);
+  }
+
+  .vv-invoice-modal-backdrop .vv-invoice-sheet {
+    overflow-wrap: anywhere;
+  }
+  .vv-invoice-modal-backdrop .vv-invoice-sheet :is(th, td) {
+    letter-spacing: normal;
+  }
+  .vv-invoice-modal-backdrop :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .vv-workspace table.text-xs:not(.vv-invoice-modal-backdrop *) {
+    font-size: 0.84rem;
+  }
   .vv-workspace thead:not(.vv-invoice-modal-backdrop *) {
-    background: var(--color-surface-subtle);
-    color: var(--color-ink);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--color-surface-muted);
+    color: var(--color-ink-muted);
+    border-bottom: 1px solid var(--color-border);
   }
-  .vv-workspace tbody tr:is(:hover,:focus-within):not(.vv-invoice-modal-backdrop *) {
-    background: var(--color-brand-50);
+  .vv-workspace tbody tr:not(.vv-invoice-modal-backdrop *) {
+    transition: background-color 140ms var(--standard-ease);
   }
-  .vv-workspace :is(.text-brand-700,.text-brand-600):not(.text-white) { color: var(--color-accent); }
+  .vv-workspace tbody tr:is(:hover, :focus-within):not(.vv-invoice-modal-backdrop *) {
+    background: color-mix(in srgb, var(--vv-sage-soft) 58%, transparent);
+  }
+  html.dark .vv-workspace tbody tr:is(:hover, :focus-within):not(.vv-invoice-modal-backdrop *) {
+    background: color-mix(in srgb, var(--color-brand-50) 65%, transparent);
+  }
+  .vv-workspace :is(.text-brand-700, .text-brand-600):not(.text-white) {
+    color: var(--color-primary);
+  }
+  html.dark .vv-workspace :is(.text-brand-700, .text-brand-600):not(.text-white) {
+    color: var(--color-accent);
+  }
+
   .vv-workspace dialog.vv-dialog {
     margin: auto;
     max-height: 92dvh;
-    width: min(94vw,100%);
+    width: min(94vw, 100%);
     overflow-y: auto;
     overscroll-behavior: contain;
     color: var(--color-ink);
     background: var(--color-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-2xl);
     box-shadow: var(--shadow-prompt);
   }
-  .vv-dialog::backdrop, .vv-drawer::backdrop { background: var(--scrim); }
+  .vv-dialog::backdrop,
+  .vv-drawer::backdrop {
+    background: var(--scrim);
+    backdrop-filter: blur(6px);
+  }
   .vv-workspace dialog.vv-drawer {
     position: fixed;
     margin: 0 0 0 auto;
     max-height: none;
-    max-width: min(100vw,42rem);
+    max-width: min(100vw, 40rem);
     width: 100%;
     height: 100dvh;
     padding: 0;
     color: var(--color-ink);
     background: var(--color-surface);
-    box-shadow: var(--shadow-elevated);
+    border-left: 1px solid var(--color-border);
+    box-shadow: var(--shadow-prompt);
   }
-  .vv-drawer[open] { display: flex; flex-direction: column; }
+  .vv-drawer[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .vv-workspace dialog.vv-dialog[open] {
+      animation: vv-dialog-in var(--duration-modal) var(--flow-ease);
+    }
+    .vv-workspace dialog.vv-drawer[open] {
+      animation: vv-drawer-in var(--duration-drawer) var(--flow-ease);
+    }
+    @keyframes vv-dialog-in {
+      from { opacity: 0; transform: scale(0.98) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes vv-drawer-in {
+      from { opacity: 0; transform: translateX(24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  }
+
   @media (max-width: 40rem) {
-    .vv-workspace :is(button,a.inline-flex):not(.vv-invoice-modal-backdrop *) { min-height: 44px; }
-    .vv-workspace :is(input,select,textarea):not([type=checkbox],[type=radio],[type=hidden],[type=range]) { min-height: 44px; font-size: 1rem; }
-    .vv-workspace :is(form,dialog) .flex.justify-end { flex-wrap: wrap; }
+    .vv-workspace :is(button, a.inline-flex):not(.vv-invoice-modal-backdrop *) {
+      min-height: 44px;
+    }
+    .vv-workspace :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="hidden"], [type="range"]) {
+      min-height: 44px;
+      font-size: 1rem;
+    }
+    .vv-workspace :is(form, dialog) .flex.justify-end {
+      flex-wrap: wrap;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
-    .vv-workspace *, .vv-invoice-modal-backdrop * {
+    .vv-workspace *,
+    .vv-invoice-modal-backdrop * {
       transition-duration: 0s !important;
-      animation-duration: .01ms !important;
+      animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
     }
   }

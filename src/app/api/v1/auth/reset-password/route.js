@@ -1,7 +1,12 @@
 import { apiError, apiSuccess } from "@/lib/auth/session";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { confirmFirebasePasswordReset } from "@/lib/firebase/authRest";
 
 export async function POST(request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`auth:reset:${ip}`, { maxRequests: 5, windowMs: 15 * 60_000 });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
+
   let body;
   try {
     body = await request.json();

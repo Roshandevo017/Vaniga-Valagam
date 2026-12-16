@@ -602,7 +602,7 @@ export default function StoreCategoriesTab({ permissions, onShopUpdated }) {
             {filteredCategories.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-ink-muted">
-                  No categories found. Click "+ New Category" to create one.
+                  No categories found. Click &quot;+ New Category&quot; to create one.
                 </td>
               </tr>
             ) : (
@@ -769,7 +769,7 @@ export default function StoreCategoriesTab({ permissions, onShopUpdated }) {
           onDismiss={() => setDeleteTarget(null)}
           className="m-auto w-full max-w-md rounded-2xl border border-border bg-surface p-6 text-ink shadow-xl backdrop:bg-black/50"
         >
-          <h3 className="text-base font-semibold text-ink">Delete "{deleteTarget.name}"?</h3>
+          <h3 className="text-base font-semibold text-ink">Delete &quot;{deleteTarget.name}&quot;?</h3>
           <p className="mt-2 text-xs text-ink-muted">
             This will permanently delete the category from Product Management and your storefront.
           </p>

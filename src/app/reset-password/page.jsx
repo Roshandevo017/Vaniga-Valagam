@@ -80,7 +80,7 @@ function ResetPasswordForm() {
               required
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              className="mt-1.5"
+              className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
             />
           </div>
         ) : null}
@@ -101,6 +101,7 @@ function ResetPasswordForm() {
               required
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
+              className="w-full px-3.5 py-2.5 pr-12 text-sm"
             />
             <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
           </div>
@@ -121,7 +122,7 @@ function ResetPasswordForm() {
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="mt-1.5"
+            className="mt-1.5 w-full px-3.5 py-2.5 text-sm"
           />
         </div>
 
@@ -129,14 +130,15 @@ function ResetPasswordForm() {
           type="submit"
           variant="primary"
           size="lg"
-          disabled={submitting}
+          loading={submitting}
+          loadingText={t("common.saving")}
           className="w-full"
         >
-          {submitting ? t("common.saving") : t("landing.access.update")}
+          {t("landing.access.update")}
         </Button>
 
         <p className="pt-2 text-center text-sm text-ink-muted">
-          <Link href="/login" className="font-semibold text-accent hover:underline">
+          <Link href="/login" className="font-semibold text-primary hover:underline">
             {t("authentication.backToLogin")}
           </Link>
         </p>

@@ -721,7 +721,7 @@ export default function StorePagesTab({
           onDismiss={() => setDeleteTarget(null)}
           className="m-auto w-full max-w-md rounded-2xl border border-border bg-surface p-6 text-ink shadow-xl backdrop:bg-black/50"
         >
-          <h3 className="text-base font-semibold text-ink">Delete "{deleteTarget.title}"?</h3>
+          <h3 className="text-base font-semibold text-ink">Delete &quot;{deleteTarget.title}&quot;?</h3>
           <p className="mt-2 text-xs text-ink-muted">
             This will permanently remove the page from your store. Any links to{" "}
             <code className="font-mono">/shop/{shop.slug}/pages/{deleteTarget.slug}</code> will no longer work.

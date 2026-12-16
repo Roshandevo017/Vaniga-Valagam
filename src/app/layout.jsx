@@ -1,3 +1,6 @@
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/jetbrains-mono";
+import { Geist, Geist_Mono, Manrope } from "next/font/google";
 import localFont from "next/font/local";
 import {
   DEFAULT_LANGUAGE,
@@ -11,7 +14,30 @@ import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { LanguageProvider } from "@/components/providers/LanguageProvider";
 import { FlashNotificationProvider } from "@/components/providers/FlashNotificationProvider";
 import { AuthProvider } from "@/components/providers/AuthProvider";
+import { RouteProgressBar } from "@/components/ui/RouteProgressBar";
+import { BackToTop } from "@/components/ui/BackToTop";
 import "./globals.css";
+
+const manrope = Manrope({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-manrope",
+  display: "swap",
+});
+
+const geist = Geist({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-geist",
+  display: "swap",
+});
+
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-geist-mono",
+  display: "swap",
+});
 
 const notoMalayalam = localFont({
   src: [
@@ -41,9 +67,9 @@ const notoMalayalam = localFont({
 });
 
 export const metadata = {
-  title: "Vaniga Valagam | Multi-Tenant SaaS CRM & Retail Management",
+  title: "Vaniga Valagam | Emerald Spatial Commerce & Enterprise Operating System",
   description:
-    "Manage your entire retail business in one creative, unified workspace—POS billing, branch inventory, customer CRM, suppliers, employees, and analytics.",
+    "Unified enterprise retail operating system: high-speed POS billing, multi-branch inventory, CRM, GST compliance, and integrated luxury online storefront.",
 };
 
 const PRE_HYDRATION_THEME_SCRIPT = `
@@ -66,17 +92,21 @@ export default function RootLayout({ children }) {
     <html
       lang={DEFAULT_LANGUAGE}
       suppressHydrationWarning
-      className={notoMalayalam.variable}
+      className={`${manrope.variable} ${geist.variable} ${geistMono.variable} ${notoMalayalam.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_HYDRATION_THEME_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-background text-ink antialiased">
+      <body className="min-h-screen bg-background text-ink antialiased selection:bg-sage selection:text-forest">
         <ThemeProvider>
           <LanguageProvider>
             <FlashNotificationProvider>
               <AuthProvider>
-                <MotionProvider>{children}</MotionProvider>
+                <MotionProvider>
+                  <RouteProgressBar />
+                  {children}
+                  <BackToTop />
+                </MotionProvider>
               </AuthProvider>
             </FlashNotificationProvider>
           </LanguageProvider>

@@ -194,7 +194,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
           <button
             type="button"
             onClick={() => onNavigateTab("configuration")}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700"
+            className="px-4 py-2 text-sm font-medium text-on-primary bg-primary rounded-control hover:bg-primary-hover"
           >
             Go to Store Configuration
           </button>
@@ -214,7 +214,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700"
+            className="px-4 py-2 text-sm font-medium text-on-primary bg-primary rounded-control hover:bg-primary-hover"
           >
             {showCreate ? "Close Form" : "+ New Enquiry"}
           </button>
@@ -231,7 +231,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
         </div>
         <div className="p-4 bg-white border border-gray-200 rounded-lg">
           <div className="text-xs text-gray-500">New</div>
-          <div className="text-2xl font-semibold text-blue-600">{summary.newCount}</div>
+          <div className="text-2xl font-semibold text-primary">{summary.newCount}</div>
         </div>
         <div className="p-4 bg-white border border-gray-200 rounded-lg">
           <div className="text-xs text-gray-500">In Progress</div>
@@ -334,7 +334,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+              className="px-4 py-2 text-sm font-medium text-on-primary bg-primary rounded-control hover:bg-primary-hover disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save Enquiry"}
             </button>
@@ -377,7 +377,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
                   type="button"
                   onClick={() => setSelectedId(item.id)}
                   className={`w-full text-left p-4 hover:bg-gray-50 transition ${
-                    selectedId === item.id ? "bg-indigo-50/60" : ""
+                    selectedId === item.id ? "bg-brand-50/70" : ""
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -389,7 +389,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
                     </span>
                   </div>
                   <div className="mt-1 text-xs text-gray-500 flex flex-wrap gap-2">
-                    <span className="font-medium text-indigo-600">{item.type}</span>
+                    <span className="font-medium text-primary">{item.type}</span>
                     {item.productName && <span>• {item.productName}</span>}
                     {item.assignedToName && <span>• Assigned: {item.assignedToName}</span>}
                     {item.followUpDate && <span>• Follow-up: {item.followUpDate}</span>}
@@ -509,7 +509,7 @@ export default function StoreEnquiriesTab({ permissions, onNavigateTab }) {
                       type="button"
                       disabled={saving}
                       onClick={handleUpdate}
-                      className="w-full px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-md hover:bg-indigo-700 disabled:opacity-50"
+                      className="w-full px-4 py-2 text-sm font-medium text-on-primary bg-primary rounded-control hover:bg-primary-hover disabled:opacity-50"
                     >
                       {saving ? "Saving..." : "Save Changes"}
                     </button>

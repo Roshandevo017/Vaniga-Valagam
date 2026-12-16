@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { CardSkeleton, InlineLoadingBar, Spinner, TableSkeleton } from "@/components/ui/LoadingState";
+import { ChartCard, MultiSeriesBarChart } from "@/components/ui/Charts";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 const GST_NAV_ITEMS = [
@@ -388,6 +389,46 @@ export function GstHubClient({ initialSection = "overview" }) {
               </p>
             </div>
           </div>
+
+          {/* GST Visual Tax Breakdown */}
+          {(initialSection === "overview" || initialSection === "reports") ? (
+            <ChartCard
+              title="Output Tax vs. Input Tax Credit (ITC) vs. Net Payable"
+              subtitle="CGST, SGST, and IGST position across selected branches and GSTINs"
+              height={240}
+            >
+              <MultiSeriesBarChart
+                data={[
+                  {
+                    label: "CGST",
+                    output: Number(out.cgstAmount || 0),
+                    itc: Number(itc.eligibleCgst || 0),
+                    payable: Number(net3b.cgstPayable || 0),
+                  },
+                  {
+                    label: "SGST",
+                    output: Number(out.sgstAmount || 0),
+                    itc: Number(itc.eligibleSgst || 0),
+                    payable: Number(net3b.sgstPayable || 0),
+                  },
+                  {
+                    label: "IGST",
+                    output: Number(out.igstAmount || 0),
+                    itc: Number(itc.eligibleIgst || 0),
+                    payable: Number(net3b.igstPayable || 0),
+                  },
+                ]}
+                xKey="label"
+                series={[
+                  { key: "output", name: "Output Tax", color: "#236B50" },
+                  { key: "itc", name: "Eligible ITC", color: "#A7BDAA" },
+                  { key: "payable", name: "Net Cash Payable", color: "#E5A64B" },
+                ]}
+                valueFormatter={(v) => `₹${formatDecimal(Number(v || 0))}`}
+                height={240}
+              />
+            </ChartCard>
+          ) : null}
 
           {/* Registrations & Branch Mappings */}
           {(initialSection === "overview" || initialSection === "registrations") ? (

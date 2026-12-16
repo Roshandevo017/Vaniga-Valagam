@@ -36,7 +36,7 @@ export async function GET(_request, { params }) {
   const data = await query(
     `query GetStoreCustomerProfile($id: UUID!, $businessId: UUID!) {
       customers(where: { id: { eq: $id }, businessId: { eq: $businessId }, isActive: { eq: true } }, limit: 1) {
-        id fullName email phone addressLine1 addressLine2 city state postalCode country
+        id fullName email phone addressLine1 city state postalCode
       }
     }`,
     { id: matched.id, businessId }
@@ -73,11 +73,9 @@ export async function PATCH(request, { params }) {
   const fullName = String(body.fullName || "").trim().slice(0, 120);
   const phone = String(body.phone || "").trim().slice(0, 30);
   const addressLine1 = String(body.addressLine1 || "").trim().slice(0, 200);
-  const addressLine2 = String(body.addressLine2 || "").trim().slice(0, 200);
   const city = String(body.city || "").trim().slice(0, 80);
   const state = String(body.state || "").trim().slice(0, 80);
   const postalCode = String(body.postalCode || "").trim().slice(0, 20);
-  const country = String(body.country || "India").trim().slice(0, 80);
 
   if (!fullName) {
     return NextResponse.json({ error: "Full name is required" }, { status: 400 });
@@ -94,11 +92,9 @@ export async function PATCH(request, { params }) {
         $fullName: String!,
         $phone: String!,
         $addressLine1: String!,
-        $addressLine2: String!,
         $city: String!,
         $state: String!,
-        $postalCode: String!,
-        $country: String!
+        $postalCode: String!
       ) {
         customer_updateMany(
           where: { id: { eq: $id }, businessId: { eq: $businessId } },
@@ -106,11 +102,9 @@ export async function PATCH(request, { params }) {
             fullName: $fullName,
             phone: $phone,
             addressLine1: $addressLine1,
-            addressLine2: $addressLine2,
             city: $city,
             state: $state,
             postalCode: $postalCode,
-            country: $country,
             updatedAt_expr: "request.time"
           }
         )
@@ -121,11 +115,9 @@ export async function PATCH(request, { params }) {
         fullName,
         phone,
         addressLine1,
-        addressLine2,
         city,
         state,
         postalCode,
-        country,
       }
     );
   } else {
@@ -137,11 +129,9 @@ export async function PATCH(request, { params }) {
         $email: String!,
         $phone: String!,
         $addressLine1: String!,
-        $addressLine2: String!,
         $city: String!,
         $state: String!,
-        $postalCode: String!,
-        $country: String!
+        $postalCode: String!
       ) {
         customer_insert(data: {
           businessId: $businessId,
@@ -150,11 +140,9 @@ export async function PATCH(request, { params }) {
           email: $email,
           phone: $phone,
           addressLine1: $addressLine1,
-          addressLine2: $addressLine2,
           city: $city,
           state: $state,
           postalCode: $postalCode,
-          country: $country,
           isActive: true
         })
       }`,
@@ -165,7 +153,6 @@ export async function PATCH(request, { params }) {
         email: session.user.email || "",
         phone,
         addressLine1,
-        addressLine2,
         city,
         state,
         postalCode,

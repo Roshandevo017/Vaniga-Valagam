@@ -66,7 +66,7 @@ export function normalizeStoreOffers(rawOffers) {
     .sort((a, b) => a.priority - b.priority);
 }
 
-export function validateOfferPayload(input) {
+export function validateShopOfferPayload(input) {
   const fieldErrors = {};
   const title = cleanText(input?.title || "", 120);
   const description = cleanText(input?.description || "", 240);
@@ -242,3 +242,5 @@ export function evaluateStorefrontOffers({
     stackableWithCoupons: bestOffer ? Boolean(bestOffer.stackableWithCoupons) : true,
   };
 }
+
+export const validateOfferPayload = validateShopOfferPayload;

@@ -47,8 +47,8 @@ export default function ShopNavigation({ labels, active, onSelect, orders }) {
     onSelect(id);
   }
 
-  const style = selected => "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-400 lg:px-4 " +
-    (selected ? "bg-blue-600 text-white shadow-sm hover:bg-blue-700" : "text-ink hover:bg-black/5 dark:hover:bg-white/10");
+  const style = selected => "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary lg:px-4 " +
+    (selected ? "bg-primary text-on-primary shadow-sm hover:bg-primary-hover" : "text-ink hover:bg-surface-muted");
 
   return (
     <nav ref={root} aria-label="Online Shop" className="relative min-w-0" onKeyDown={event => {
@@ -88,7 +88,7 @@ export default function ShopNavigation({ labels, active, onSelect, orders }) {
               <h3 className="mb-2 px-3 pt-2 text-[11px] font-bold uppercase tracking-widest text-ink-muted">{title}</h3>
               {ids.map(id => (
                 <button key={id} type="button" aria-current={active === id ? "page" : undefined}
-                  className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-ink hover:bg-background aria-[current=page]:bg-blue-50 aria-[current=page]:text-blue-700 dark:aria-[current=page]:bg-blue-950 dark:aria-[current=page]:text-blue-200"
+                  className="block min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-ink hover:bg-background aria-[current=page]:bg-brand-50 aria-[current=page]:text-primary"
                   onClick={() => choose(id)}>{labels[id]}</button>
               ))}
             </section>

@@ -89,7 +89,7 @@ function StoreLink({ store }) {
     }
   }
 
-  const iconStyle = "inline-flex size-10 items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:border-blue-300 hover:text-blue-600";
+  const iconStyle = "inline-flex size-10 items-center justify-center rounded-lg border border-border bg-surface text-ink-muted hover:border-primary/40 hover:text-primary";
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
       <code className="break-all rounded-md bg-background px-2 py-1 text-xs text-ink">{path}</code>
@@ -269,7 +269,7 @@ export default function StorefrontDashboardTab({ onNavigateTab }) {
               href={`/shop/${storeStatus.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700 sm:w-auto"
+              className="inline-flex min-h-11 w-full items-center justify-center whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-semibold text-on-primary hover:bg-primary-hover sm:w-auto"
             >
               Open Live Storefront
             </Link>

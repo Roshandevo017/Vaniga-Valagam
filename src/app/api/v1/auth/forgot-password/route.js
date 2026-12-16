@@ -5,10 +5,15 @@ import {
   normalizePhone,
 } from "@/lib/auth/config";
 import { apiError, apiSuccess } from "@/lib/auth/session";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { findUserProfileByPhone } from "@/lib/auth/store";
 import { sendFirebasePasswordReset } from "@/lib/firebase/authRest";
 
 export async function POST(request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`auth:forgot:${ip}`, { maxRequests: 5, windowMs: 15 * 60_000 });
+  if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
+
   let body;
   try {
     body = await request.json();

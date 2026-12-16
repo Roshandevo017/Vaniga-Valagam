@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Container } from "@/components/ui/Container";
+import { PublicFrame } from "@/components/storefront/PublicFrame";
+import { Activity, ArrowLeft, Database, RefreshCw } from "lucide-react";
 
 export default function DataConnectCheckPage() {
   const [slug, setSlug] = useState("test-retail-alpha");
@@ -48,75 +49,63 @@ export default function DataConnectCheckPage() {
   };
 
   return (
-    <div className="min-h-screen bg-surface-muted py-14">
-      <Container>
-        <div className="mx-auto max-w-2xl rounded-[var(--radius-xl)] border border-border bg-surface p-6 shadow-[var(--shadow-card)] sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge tone="aqua">Firebase Data Connect Check</Badge>
-            <Link
-              href="/"
-              className="text-xs font-semibold text-ink-muted hover:text-brand-700"
-            >
-              &larr; Home
-            </Link>
-          </div>
-
-          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-ink">
-            Local PostgreSQL / Data Connect Query Test
-          </h1>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            Executes the generated <code className="font-mono text-xs">getBusinessBySlug</code>{" "}
-            query via Next.js Route Handler against the local Data Connect emulator.
-          </p>
-
-          <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <input
-              type="text"
-              aria-label="Business slug"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              placeholder="Enter business slug (e.g. test-retail-alpha)"
-              className="flex-1 rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-            />
-            <Button type="submit" variant="primary" size="md">
-              {loading ? "Querying..." : "Run Query"}
-            </Button>
-          </form>
-
-          <div className="mt-6">
-            {loading ? (
-              <div
-                role="status"
-                className="rounded-2xl border border-border bg-surface-muted p-4 text-sm font-medium text-ink-muted"
-              >
-                Loading Data Connect query result...
-              </div>
-            ) : error ? (
-              <div
-                role="alert"
-                className="rounded-2xl border border-coral-100 bg-coral-50 p-4 text-sm font-semibold text-coral-600"
-              >
-                {error}
-              </div>
-            ) : result ? (
-              <div className="rounded-2xl border border-emerald-200 bg-success-50/70 p-4">
-                <p className="text-xs font-bold tracking-wider text-success-600 uppercase">
-                  Connected &middot; Query Succeeded
-                </p>
-                {result.business ? (
-                  <pre className="mt-3 overflow-x-auto rounded-xl bg-surface p-3.5 font-mono text-xs text-ink border border-border">
-                    {JSON.stringify(result.business, null, 2)}
-                  </pre>
-                ) : (
-                  <p className="mt-2 text-sm text-ink-muted">
-                    Query executed cleanly, but no business matched slug &ldquo;{slug}&rdquo;.
-                  </p>
-                )}
-              </div>
-            ) : null}
-          </div>
+    <PublicFrame>
+      <div className="mx-auto w-full max-w-2xl rounded-[24px] border border-border bg-surface p-6 shadow-elevated sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge tone="emerald">
+            <Database className="size-3.5" aria-hidden="true" />
+            Firebase Data Connect Diagnostics
+          </Badge>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-primary"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            Home
+          </Link>
         </div>
-      </Container>
-    </div>
+
+        <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          Data Connect Query Health Check
+        </h1>
+        <p className="mt-1.5 text-sm text-ink-muted">
+          Executes the generated <code className="rounded bg-porcelain px-1.5 py-0.5 font-mono text-xs">getBusinessBySlug</code>{" "}
+          query via Next.js Route Handler.
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <input
+            type="text"
+            aria-label="Business slug"
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            placeholder="Enter business slug (e.g. test-retail-alpha)"
+            className="min-h-11 flex-1 px-3.5 py-2.5 text-sm"
+          />
+          <Button type="submit" loading={loading} size="md">
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Run Query
+          </Button>
+        </form>
+
+        <div className="mt-6 rounded-2xl border border-border bg-porcelain p-4">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-ink-muted">
+            <Activity className="size-3.5 text-primary" aria-hidden="true" />
+            Query Response
+          </div>
+          {loading ? (
+            <p className="mt-3 text-xs text-ink-muted">Executing health query...</p>
+          ) : error ? (
+            <p role="alert" className="mt-3 rounded-lg bg-danger-50 p-3 text-xs font-medium text-danger">
+              {error}
+            </p>
+          ) : (
+            <pre className="mt-3 max-h-80 overflow-auto rounded-lg border border-border bg-surface p-3 font-mono text-xs text-ink">
+              {JSON.stringify(result, null, 2)}
+            </pre>
+          )}
+        </div>
+      </div>
+    </PublicFrame>
   );
 }

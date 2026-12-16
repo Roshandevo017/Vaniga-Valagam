@@ -1,4 +1,5 @@
 import { apiError, apiSuccess } from "@/lib/auth/session";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { validatePublicCoupon } from "@/lib/shop/public-service";
 
 export async function POST(request, context) {
@@ -11,6 +12,9 @@ export async function POST(request, context) {
 
   try {
     const { businessSlug } = await context.params;
+    const ip = getClientIp(request);
+    const rl = checkRateLimit(`pub:coupon:${businessSlug}:${ip}`, { maxRequests: 30, windowMs: 60_000 });
+    if (!rl.allowed) return rateLimitExceededResponse(rl.retryAfterSeconds);
     const result = await validatePublicCoupon(businessSlug, body);
     if (!result.ok) {
       return apiError("INVALID_COUPON", result.error, result.status || 422);

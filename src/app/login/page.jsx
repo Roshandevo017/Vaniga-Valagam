@@ -144,7 +144,7 @@ function LoginForm() {
                 setFieldErrors((prev) => ({ ...prev, identifier: "" }));
               }
             }}
-            className={`mt-1.5 ${getInvalidFieldClass(Boolean(fieldErrors.identifier))}`}
+            className={`mt-1.5 w-full px-3.5 py-2.5 text-sm ${getInvalidFieldClass(Boolean(fieldErrors.identifier))}`}
           />
           <InlineFieldError id="login-identifier-error" error={fieldErrors.identifier} />
         </div>
@@ -159,7 +159,7 @@ function LoginForm() {
             </label>
             <Link
               href="/forgot-password"
-              className="text-xs font-semibold text-accent hover:underline"
+              className="text-xs font-semibold text-primary hover:underline"
             >
               {t("authentication.forgotPassword")}
             </Link>
@@ -181,7 +181,7 @@ function LoginForm() {
                   setFieldErrors((prev) => ({ ...prev, password: "" }));
                 }
               }}
-              className={`${getInvalidFieldClass(Boolean(fieldErrors.password))}`}
+              className={`w-full px-3.5 py-2.5 pr-12 text-sm ${getInvalidFieldClass(Boolean(fieldErrors.password))}`}
             />
             <PasswordToggle visible={showPassword} onToggle={() => setShowPassword(value => !value)} />
           </div>
@@ -192,15 +192,16 @@ function LoginForm() {
           type="submit"
           variant="primary"
           size="lg"
-          disabled={submitting}
+          loading={submitting}
+          loadingText={t("authentication.signingIn")}
           className="w-full"
         >
-          {submitting ? t("authentication.signingIn") : t("authentication.signIn")}
+          {t("authentication.signIn")}
         </Button>
 
         <p className="pt-2 text-center text-sm text-ink-muted">
           {t("authentication.noAccount")}{" "}
-          <Link href="/register" className="font-semibold text-accent hover:underline">
+          <Link href="/register" className="font-semibold text-primary hover:underline">
             {t("authentication.createAccount")}
           </Link>
         </p>

@@ -517,7 +517,7 @@ export default function StoreOffersTab({ permissions, onNavigateTab }) {
             {offers.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-ink-muted">
-                  No storefront offers created yet. Click "+ New Offer" to create one.
+                  No storefront offers created yet. Click &quot;+ New Offer&quot; to create one.
                 </td>
               </tr>
             ) : (
@@ -592,7 +592,7 @@ export default function StoreOffersTab({ permissions, onNavigateTab }) {
           onDismiss={() => setDeleteTarget(null)}
           className="m-auto w-full max-w-md rounded-2xl border border-border bg-surface p-6 text-ink shadow-xl backdrop:bg-black/50"
         >
-          <h3 className="text-base font-semibold text-ink">Delete "{deleteTarget.title}"?</h3>
+          <h3 className="text-base font-semibold text-ink">Delete &quot;{deleteTarget.title}&quot;?</h3>
           <p className="mt-2 text-xs text-ink-muted">
             This offer will be removed from your storefront promotions.
           </p>

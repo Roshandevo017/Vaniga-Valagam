@@ -11,10 +11,20 @@ html {
 body {
   background-color: var(--color-background);
   color: var(--color-ink);
-  font: 500 1rem/1.3 var(--font-sans);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @layer base {
@@ -24,16 +34,25 @@ body {
     background-color: var(--color-surface);
     border: 1px solid var(--color-control-border);
     border-radius: var(--radius-control);
-    transition: border-color var(--control-duration), background-color var(--control-duration);
+    transition: border-color var(--control-duration) var(--flow-ease),
+      box-shadow var(--control-duration) var(--flow-ease),
+      background-color var(--control-duration) var(--flow-ease);
+  }
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select, textarea):focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-focus);
   }
   :where(input, textarea)::placeholder { color: var(--color-ink-subtle); }
   :where(input, select, textarea):disabled {
     background-color: var(--color-disabled);
     color: var(--color-on-disabled);
   }
-  :where(input, select, textarea)[aria-invalid="true"] { border-color: var(--color-danger); }
+  :where(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
   :where(input, progress) { accent-color: var(--color-primary); }
-  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; }
+  :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   select option { background: var(--color-elevated); color: var(--color-ink); }
 }
 
@@ -48,6 +67,7 @@ html[lang="ml"] body {
 html[lang="ml"] h1,
 html[lang="ml"] h2,
 html[lang="ml"] h3 {
+  font-family: var(--font-malayalam), var(--font-display);
   line-height: 1.3;
   letter-spacing: -0.01em;
 }
@@ -59,13 +79,95 @@ html[lang="ml"] td {
 }
 
 ::selection {
-  background-color: var(--color-brand-100);
-  color: var(--color-brand-900);
+  background-color: var(--vv-sage-soft);
+  color: var(--vv-forest-950);
 }
 
-/* Older callers retain their utility names until their phase. */
-.bg-canva-gradient, .bg-canva-warm { background: var(--color-primary); }
-.text-canva-gradient { color: var(--color-accent); }
+/* =========================================================
+   2027 EMERALD SPATIAL COMMERCE — SELECTIVE GLASS & SURFACE
+   ========================================================= */
+
+/* Light Frosted Glass: Floating navigation, popovers, hero badges */
+.vv-glass,
+.vv-glass-light {
+  background: var(--glass-light-bg);
+  border: 1px solid var(--glass-light-border);
+  box-shadow: var(--shadow-floating);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-glass,
+  .vv-glass-light {
+    backdrop-filter: blur(16px) saturate(140%);
+    -webkit-backdrop-filter: blur(16px) saturate(140%);
+  }
+}
+
+/* Premium Floating Glass: Command palette, sticky navigation, overlays */
+.vv-glass-porcelain {
+  background: var(--glass-porcelain-bg);
+  border: 1px solid var(--glass-porcelain-border);
+  box-shadow: var(--shadow-prompt);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-glass-porcelain {
+    backdrop-filter: blur(24px) saturate(140%);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+  }
+}
+
+/* Dark Forest Glass: Expressive overlays on deep forest backgrounds */
+.vv-glass-forest {
+  background: var(--glass-forest-bg);
+  border: 1px solid var(--glass-forest-border);
+  color: #faf9f6;
+  box-shadow: 0 18px 42px -10px rgba(6, 20, 16, 0.45);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-glass-forest {
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+  }
+}
+
+/* Expressive Marketing Surfaces ONLY (never on operational tables/POS) */
+.vv-mesh-sage {
+  background-color: var(--color-ivory);
+  background-image:
+    radial-gradient(62% 54% at 14% 12%, rgba(203, 232, 139, 0.24), transparent 70%),
+    radial-gradient(54% 48% at 88% 18%, rgba(35, 107, 80, 0.12), transparent 68%),
+    radial-gradient(48% 52% at 64% 88%, rgba(167, 189, 170, 0.22), transparent 72%);
+}
+
+html.dark .vv-mesh-sage {
+  background-color: var(--color-background);
+  background-image:
+    radial-gradient(62% 54% at 14% 12%, rgba(203, 232, 139, 0.08), transparent 70%),
+    radial-gradient(54% 48% at 88% 18%, rgba(35, 107, 80, 0.22), transparent 68%),
+    radial-gradient(48% 52% at 64% 88%, rgba(18, 76, 60, 0.22), transparent 72%);
+}
+
+.vv-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.032'/%3E%3C/svg%3E");
+}
+
+.vv-editorial-accent {
+  color: var(--vv-emerald);
+}
+
+html.dark .vv-editorial-accent {
+  color: var(--vv-lime);
+}
+
+.vv-hero-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-border) 50%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-border) 50%, transparent) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
 .sidebar-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
@@ -76,7 +178,7 @@ html[lang="ml"] td {
   :where(button, a, select, input, textarea, [role="button"]) { transition: none !important; }
 }
 
-/* Theme-aware overrides for legacy hardcoded light utilities in Dark Mode */
+/* Theme-aware overrides for legacy utility classes in Dark Mode */
 .dark .bg-white {
   background-color: var(--color-surface);
 }
@@ -108,9 +210,7 @@ html[lang="ml"] td {
   color: var(--color-ink-muted);
 }
 .dark .text-slate-500,
-.dark .text-gray-500 {
-  color: var(--color-ink-subtle);
-}
+.dark .text-gray-500,
 .dark .text-slate-400,
 .dark .text-gray-400 {
   color: var(--color-ink-subtle);
@@ -124,105 +224,66 @@ html[lang="ml"] td {
   border-color: var(--color-border-strong);
 }
 
-.dark .bg-emerald-50, .dark .bg-sky-50 { background-color: var(--color-brand-50); }
+.dark .bg-emerald-50, .dark .bg-sky-50, .dark .bg-blue-50 { background-color: var(--color-brand-50); }
 .dark .bg-amber-50 { background-color: var(--color-warning-50); }
-.dark .bg-red-50 { background-color: var(--color-danger-50); }
+.dark .bg-red-50, .dark .bg-rose-50 { background-color: var(--color-danger-50); }
 .dark :is(.text-emerald-700,.text-emerald-800,.text-emerald-950,.text-sky-900,.text-sky-950,
-  .text-brand-600,.text-brand-700,.text-brand-500) { color: var(--color-accent); }
+  .text-blue-700,.text-blue-600,.text-brand-600,.text-brand-700,.text-brand-500) { color: var(--color-accent); }
 .dark :is(.text-amber-700,.text-amber-800,.text-amber-900,.text-amber-950) { color: var(--color-warning); }
-.dark :is(.text-red-700,.text-red-800,.text-red-950) { color: var(--color-danger); }
+.dark :is(.text-red-700,.text-red-800,.text-red-950,.text-rose-700) { color: var(--color-danger); }
 
 @keyframes vv-flash-enter {
-  0% {
-    opacity: 0;
-    transform: translate3d(20px, 0, 0) scale(0.94);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
+  0% { opacity: 0; transform: translate3d(20px, 0, 0) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes vv-flash-exit {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(16px, 0, 0) scale(0.96);
-  }
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(16px, 0, 0) scale(0.96); }
 }
 
 @keyframes vv-flash-progress {
-  0% {
-    transform: scaleX(1);
-  }
-  100% {
-    transform: scaleX(0);
-  }
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
 }
 
 @keyframes vv-flash-ring-draw {
-  0% {
-    stroke-dashoffset: 88;
-    opacity: 0.35;
-  }
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
+  0% { stroke-dashoffset: 88; opacity: 0.35; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
 }
 
 @keyframes vv-flash-bloom {
-  0% {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  55% {
-    opacity: 0.9;
-    transform: scale(1.18);
-  }
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
+  0% { opacity: 0; transform: scale(0.6); }
+  55% { opacity: 0.9; transform: scale(1.18); }
+  100% { opacity: 0.55; transform: scale(1); }
 }
 
 @keyframes vv-flash-shimmer {
-  0% {
-    transform: translate3d(-100%, 0, 0);
-  }
-  100% {
-    transform: translate3d(100%, 0, 0);
-  }
+  0% { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
 }
 
 @keyframes vv-skeleton-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 @keyframes vv-flash-crossfade {
-  0% {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
+  0% { opacity: 0; transform: scale(0.96); }
+  100% { opacity: 1; transform: scale(1); }
 }
 
 .vv-flash-glass {
-  background: var(--color-elevated);
+  background: var(--glass-porcelain-bg);
   box-shadow: var(--shadow-elevated);
 }
-.vv-flash-glass-paused { border-color: var(--color-accent); }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-flash-glass {
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+}
+.vv-flash-glass-paused { border-color: var(--color-primary); }
 
 .vv-flash-enter {
   animation: vv-flash-enter var(--control-duration) var(--flow-ease) forwards;
@@ -257,14 +318,15 @@ html[lang="ml"] td {
 .vv-skeleton {
   position: relative;
   overflow: hidden;
+  background-color: var(--color-surface-muted);
 }
 
 .vv-skeleton::after {
   position: absolute;
   inset: 0;
   content: "";
-  background: linear-gradient(90deg, transparent, var(--color-surface), transparent);
-  animation: vv-skeleton-shimmer 1.5s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-surface) 78%, transparent), transparent);
+  animation: vv-skeleton-shimmer 1.4s ease-in-out infinite;
 }
 
 .vv-flash-crossfade {
@@ -272,42 +334,17 @@ html[lang="ml"] td {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  @keyframes vv-flash-enter-reduced {
-    0% { opacity: 0; }
-    100% { opacity: 1; }
-  }
-  @keyframes vv-flash-exit-reduced {
-    0% { opacity: 1; }
-    100% { opacity: 0; }
-  }
-  .vv-flash-enter {
-    animation: vv-flash-enter-reduced 150ms ease-out forwards;
-  }
-  .vv-flash-exit {
-    animation: vv-flash-exit-reduced 150ms ease-in forwards;
-  }
-  .vv-flash-ring {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-  .vv-flash-bloom {
-    animation: none;
-    opacity: 0.5;
-  }
-  .vv-flash-progress-bar {
-    display: none;
-    animation: none;
-  }
-  .vv-flash-shimmer,
-  .vv-flash-crossfade {
-    animation: none;
-  }
-  .vv-skeleton::after {
-    animation: none;
-  }
+  @keyframes vv-flash-enter-reduced { 0% { opacity: 0; } 100% { opacity: 1; } }
+  @keyframes vv-flash-exit-reduced { 0% { opacity: 1; } 100% { opacity: 0; } }
+  .vv-flash-enter { animation: vv-flash-enter-reduced 150ms ease-out forwards; }
+  .vv-flash-exit { animation: vv-flash-exit-reduced 150ms ease-in forwards; }
+  .vv-flash-ring { animation: none; stroke-dashoffset: 0; }
+  .vv-flash-bloom { animation: none; opacity: 0.5; }
+  .vv-flash-progress-bar { display: none; animation: none; }
+  .vv-flash-shimmer, .vv-flash-crossfade { animation: none; }
+  .vv-skeleton::after { animation: none; }
 }
 
-/* Prevent scroll chaining & preserve touch momentum inside drawers and modals */
 [role="dialog"] .overflow-y-auto,
 .max-h-\[90vh\].overflow-y-auto {
   overscroll-behavior: contain;
@@ -415,87 +452,29 @@ html[lang="ml"] td {
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    color: #111827 !important;
+    color: #18231e !important;
     font-family: Arial, sans-serif !important;
     font-size: 10px !important;
     line-height: 1.2 !important;
   }
 
-  .vv-pos-invoice-header {
-    gap: 8px !important;
-    padding-bottom: 5px !important;
-  }
-
-  .vv-pos-invoice-address-grid {
-    gap: 6px !important;
-    margin-top: 6px !important;
-  }
-
-  .vv-pos-invoice-address-grid > div {
-    padding: 5px !important;
-    border-radius: 0 !important;
-    background: #ffffff !important;
-  }
-
-  .vv-pos-invoice-items {
-    margin-top: 6px !important;
-    overflow: visible !important;
-  }
-
-  .vv-pos-invoice-table {
-    width: 100% !important;
-    table-layout: fixed !important;
-    font-size: 9px !important;
-    line-height: 1.15 !important;
-  }
-
-  .vv-pos-invoice-table th,
-  .vv-pos-invoice-table td {
-    padding: 2px 3px !important;
-    overflow-wrap: anywhere !important;
-  }
-
-  .vv-pos-invoice-table th:nth-child(1),
-  .vv-pos-invoice-table td:nth-child(1) { width: 27%; }
-  .vv-pos-invoice-table th:nth-child(2),
-  .vv-pos-invoice-table td:nth-child(2) { width: 8%; }
-  .vv-pos-invoice-table th:nth-child(3),
-  .vv-pos-invoice-table td:nth-child(3) { width: 5%; }
-  .vv-pos-invoice-table th:nth-child(4),
-  .vv-pos-invoice-table td:nth-child(4) { width: 11%; }
-  .vv-pos-invoice-table th:nth-child(5),
-  .vv-pos-invoice-table td:nth-child(5) { width: 13%; }
-  .vv-pos-invoice-table th:nth-child(6),
-  .vv-pos-invoice-table td:nth-child(6) { width: 8%; }
-  .vv-pos-invoice-table th:nth-child(7),
-  .vv-pos-invoice-table td:nth-child(7) { width: 13%; }
-  .vv-pos-invoice-table th:nth-child(8),
-  .vv-pos-invoice-table td:nth-child(8) { width: 15%; }
-
-  .vv-pos-invoice-table thead {
-    display: table-header-group !important;
-  }
-
-  .vv-pos-invoice-item-row,
-  .vv-pos-invoice-totals,
-  .vv-pos-invoice-sheet footer {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .vv-pos-invoice-totals {
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    gap: 6px !important;
-    margin-top: 6px !important;
-  }
-
-  .vv-pos-invoice-totals > * {
-    padding: 5px !important;
-    border-radius: 0 !important;
-  }
-
-  .vv-pos-invoice-sheet footer {
-    margin-top: 6px !important;
-    padding-top: 4px !important;
-  }
+  .vv-pos-invoice-header { gap: 8px !important; padding-bottom: 5px !important; }
+  .vv-pos-invoice-address-grid { gap: 6px !important; margin-top: 6px !important; }
+  .vv-pos-invoice-address-grid > div { padding: 5px !important; border-radius: 0 !important; background: #ffffff !important; }
+  .vv-pos-invoice-items { margin-top: 6px !important; overflow: visible !important; }
+  .vv-pos-invoice-table { width: 100% !important; table-layout: fixed !important; font-size: 9px !important; line-height: 1.15 !important; }
+  .vv-pos-invoice-table th, .vv-pos-invoice-table td { padding: 2px 3px !important; overflow-wrap: anywhere !important; }
+  .vv-pos-invoice-table th:nth-child(1), .vv-pos-invoice-table td:nth-child(1) { width: 27%; }
+  .vv-pos-invoice-table th:nth-child(2), .vv-pos-invoice-table td:nth-child(2) { width: 8%; }
+  .vv-pos-invoice-table th:nth-child(3), .vv-pos-invoice-table td:nth-child(3) { width: 5%; }
+  .vv-pos-invoice-table th:nth-child(4), .vv-pos-invoice-table td:nth-child(4) { width: 11%; }
+  .vv-pos-invoice-table th:nth-child(5), .vv-pos-invoice-table td:nth-child(5) { width: 13%; }
+  .vv-pos-invoice-table th:nth-child(6), .vv-pos-invoice-table td:nth-child(6) { width: 8%; }
+  .vv-pos-invoice-table th:nth-child(7), .vv-pos-invoice-table td:nth-child(7) { width: 13%; }
+  .vv-pos-invoice-table th:nth-child(8), .vv-pos-invoice-table td:nth-child(8) { width: 15%; }
+  .vv-pos-invoice-table thead { display: table-header-group !important; }
+  .vv-pos-invoice-item-row, .vv-pos-invoice-totals, .vv-pos-invoice-sheet footer { break-inside: avoid !important; page-break-inside: avoid !important; }
+  .vv-pos-invoice-totals { grid-template-columns: minmax(0, 1fr) auto !important; gap: 6px !important; margin-top: 6px !important; }
+  .vv-pos-invoice-totals > * { padding: 5px !important; border-radius: 0 !important; }
+  .vv-pos-invoice-sheet footer { margin-top: 6px !important; padding-top: 4px !important; }
 }

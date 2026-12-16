@@ -1,4 +1,4 @@
-const { createBusinessRef, createBranchRef, updateBranchRef, createUserProfileRef, createRoleRef, createBusinessMembershipRef, createUserRoleRef, updateUserLastLoginRef, registerBusinessOwnerRef, updateBusinessProfileRef, createCustomerRef, updateCustomerRef, createProductCategoryRef, updateProductCategoryRef, createProductRef, updateProductRef, createSupplierRef, updateSupplierRef, createGstRegistrationRef, updateGstRegistrationRef, deleteGstRegistrationRef, dismissPlatformAnnouncementRef, getBusinessBySlugRef, listBranchesByBusinessRef, getBranchByIdRef, getBranchByCodeRef, listMembershipsByBusinessRef, getUserProfileByAuthUidRef, getUserProfileByPhoneRef, listMembershipsByUserRef, listUserRolesByMembershipRef, getSubscriptionByBusinessRef, getBusinessDetailsRef, listCustomersByBusinessRef, getCustomerByIdRef, listProductCategoriesByBusinessRef, listProductsByBusinessRef, getProductByIdRef, listSuppliersByBusinessRef, getSupplierByIdRef, listGstRegistrationsByBusinessRef, listSupportTicketsRef, listSupportTicketsByBusinessRef, listSupportTicketMessagesRef, listPlatformAnnouncementsRef, listAnnouncementDismissalsForUserRef, connectorConfig } = require('../index.cjs.js');
+const { createBusinessRef, createBranchRef, updateBranchRef, createUserProfileRef, createRoleRef, createBusinessMembershipRef, createUserRoleRef, updateUserLastLoginRef, registerBusinessOwnerRef, updateBusinessProfileRef, createCustomerRef, updateCustomerRef, createProductCategoryRef, updateProductCategoryRef, createProductRef, updateProductRef, createSupplierRef, updateSupplierRef, createGstRegistrationRef, updateGstRegistrationRef, deleteGstRegistrationRef, dismissPlatformAnnouncementRef, createOnlineShopRef, updateOnlineShopRef, updateOnlineShopStatusRef, publishProductRef, createInventoryReservationRef, updateInventoryReservationRef, releaseInventoryReservationRef, getBusinessBySlugRef, listBranchesByBusinessRef, getBranchByIdRef, getBranchByCodeRef, listMembershipsByBusinessRef, getUserProfileByAuthUidRef, getUserProfileByPhoneRef, listMembershipsByUserRef, listUserRolesByMembershipRef, getSubscriptionByBusinessRef, getBusinessDetailsRef, listCustomersByBusinessRef, getCustomerByIdRef, listProductCategoriesByBusinessRef, listProductsByBusinessRef, getProductByIdRef, listSuppliersByBusinessRef, getSupplierByIdRef, listGstRegistrationsByBusinessRef, listSupportTicketsRef, listSupportTicketsByBusinessRef, listSupportTicketMessagesRef, listPlatformAnnouncementsRef, listAnnouncementDismissalsForUserRef, getOnlineShopByBusinessRef, getOnlineShopBySlugRef, listPublishedProductsForShopRef, getPublishedProductByIdRef, getInventoryForShopRef, getOnlineOrdersForBusinessRef, getOnlineOrderByIdRef, getInventoryReservationsForOrderRef, connectorConfig } = require('../index.cjs.js');
 const { validateArgs, CallerSdkTypeEnum } = require('firebase/data-connect');
 const { useDataConnectQuery, useDataConnectMutation, validateReactArgs } = require('@tanstack-query-firebase/react/data-connect');
 
@@ -178,6 +178,62 @@ exports.useDismissPlatformAnnouncement = function useDismissPlatformAnnouncement
   return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
 }
 
+exports.useCreateOnlineShop = function useCreateOnlineShop(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return createOnlineShopRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useUpdateOnlineShop = function useUpdateOnlineShop(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return updateOnlineShopRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useUpdateOnlineShopStatus = function useUpdateOnlineShopStatus(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return updateOnlineShopStatusRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.usePublishProduct = function usePublishProduct(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return publishProductRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useCreateInventoryReservation = function useCreateInventoryReservation(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return createInventoryReservationRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useUpdateInventoryReservation = function useUpdateInventoryReservation(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return updateInventoryReservationRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useReleaseInventoryReservation = function useReleaseInventoryReservation(dcOrOptions, options) {
+  const { dc: dcInstance, vars: inputOpts } = validateArgs(connectorConfig, dcOrOptions, options);
+  function refFactory(vars) {
+    return releaseInventoryReservationRef(dcInstance, vars);
+  }
+  return useDataConnectMutation(refFactory, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
 
 exports.useGetBusinessBySlug = function useGetBusinessBySlug(dcOrVars, varsOrOptions, options) {
   const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
@@ -320,5 +376,53 @@ exports.useListPlatformAnnouncements = function useListPlatformAnnouncements(dcO
 exports.useListAnnouncementDismissalsForUser = function useListAnnouncementDismissalsForUser(dcOrVars, varsOrOptions, options) {
   const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
   const ref = listAnnouncementDismissalsForUserRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetOnlineShopByBusiness = function useGetOnlineShopByBusiness(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getOnlineShopByBusinessRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetOnlineShopBySlug = function useGetOnlineShopBySlug(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getOnlineShopBySlugRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useListPublishedProductsForShop = function useListPublishedProductsForShop(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = listPublishedProductsForShopRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetPublishedProductById = function useGetPublishedProductById(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getPublishedProductByIdRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetInventoryForShop = function useGetInventoryForShop(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getInventoryForShopRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetOnlineOrdersForBusiness = function useGetOnlineOrdersForBusiness(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getOnlineOrdersForBusinessRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetOnlineOrderById = function useGetOnlineOrderById(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getOnlineOrderByIdRef(dcInstance, inputVars);
+  return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
+}
+
+exports.useGetInventoryReservationsForOrder = function useGetInventoryReservationsForOrder(dcOrVars, varsOrOptions, options) {
+  const { dc: dcInstance, vars: inputVars, options: inputOpts } = validateReactArgs(connectorConfig, dcOrVars, varsOrOptions, options, true, true);
+  const ref = getInventoryReservationsForOrderRef(dcInstance, inputVars);
   return useDataConnectQuery(ref, inputOpts, CallerSdkTypeEnum.GeneratedReact);
 }

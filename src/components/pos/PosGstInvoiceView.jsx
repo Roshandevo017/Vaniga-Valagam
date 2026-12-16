@@ -82,7 +82,7 @@ export function PosGstInvoiceView({ detail, business, onClose }) {
                   />
                 ) : (
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-xs font-extrabold text-white">
-                    {invoice.seller.name.slice(0, 2).toUpperCase()}
+                    {String(invoice?.seller?.name || "VV").slice(0, 2).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0 text-[11px] leading-tight text-slate-600">

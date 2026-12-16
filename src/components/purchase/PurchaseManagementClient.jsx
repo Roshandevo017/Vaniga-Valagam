@@ -495,7 +495,7 @@ export function PurchaseManagementClient() {
               </div>
               {form.items.length === 0 ? (
                 <p className="text-xs text-ink-muted italic py-2 text-center">
-                  No items added yet. Click "+ Add Product" to add line items.
+                  No items added yet. Click &quot;+ Add Product&quot; to add line items.
                 </p>
               ) : (
                 <div className="hidden sm:grid grid-cols-12 gap-2 text-[11px] font-semibold text-ink-muted uppercase px-1">

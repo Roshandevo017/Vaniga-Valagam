@@ -17,16 +17,20 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   let shopUrl = null;
+  let storeMeta = null;
   try {
     // When rendered inside StoreFrame/RetailShell, use store-scoped url()
     const store = useStore();
     shopUrl = store?.url;
+    storeMeta = store?.shop;
   } catch {
     shopUrl = null;
+    storeMeta = null;
   }
 
   const buildHref = (sub, params) => {
     const qs = params ? `?${new URLSearchParams(params).toString()}` : "";
+    if (shopUrl) return shopUrl("/account" + sub, params);
     return `/customer${sub}${qs}`;
   };
 
@@ -142,54 +146,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
         ? "Create your account and enjoy shopping across Vaniga Valagam stores."
         : "Enter your email address and we will send you a password reset link.";
 
-  return (
-    <AuthShell
-      title={title}
-      subtitle={subtitle}
-      badge="Customer Account"
-      footer={
-        <div className="flex flex-col gap-2 text-center text-xs text-ink-muted">
-          {mode === "login" && (
-            <>
-              <Link
-                href={buildHref("/forgot-password")}
-                className="font-medium text-brand-600 hover:underline"
-              >
-                Forgot password?
-              </Link>
-              <span>
-                New to Vaniga Valagam?{" "}
-                <Link
-                  href={buildHref("/register", { next: nextUrl })}
-                  className="font-semibold text-brand-600 hover:underline"
-                >
-                  Create Account
-                </Link>
-              </span>
-            </>
-          )}
-          {mode === "register" && (
-            <span>
-              Already have an account?{" "}
-              <Link
-                href={buildHref("/login", { next: nextUrl })}
-                className="font-semibold text-brand-600 hover:underline"
-              >
-                Sign In
-              </Link>
-            </span>
-          )}
-          {mode === "forgot-password" && (
-            <Link
-              href={buildHref("/login", { next: nextUrl })}
-              className="font-semibold text-brand-600 hover:underline"
-            >
-              Back to Sign In
-            </Link>
-          )}
-        </div>
-      }
-    >
+  const formBody = (
       <form onSubmit={handleSubmit} className="space-y-4">
         {mode === "register" && (
           <label className="block text-sm font-medium text-ink">
@@ -201,7 +158,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Jane Doe"
-              className="mt-1.5 w-full rounded-lg border border-control-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
             />
           </label>
         )}
@@ -215,7 +172,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="mt-1.5 w-full rounded-lg border border-control-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+            className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
           />
         </label>
 
@@ -228,7 +185,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              className="mt-1.5 w-full rounded-lg border border-control-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+              className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
             />
           </label>
         )}
@@ -244,7 +201,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-lg border border-control-border bg-surface px-3 py-2 pr-12 text-sm text-ink focus:border-brand-600 focus:outline-none"
+                className="w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 pr-12 text-sm text-ink"
               />
               <PasswordToggle
                 visible={showPassword}
@@ -265,23 +222,23 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-1.5 w-full rounded-lg border border-control-border bg-surface px-3 py-2 text-sm text-ink focus:border-brand-600 focus:outline-none"
+                className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
               />
             </label>
-            <label className="flex items-start gap-2 text-xs text-ink-muted">
+            <label className="flex items-start gap-2.5 text-xs text-ink-muted">
               <input
                 type="checkbox"
                 checked={acceptTerms}
                 onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="mt-0.5"
+                className="mt-0.5 size-4"
               />
               <span>
                 I agree to the{" "}
-                <Link href="/terms" className="text-brand-600 underline">
+                <Link href="/terms" className="font-semibold text-primary underline">
                   Terms &amp; Conditions
                 </Link>{" "}
                 and{" "}
-                <Link href="/privacy-policy" className="text-brand-600 underline">
+                <Link href="/privacy-policy" className="font-semibold text-primary underline">
                   Privacy Policy
                 </Link>
                 .
@@ -293,7 +250,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
         {error && (
           <p
             role="alert"
-            className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+            className="rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-xs font-medium text-danger"
           >
             {error}
           </p>
@@ -301,13 +258,13 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
         {message && (
           <p
             role="status"
-            className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700"
+            className="rounded-xl border border-success-300/60 bg-success-50 px-3.5 py-2.5 text-xs font-medium text-success-700"
           >
             {message}
           </p>
         )}
 
-        <Button type="submit" disabled={busy} className="w-full justify-center">
+        <Button type="submit" disabled={busy} loading={busy} size="lg" className="w-full">
           {busy
             ? "Please wait..."
             : mode === "login"
@@ -317,6 +274,80 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 : "Send Reset Link"}
         </Button>
       </form>
+  );
+
+  const footerLinks = (
+        <div className="flex flex-col gap-2 text-center text-xs text-ink-muted">
+          {mode === "login" && (
+            <>
+              <Link
+                href={buildHref("/forgot-password")}
+                className="font-semibold text-primary hover:underline"
+              >
+                Forgot password?
+              </Link>
+              <span>
+                New to Vaniga Valagam?{" "}
+                <Link
+                  href={buildHref("/register", { next: nextUrl })}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Create Account
+                </Link>
+              </span>
+            </>
+          )}
+          {mode === "register" && (
+            <span>
+              Already have an account?{" "}
+              <Link
+                href={buildHref("/login", { next: nextUrl })}
+                className="font-semibold text-primary hover:underline"
+              >
+                Sign In
+              </Link>
+            </span>
+          )}
+          {mode === "forgot-password" && (
+            <Link
+              href={buildHref("/login", { next: nextUrl })}
+              className="font-semibold text-primary hover:underline"
+            >
+              Back to Sign In
+            </Link>
+          )}
+        </div>
+  );
+
+  if (shopUrl) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-12">
+        <div className="rounded-[24px] border border-border bg-surface p-6 shadow-elevated sm:p-8">
+          <div className="flex items-center gap-3">
+            {storeMeta?.logoUrl ? (
+              <img src={storeMeta.logoUrl} alt="" className="size-10 rounded-xl object-cover" />
+            ) : null}
+            <span className="inline-block rounded-full border border-brand-200/80 bg-brand-50 px-3 py-1 text-[11px] font-semibold text-brand-700">
+              {storeMeta?.shopName || "Store Account"}
+            </span>
+          </div>
+          <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-ink">{title}</h1>
+          <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
+          <div className="mt-6">{formBody}</div>
+          <div className="mt-6 border-t border-border pt-4">{footerLinks}</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AuthShell
+      title={title}
+      subtitle={subtitle}
+      badge="Customer Account"
+      footer={footerLinks}
+    >
+      {formBody}
     </AuthShell>
   );
 }

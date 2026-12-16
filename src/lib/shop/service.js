@@ -3842,7 +3842,7 @@ export async function convertEnquiryToCustomer(session, enquiryId) {
     `query FindCustomerByPhone($businessId: UUID!, $phone: String!) {
       customers(where: { businessId: { eq: $businessId }, phone: { eq: $phone } }, limit: 1) {
         id
-        name
+        fullName
         phone
       }
     }`,
@@ -3855,11 +3855,11 @@ export async function convertEnquiryToCustomer(session, enquiryId) {
   if (!customerId) {
     customerId = crypto.randomUUID();
     await executeAdminGraphql(
-      `mutation CreateCustomerFromEnquiry($id: UUID!, $businessId: UUID!, $name: String!, $phone: String!, $email: String) {
+      `mutation CreateCustomerFromEnquiry($id: UUID!, $businessId: UUID!, $fullName: String!, $phone: String!, $email: String) {
         customer_insert(data: {
           id: $id,
           businessId: $businessId,
-          name: $name,
+          fullName: $fullName,
           phone: $phone,
           email: $email,
           isActive: true
@@ -3868,7 +3868,7 @@ export async function convertEnquiryToCustomer(session, enquiryId) {
       {
         id: customerId,
         businessId,
-        name: current.customerName,
+        fullName: current.customerName,
         phone: current.customerPhone,
         email: current.customerEmail || null,
       }
