@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { BrandWordmark } from "@/components/ui/BrandLogo";
+import { BRAND_NAME } from "@/lib/brand";
 import { Container } from "@/components/ui/Container";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 
@@ -74,7 +76,11 @@ export function Footer() {
                 </svg>
               </span>
               <span className="text-base font-semibold tracking-tight text-ink">
-                {t("common.appName", "Vaniga Valagam")}
+                {t("common.appName", BRAND_NAME) === BRAND_NAME ? (
+                  <BrandWordmark />
+                ) : (
+                  t("common.appName", BRAND_NAME)
+                )}
               </span>
             </Link>
 

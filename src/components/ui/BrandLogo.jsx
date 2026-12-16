@@ -1,5 +1,26 @@
 "use client";
 
+import { BRAND_FIRST_WORD, BRAND_SECOND_WORD } from "@/lib/brand";
+
+export function BrandWordmark({
+  firstWord = BRAND_FIRST_WORD,
+  secondWord = BRAND_SECOND_WORD,
+  uppercase = false,
+  className = "",
+}) {
+  return (
+    <span
+      className={`inline-flex items-baseline gap-[0.24em] whitespace-nowrap ${
+        uppercase ? "uppercase" : ""
+      } ${className}`}
+    >
+      <span>{firstWord}</span>
+      <span className="sr-only"> </span>
+      <span>{secondWord}</span>
+    </span>
+  );
+}
+
 export function BrandLogo({
   size = "md",
   showText = true,
@@ -42,13 +63,11 @@ export function BrandLogo({
       </span>
       {showText ? (
         <span className="flex min-w-0 flex-col leading-none">
-          <span
+          <BrandWordmark
             className={`font-display truncate font-bold tracking-[-0.025em] ${textSize} ${
               dark ? "text-[#FAF9F6]" : "text-ink"
             }`}
-          >
-            Vaniga Valagam
-          </span>
+          />
           {subtitle ? (
             <span
               className={`mt-0.5 truncate text-[11px] font-medium tracking-tight ${

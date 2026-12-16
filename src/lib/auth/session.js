@@ -173,6 +173,28 @@ export function clearSessionCookie(response, secure = false) {
   return response;
 }
 
+export function attachCustomerSessionCookie(response, token, secure = false) {
+  response.cookies.set(AUTH_CONFIG.customerSessionCookieName, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: AUTH_CONFIG.sessionTtlSeconds,
+  });
+  return response;
+}
+
+export function clearCustomerSessionCookie(response, secure = false) {
+  response.cookies.set(AUTH_CONFIG.customerSessionCookieName, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}
+
 export function buildSessionPayload(authContext, activeBranchId = null) {
   const nowSec = Math.floor(Date.now() / 1000);
   const { user, business } = authContext;
@@ -249,37 +271,7 @@ export async function getServerSession() {
   }
 
   if (payload.role === "CUSTOMER") {
-    const profile = await findUserProfileByAuthUid(payload.authUid);
-    if (!profile) {
-      return { authenticated: false, reason: "PROFILE_NOT_FOUND" };
-    }
-    if (!profile.isActive) {
-      return { authenticated: false, reason: "ACCOUNT_DISABLED" };
-    }
-    return {
-      authenticated: true,
-      isCustomer: true,
-      jti: payload.jti,
-      expiresAt: new Date(payload.exp * 1000).toISOString(),
-      redirectTo: "/customer/account",
-      user: {
-        id: profile.id,
-        authUid: profile.authUid,
-        fullName: profile.fullName,
-        email: profile.email,
-        phone: profile.phone,
-        isSuperAdmin: false,
-        role: "CUSTOMER",
-        permissions: [],
-        modulePermissions: null,
-      },
-      business: null,
-      activeBranch: null,
-      branchScope: null,
-      authorizedBranches: [],
-      authorizedBusinesses: [],
-      hasSuperAdminAccess: false,
-    };
+    return { authenticated: false, reason: "INVALID_SESSION_TYPE" };
   }
 
   const context = await resolveAuthContextByUid(

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { BrandLogo, BrandWordmark } from "@/components/ui/BrandLogo";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
 import { useTranslation } from "@/components/providers/LanguageProvider";
@@ -189,7 +189,7 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
               <Link href="/terms" className="hover:text-primary">{t("landing.public.terms")}</Link>
               <Link href="/contact" className="hover:text-primary">{t("landing.public.contact")}</Link>
             </div>
-            <span>Vaniga Valagam</span>
+            <BrandWordmark />
           </footer>
         </section>
       </main>

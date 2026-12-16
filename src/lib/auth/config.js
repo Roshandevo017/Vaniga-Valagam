@@ -1,5 +1,6 @@
 export const AUTH_CONFIG = {
   sessionCookieName: "vv_session",
+  customerSessionCookieName: "vv_customer_session",
   sessionTtlSeconds: 60 * 60 * 8, // 8 hours
   resetTokenTtlSeconds: 60 * 15, // 15 minutes
   maxLoginAttempts: 5,

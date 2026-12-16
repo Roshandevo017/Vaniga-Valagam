@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { BrandLogo, BrandWordmark } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/Button";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { TextMaskReveal } from "@/components/ui/MotionPrimitives";
@@ -540,7 +540,7 @@ export function LandingFooter({ year }) {
             aria-hidden="true"
             className="font-display select-none text-[clamp(2.5rem,9vw,7.5rem)] leading-[0.92] font-extrabold tracking-[-0.04em] text-[#E4EDE3]/10"
           >
-            VANIGA VALAGAM
+            <BrandWordmark uppercase className="flex-wrap gap-y-1" />
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 text-xs text-[#A7BDAA]">
             <span>© {year} Vaniga Valagam. {t("landing.footer.rights")}</span>

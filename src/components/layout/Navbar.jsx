@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { NAV_LINKS } from "@/data/landing";
+import { BrandWordmark } from "@/components/ui/BrandLogo";
+import { BRAND_NAME } from "@/lib/brand";
 import { Button } from "@/components/ui/Button";
 import { Container } from "@/components/ui/Container";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
@@ -92,7 +94,11 @@ export function Navbar() {
             </span>
             <span className="flex flex-col">
               <span className="text-base font-semibold tracking-tight text-ink">
-                {t("common.appName", "Vaniga Valagam")}
+                {t("common.appName", BRAND_NAME) === BRAND_NAME ? (
+                  <BrandWordmark />
+                ) : (
+                  t("common.appName", BRAND_NAME)
+                )}
               </span>
               <span className="hidden text-[11px] font-semibold text-brand-600 sm:block">
                 {t("common.tagline", "CRM & Retail Studio")}
