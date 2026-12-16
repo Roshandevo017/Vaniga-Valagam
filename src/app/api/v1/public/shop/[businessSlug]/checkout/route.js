@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { processPublicCheckout } from "@/lib/shop/public-service";
-import { getServerSession } from "@/lib/auth/session";
+import { getCustomerServerSession } from "@/lib/auth/session";
 
 const CHECKOUT_WINDOW_MS = 60 * 1000;
 const CHECKOUT_MAX_REQUESTS = 10;
@@ -54,7 +54,7 @@ export async function POST(req, { params }) {
     const idempotencyKey =
       req.headers.get("x-idempotency-key") || body?.idempotencyKey || null;
 
-    const session = await getServerSession();
+    const session = await getCustomerServerSession();
     if (!session?.authenticated || session.impersonation?.active) {
       return NextResponse.json(
         { ok: false, error: "Please sign in to complete your purchase." },

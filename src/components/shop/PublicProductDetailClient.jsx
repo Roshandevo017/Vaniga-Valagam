@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon, Photo, useStore } from "./RetailContext";
 import {
@@ -132,10 +132,17 @@ function Gallery({ p }) {
 }
 
 export default function PublicProductDetailClient({ productId }) {
-  const { shop, products, url, categories } = useStore();
+  const { shop, products, url, categories, recordRecentView } = useStore();
   const p = products.find((item) => item.id === productId);
   const [qty, setQty] = useState(1);
   const [index, choose] = useState(0);
+
+  useEffect(() => {
+    if (p?.id) {
+      recordRecentView?.(p.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p?.id]);
   if (!p)
     return (
       <div className="blank">

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone, AUTH_CONFIG } from "@/lib/auth/config";
-import { attachSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
+import { attachCustomerSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
 import { signSessionToken } from "@/lib/auth/crypto";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { getAdminAuth } from "@/lib/firebase/admin";
@@ -118,6 +118,7 @@ export async function POST(request) {
       businessId: null,
       activeBranchId: null,
       role: "CUSTOMER",
+      sessionType: "CUSTOMER",
       permissions: [],
       iat: nowSec,
       exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
@@ -140,7 +141,7 @@ export async function POST(request) {
       },
       201
     );
-    return attachSessionCookie(response, token, isHttpsRequest(request));
+    return attachCustomerSessionCookie(response, token, isHttpsRequest(request));
   } catch (err) {
     console.error("Customer registration DB error:", err?.message);
     await adminAuth.deleteUser(firebaseUser.uid).catch(() => null);

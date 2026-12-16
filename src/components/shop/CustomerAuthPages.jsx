@@ -86,8 +86,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             data.error?.message || data.error || "Invalid email or password."
           );
         }
-        router.push(nextUrl);
-        router.refresh();
+        window.location.assign(nextUrl);
       } else if (mode === "register") {
         const res = await fetch("/api/v1/customer-auth/register", {
           method: "POST",
@@ -107,8 +106,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             data.error?.message || data.error || "Registration failed. Please try again."
           );
         }
-        router.push(nextUrl);
-        router.refresh();
+        window.location.assign(nextUrl);
       } else if (mode === "forgot-password") {
         const res = await fetch("/api/v1/auth/forgot-password", {
           method: "POST",

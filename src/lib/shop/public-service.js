@@ -1,3 +1,4 @@
+import { normalizeBranchCoordinates } from "@/lib/shop/location";
 import { commitOnlineCheckout } from "./checkout-commit";
 import crypto from "crypto";
 import { calculateServerBilling } from "@/lib/billing/billingService";
@@ -297,6 +298,7 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         unit: p.unit || "pcs",
         productType: p.productType || "SIMPLE",
         variants: parseVariantsSafe(p.variantsJson),
+        attributes: meta?.attributes || {},
         imageUrl: p.imageUrl || "",
         galleryImages: meta?.galleryImages || [],
         isFeatured: Boolean(meta?.isFeatured),
@@ -369,6 +371,24 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         : new Set(activeBranches.map((b) => b.id));
   const pickupBranches = activeBranches.filter((b) => pickupBranchIds.has(b.id));
 
+  const branchCoordinatesMap =
+    parsedConfig?.branchCoordinates && typeof parsedConfig.branchCoordinates === "object"
+      ? parsedConfig.branchCoordinates
+      : {};
+  const publicBranches = activeBranches.map((b) => ({
+    id: b.id,
+    name: b.name,
+    code: b.code || "",
+    phone: b.phone || "",
+    addressLine1: b.addressLine1 || "",
+    city: b.city || "",
+    state: b.state || "",
+    postalCode: b.postalCode || "",
+    operatingHours: b.operatingHours || "",
+    isMainBranch: b.id === shop.fulfillmentBranchId,
+    coordinates: normalizeBranchCoordinates(branchCoordinatesMap[b.id]),
+  }));
+
   return {
     ok: true,
     status: 200,
@@ -383,10 +403,18 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         logoUrl: publishedDesign.branding?.logoUrl || shop.logoUrl || shop.business?.logoUrl || "",
         faviconUrl: publishedDesign.branding?.faviconUrl || "",
         bannerUrl: shop.bannerUrl || "",
+        mainBranchId: shop.fulfillmentBranchId || null,
         fulfillmentBranchId: effectiveBranchId,
         activeBranch: selectedBranch
-          ? { id: selectedBranch.id, name: selectedBranch.name, code: selectedBranch.code || "" }
+          ? {
+              id: selectedBranch.id,
+              name: selectedBranch.name,
+              code: selectedBranch.code || "",
+              city: selectedBranch.city || "",
+              addressLine1: selectedBranch.addressLine1 || "",
+            }
           : null,
+        branches: publicBranches,
         deliveryConfig,
         operations,
         shipping: {

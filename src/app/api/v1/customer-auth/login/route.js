@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { AUTH_CONFIG, isValidEmail, normalizeEmail } from "@/lib/auth/config";
-import { attachSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
+import { attachCustomerSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
 import { signSessionToken } from "@/lib/auth/crypto";
 import {
   checkLoginRateLimit,
@@ -39,18 +39,22 @@ export async function POST(request) {
   }
 
   const fbResult = await signInWithFirebasePassword(email, password);
-  if (!fbResult.ok) {
-    recordFailedLogin(rateKey);
-    const status = fbResult.code === "ACCOUNT_DISABLED" ? 403 : 401;
-    const message =
-      fbResult.code === "ACCOUNT_DISABLED"
-        ? "This account is disabled or suspended."
-        : "Invalid email or password.";
-    return apiError(fbResult.code || "INVALID_CREDENTIALS", message, status);
+  if (!fbResult.ok || !fbResult.data?.localId) {
+    const fbErrMsg = String(fbResult.data?.error?.message || "");
+    const isDisabled = fbErrMsg.includes("USER_DISABLED");
+    if (!isDisabled) {
+      recordFailedLogin(rateKey);
+    }
+    const status = isDisabled ? 403 : 401;
+    const message = isDisabled
+      ? "This account is disabled or suspended."
+      : "Invalid email or password.";
+    return apiError(isDisabled ? "ACCOUNT_DISABLED" : "INVALID_CREDENTIALS", message, status);
   }
 
   clearFailedLogins(rateKey);
-  const authUid = fbResult.localId;
+  const authUid = fbResult.data.localId;
+  const displayName = fbResult.data.displayName || email.split("@")[0];
   let profile = await findUserProfileByAuthUid(authUid);
 
   if (!profile) {
@@ -77,7 +81,7 @@ export async function POST(request) {
         id: newId,
         authUid,
         email,
-        fullName: fbResult.displayName || email.split("@")[0],
+        fullName: displayName,
       }
     );
     profile = {
@@ -85,7 +89,7 @@ export async function POST(request) {
       authUid,
       email,
       phone: "",
-      fullName: fbResult.displayName || email.split("@")[0],
+      fullName: displayName,
       isActive: true,
     };
   }
@@ -102,6 +106,7 @@ export async function POST(request) {
     businessId: null,
     activeBranchId: null,
     role: "CUSTOMER",
+    sessionType: "CUSTOMER",
     permissions: [],
     iat: nowSec,
     exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
@@ -125,5 +130,5 @@ export async function POST(request) {
     200
   );
 
-  return attachSessionCookie(response, token, isHttpsRequest(request));
+  return attachCustomerSessionCookie(response, token, isHttpsRequest(request));
 }

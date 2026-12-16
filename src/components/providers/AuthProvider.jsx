@@ -19,6 +19,7 @@ const AUTH_EXEMPT_API_PATHS = [
   "/api/v1/auth/forgot-password",
   "/api/v1/auth/reset-password",
   "/api/v1/auth/logout",
+  "/api/v1/customer-auth/",
   "/api/v1/public/",
 ];
 

@@ -14,6 +14,7 @@ import { CommandPalette } from "@/components/ui/CommandPalette";
 import { BusinessInspectionBanner } from "@/components/workspace/BusinessInspectionBanner";
 import { WorkspaceSwitcher } from "@/components/workspace/WorkspaceSwitcher";
 import { DashboardAnnouncementBanners } from "@/components/dashboard/DashboardAnnouncementBanners";
+import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
 import { Skeleton, Spinner } from "@/components/ui/LoadingState";
@@ -520,14 +521,23 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
     router.push(safeTarget);
   };
 
+  const [logoutOpen, setLogoutOpen] = useState(false);
+
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
       await signOut(getFirebaseAuth()).catch(() => null);
-      await fetch("/api/v1/auth/logout", { method: "POST" });
+      const res = await fetch("/api/v1/auth/logout", { method: "POST" });
+      if (!res.ok) {
+        return { ok: false, error: "Unable to sign out right now. Please try again." };
+      }
       clearSession();
+      setLogoutOpen(false);
       router.push("/login");
       router.refresh();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error while signing out. Please try again." };
     } finally {
       setLoggingOut(false);
     }
@@ -1017,7 +1027,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
 
                 <button
                   type="button"
-                  onClick={handleLogout}
+                  onClick={() => setLogoutOpen(true)}
                   disabled={loggingOut}
                   aria-busy={loggingOut}
                   aria-label={loggingOut ? t("common.signingOut") : t("common.logout")}
@@ -1026,6 +1036,11 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                 >
                   <LogOut className="size-4" aria-hidden="true" />
                 </button>
+                <LogoutConfirmationDialog
+                  open={logoutOpen}
+                  onCancel={() => setLogoutOpen(false)}
+                  onConfirm={handleLogout}
+                />
               </div>
             </div>
             <ErrorIndicatorLine />

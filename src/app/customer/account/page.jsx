@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getServerSession } from "@/lib/auth/session";
+import { getCustomerServerSession } from "@/lib/auth/session";
 import { PublicFrame } from "@/components/storefront/PublicFrame";
 import { ShoppingBag, KeyRound, UserCheck } from "lucide-react";
 
@@ -9,7 +9,7 @@ export const metadata = {
 };
 
 export default async function StandaloneCustomerAccountPage() {
-  const session = await getServerSession();
+  const session = await getCustomerServerSession();
   if (!session?.authenticated) {
     redirect("/customer/login?next=/customer/account");
   }

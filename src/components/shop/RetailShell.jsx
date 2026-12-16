@@ -1,8 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { signOut } from "firebase/auth";
+import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
+import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
+import { getBranchStorageKey } from "@/lib/shop/location";
+import { StorefrontLocationSelector } from "./StorefrontLocationSelector";
+import { BranchSelectionDrawer } from "./BranchSelectionDrawer";
+import {
+  ProductComparisonBar,
+  ProductComparisonDrawer,
+} from "./ProductComparisonDrawer";
 import { usePublicCart } from "./PublicCartContext";
 import {
   StoreContext,
@@ -36,6 +46,7 @@ export default function RetailShell({
   );
   const [category, setCategory] = useState(initial.category);
   const [drawer, show] = useState("");
+  const [branchDrawerOpen, setBranchDrawerOpen] = useState(false);
   const [profile, setProfile] = useState(null);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileMsg, setProfileMsg] = useState("");
@@ -78,9 +89,23 @@ export default function RetailShell({
     }
   }
 
+  const [logoutOpen, setLogoutOpen] = useState(false);
+
   async function handleLogout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    window.location.reload();
+    try {
+      await signOut(getCustomerFirebaseAuth()).catch(() => null);
+      const res = await fetch("/api/v1/customer-auth/logout", { method: "POST" });
+      if (!res.ok) {
+        return { ok: false, error: "Unable to sign out right now. Please try again." };
+      }
+      setProfile(null);
+      setSaved(new Set());
+      setLogoutOpen(false);
+      window.location.assign(url());
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error while signing out. Please try again." };
+    }
   }
   const [notice, notify] = useState("");
   const [saved, setSaved] = useState(
@@ -103,6 +128,72 @@ export default function RetailShell({
   const canOrder =
     shop.operations.acceptingOrders &&
     (shop.payment.cod.isEnabled || shop.mock);
+  const activeBranches = useMemo(
+    () => (Array.isArray(shop.branches) ? shop.branches : []),
+    [shop.branches]
+  );
+  const currentBranch =
+    activeBranches.find((b) => b.id === shop.activeBranch?.id) ||
+    shop.activeBranch ||
+    activeBranches.find((b) => b.isMainBranch) ||
+    activeBranches[0] ||
+    null;
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !activeBranches.length) return;
+    if (shop.branch) return; // Explicit URL branch takes precedence
+    try {
+      const rememberedId = localStorage.getItem(getBranchStorageKey(shop.slug));
+      if (!rememberedId) return;
+      const matched = activeBranches.find((b) => b.id === rememberedId);
+      if (!matched) {
+        localStorage.removeItem(getBranchStorageKey(shop.slug));
+        return;
+      }
+      if (matched.id !== currentBranch?.id) {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("branch", matched.code || matched.id);
+        router.replace(nextUrl.pathname + nextUrl.search);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [shop.slug, shop.branch, activeBranches, currentBranch?.id, router]);
+
+  const { items: publicCartItems } = usePublicCart();
+  const prevBranchIdRef = useRef(currentBranch?.id || null);
+
+  useEffect(() => {
+    if (!currentBranch?.id || prevBranchIdRef.current === currentBranch.id) return;
+    prevBranchIdRef.current = currentBranch.id;
+    if (!publicCartItems?.length) return;
+    const productMap = new Map(products.map((p) => [p.id, p]));
+    const unavailableCount = publicCartItems.filter((item) => {
+      const p = productMap.get(item.productId);
+      return !p || !p.inStock || item.quantity > (p.availableStock ?? item.quantity);
+    }).length;
+    if (unavailableCount > 0) {
+      notify(
+        `${unavailableCount} cart ${unavailableCount === 1 ? "item needs" : "items need"} review for ${currentBranch.name} stock.`
+      );
+    }
+  }, [currentBranch?.id, currentBranch?.name, products, publicCartItems]);
+
+  function handleConfirmBranch(branch) {
+    if (!branch?.id) return;
+    const ownedBranch = activeBranches.find((b) => b.id === branch.id);
+    if (!ownedBranch) return;
+    try {
+      localStorage.setItem(getBranchStorageKey(shop.slug), ownedBranch.id);
+    } catch {
+      // ignore storage errors
+    }
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set("branch", ownedBranch.code || ownedBranch.id);
+    notify(`Shopping from ${ownedBranch.name}`);
+    router.push(nextUrl.pathname + nextUrl.search);
+    router.refresh();
+  }
   function url(path = "", params = {}) {
     const args = new URLSearchParams(params);
     if (shop.branch) args.set("branch", shop.branch);
@@ -204,6 +295,54 @@ export default function RetailShell({
       setBusy(false);
     }
   }
+  const [compareIds, setCompareIds] = useState([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [recentIds, setRecentIds] = useState([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = JSON.parse(localStorage.getItem("vv-recent-" + shop.slug) || "[]");
+      if (Array.isArray(raw)) {
+        setRecentIds(raw.filter((id) => products.some((p) => p.id === id)).slice(0, 12));
+      }
+    } catch {}
+  }, [shop.slug, products]);
+
+  function recordRecentView(productId) {
+    if (!productId) return;
+    setRecentIds((prev) => {
+      const next = [productId, ...prev.filter((id) => id !== productId)].slice(0, 12);
+      try {
+        localStorage.setItem("vv-recent-" + shop.slug, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }
+
+  function toggleCompare(productId) {
+    setCompareIds((prev) => {
+      if (prev.includes(productId)) {
+        return prev.filter((id) => id !== productId);
+      }
+      if (prev.length >= 4) {
+        notify("You can compare up to 4 products at a time.");
+        return prev;
+      }
+      return [...prev, productId];
+    });
+  }
+
+  function clearCompare() {
+    setCompareIds([]);
+    setCompareOpen(false);
+  }
+
+  const compareItems = useMemo(
+    () => compareIds.map((id) => products.find((p) => p.id === id)).filter(Boolean),
+    [compareIds, products]
+  );
+
   const value = {
     shop,
     products,
@@ -223,6 +362,14 @@ export default function RetailShell({
     notify,
     categories,
     canOrder,
+    currentBranch,
+    branchDrawerOpen,
+    setBranchDrawerOpen,
+    compareIds,
+    toggleCompare,
+    clearCompare,
+    recentIds,
+    recordRecentView,
   };
   return (
     <StoreContext.Provider value={value}>
@@ -375,7 +522,7 @@ export default function RetailShell({
                     <Link href="/customer/forgot-password">
                       Account Security (Reset Password)
                     </Link>
-                    <button onClick={handleLogout}>Sign out</button>
+                    <button type="button" onClick={() => setLogoutOpen(true)}>Sign out</button>
                   </>
                 )}
                 {account.unavailable && (
@@ -411,6 +558,33 @@ export default function RetailShell({
             )}
           </Drawer>
         )}
+        <LogoutConfirmationDialog
+          open={logoutOpen}
+          onCancel={() => setLogoutOpen(false)}
+          onConfirm={handleLogout}
+        />
+        <BranchSelectionDrawer
+          open={branchDrawerOpen}
+          onClose={() => setBranchDrawerOpen(false)}
+          branches={activeBranches}
+          activeBranchId={currentBranch?.id || null}
+          mainBranchId={shop.mainBranchId || shop.fulfillmentBranchId || null}
+          onConfirmBranch={handleConfirmBranch}
+        />
+        <ProductComparisonBar
+          items={compareItems}
+          onOpenCompare={() => setCompareOpen(true)}
+          onRemove={toggleCompare}
+          onClear={clearCompare}
+        />
+        <ProductComparisonDrawer
+          open={compareOpen}
+          onClose={() => setCompareOpen(false)}
+          items={compareItems}
+          money={money}
+          url={url}
+          onRemove={toggleCompare}
+        />
       </div>
     </StoreContext.Provider>
   );
@@ -453,6 +627,9 @@ function Header() {
     url,
     categories,
     money,
+    currentBranch,
+    branchDrawerOpen,
+    setBranchDrawerOpen,
   } = useStore();
   const { itemCount } = usePublicCart();
   const [menu, setMenu] = useState("");
@@ -508,12 +685,16 @@ function Header() {
             <Icon name="menu" />
           </button>
           <Brand />
-          {location && (
-            <span className="location">
-              <Icon name="pin" size={16} />
-              {location}
-            </span>
-          )}
+          <StorefrontLocationSelector
+            variant="desktop"
+            branchName={currentBranch?.name || location}
+            city={currentBranch?.city || ""}
+            open={branchDrawerOpen}
+            onClick={() => {
+              setMenu("");
+              setBranchDrawerOpen(true);
+            }}
+          />
           {config.showSearch && (
             <form
               className="search"
@@ -619,6 +800,16 @@ function Header() {
             </button>
           </div>
         </div>
+        <StorefrontLocationSelector
+          variant="mobile"
+          branchName={currentBranch?.name || location}
+          city={currentBranch?.city || ""}
+          open={branchDrawerOpen}
+          onClick={() => {
+            setMenu("");
+            setBranchDrawerOpen(true);
+          }}
+        />
         <nav className="wrap secondary" aria-label="Shop">
           <div className="categoryMenu">
             <button
@@ -804,6 +995,14 @@ function CartDrawerBody({ close }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {items.some((i) => i.invalid) ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs font-medium text-warning"
+        >
+          Some items in your bag are unavailable or exceed stock at the selected branch. Please review quantities before checkout.
+        </div>
+      ) : null}
       <div className="divide-y divide-border">
         {items.map((item) => {
           const product = products.find((p) => p.id === item.productId);

@@ -299,6 +299,65 @@ export async function getServerSession() {
   };
 }
 
+/**
+ * Verifies the independent HTTP-only customer session cookie (`vv_customer_session`).
+ * Never reads or interferes with the business/admin `vv_session` cookie.
+ */
+export async function getCustomerServerSession() {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(AUTH_CONFIG.customerSessionCookieName)?.value;
+  if (!token) {
+    return { authenticated: false, reason: "missing" };
+  }
+
+  const verified = verifySessionToken(token);
+  if (!verified.valid) {
+    return { authenticated: false, reason: verified.reason };
+  }
+
+  const { payload } = verified;
+  if (isSessionRevoked(payload.jti)) {
+    return { authenticated: false, reason: "revoked" };
+  }
+
+  if (payload.role !== "CUSTOMER") {
+    return { authenticated: false, reason: "INVALID_SESSION_TYPE" };
+  }
+
+  const profile = await findUserProfileByAuthUid(payload.authUid);
+  if (!profile) {
+    return { authenticated: false, reason: "PROFILE_NOT_FOUND" };
+  }
+  if (!profile.isActive) {
+    return { authenticated: false, reason: "ACCOUNT_DISABLED" };
+  }
+
+  return {
+    authenticated: true,
+    isCustomer: true,
+    jti: payload.jti,
+    expiresAt: new Date(payload.exp * 1000).toISOString(),
+    redirectTo: "/customer/account",
+    user: {
+      id: profile.id,
+      authUid: profile.authUid,
+      fullName: profile.fullName,
+      email: profile.email,
+      phone: profile.phone,
+      isSuperAdmin: false,
+      role: "CUSTOMER",
+      permissions: [],
+      modulePermissions: null,
+    },
+    business: null,
+    activeBranch: null,
+    branchScope: null,
+    authorizedBranches: [],
+    authorizedBusinesses: [],
+    hasSuperAdminAccess: false,
+  };
+}
+
 export function createSessionResponse(
   authContext,
   activeBranchId = null,

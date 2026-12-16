@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth/session";
+import { getCustomerServerSession } from "@/lib/auth/session";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 import { resolveStoreCustomer } from "@/lib/shop/customer-identity";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
@@ -10,7 +10,7 @@ export async function GET(_request, { params }) {
   if (!shopRes.ok) {
     return NextResponse.json({ error: "Storefront not found" }, { status: 404 });
   }
-  const session = await getServerSession();
+  const session = await getCustomerServerSession();
   if (!session?.authenticated || session.impersonation?.active) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -64,7 +64,7 @@ export async function PATCH(request, { params }) {
   if (!shopRes.ok) {
     return NextResponse.json({ error: "Storefront not found" }, { status: 404 });
   }
-  const session = await getServerSession();
+  const session = await getCustomerServerSession();
   if (!session?.authenticated || session.impersonation?.active) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

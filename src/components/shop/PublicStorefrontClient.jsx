@@ -1,15 +1,25 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   useStore,
   Icon,
   Photo,
-  Drawer,
-  contains,
   categoryItems,
 } from "./RetailContext";
 import { ProductGrid } from "./RetailProduct";
 import { Trust } from "./RetailShell";
+import {
+  computeFilterFacets,
+  countActiveFilters,
+  EMPTY_FILTER_STATE,
+  filterProducts,
+  parseFiltersFromSearchParams,
+  serializeFiltersToSearchParams,
+  sortProducts,
+} from "@/lib/shop/filters";
+import { ProductFilterSidebar } from "./ProductFilterSidebar";
+import { MobileFilterDrawer } from "./MobileFilterDrawer";
+import { SelectedFilterChips } from "./SelectedFilterChips";
 
 function Banners({ items, hero = false }) {
   const [index, setIndex] = useState(0);
@@ -140,209 +150,184 @@ function Categories({ all = false }) {
 }
 
 const newest = (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
-const empty = { brand: "", min: "", max: "", stock: false, group: "", rating: "" };
+
 function Listing({ items, title, list, setList }) {
   const { categories, shop, browse, category, view, query, ratings } = useStore();
-  const [filters, set] = useState({ ...empty, group: category });
-  const [sort, order] = useState("");
-  const [open, show] = useState(false);
+  const [filterState, setFilterState] = useState(() => {
+    if (typeof window !== "undefined") {
+      return parseFiltersFromSearchParams(
+        new URLSearchParams(window.location.search),
+        category
+      );
+    }
+    return { ...EMPTY_FILTER_STATE, categoryId: category || "" };
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
   const page = shop.operations.productsPerPage;
-  const [limit, more] = useState(page);
-  const brands = [...new Set(items.map((p) => p.brand).filter(Boolean))].sort();
-  const scoped = filters.group
-    ? categoryItems(items, categories, filters.group)
-    : items;
-  const results = scoped.filter(
-    (p) =>
-      (!filters.brand || p.brand === filters.brand) &&
-      (!filters.stock || p.inStock) &&
-      (!filters.min || p.sellingPrice >= Number(filters.min)) &&
-      (!filters.max || p.sellingPrice <= Number(filters.max)) &&
-      (!filters.rating ||
-        ((ratings?.[p.id]?.count
-          ? ratings[p.id].sum / ratings[p.id].count
-          : 0) >= Number(filters.rating))) &&
-      contains(p, query),
+  const [limit, setLimit] = useState(page);
+
+  const activeCategoryObj = useMemo(
+    () => categories.find((c) => c.id === filterState.categoryId) || null,
+    [categories, filterState.categoryId]
   );
-  if (sort)
-    results.sort(
-      sort === "new"
-        ? newest
-        : sort === "popular"
-          ? (a, b) =>
-              Number(b.isBestseller) - Number(a.isBestseller) ||
-              (ratings?.[b.id]?.count || 0) - (ratings?.[a.id]?.count || 0) ||
-              (ratings?.[b.id]?.count
-                ? ratings[b.id].sum / ratings[b.id].count
-                : 0) -
-                (ratings?.[a.id]?.count
-                  ? ratings[a.id].sum / ratings[a.id].count
-                  : 0)
-          : (a, b) =>
-              (a.sellingPrice - b.sellingPrice) * (sort === "low" ? 1 : -1),
+
+  // Scope items to selected category before computing dynamic category-specific facets
+  const categoryScopedItems = useMemo(() => {
+    if (!filterState.categoryId) return items;
+    return categoryItems(items, categories, filterState.categoryId);
+  }, [items, categories, filterState.categoryId]);
+
+  const facets = useMemo(
+    () => computeFilterFacets(categoryScopedItems, activeCategoryObj?.name || ""),
+    [categoryScopedItems, activeCategoryObj?.name]
+  );
+
+  const results = useMemo(() => {
+    const filtered = filterProducts(items, filterState, {
+      categories,
+      ratingsMap: ratings,
+      query,
+    });
+    return sortProducts(filtered, filterState.sort, ratings);
+  }, [items, filterState, categories, ratings, query]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextParams = serializeFiltersToSearchParams(
+      filterState,
+      window.location.search
     );
-  function update(key, value) {
-    set({ ...filters, [key]: value });
-    more(page);
-  }
-  const controls = (
-    <div className="filters">
-      {!!categories.length && (
-        <label>
-          Category
-          <select
-            value={filters.group}
-            onChange={(e) => update("group", e.target.value)}
-          >
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.parentName ? c.parentName + " / " : ""}
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!!brands.length && (
-        <label>
-          Brand
-          <select
-            value={filters.brand}
-            onChange={(e) => update("brand", e.target.value)}
-          >
-            <option value="">All brands</option>
-            {brands.map((b) => (
-              <option key={b}>{b}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      <fieldset>
-        <legend>Price ({shop.currency})</legend>
-        <div className="flex gap-2">
-          {["min", "max"].map((k) => (
-            <input
-              key={k}
-              type="number"
-              min="0"
-              placeholder={k}
-              aria-label={k + " price"}
-              value={filters[k]}
-              onChange={(e) => update(k, e.target.value)}
-            />
-          ))}
-        </div>
-      </fieldset>
-      <label>
-        Minimum Rating
-        <select
-          value={filters.rating}
-          onChange={(e) => update("rating", e.target.value)}
-        >
-          <option value="">All ratings</option>
-          <option value="4">4★ &amp; up</option>
-          <option value="3">3★ &amp; up</option>
-          <option value="2">2★ &amp; up</option>
-          <option value="1">1★ &amp; up</option>
-        </select>
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={filters.stock}
-          onChange={(e) => update("stock", e.target.checked)}
-        />
-        Available only
-      </label>
-    </div>
-  );
-  const group = categories.find((c) => c.id === filters.group);
+    const qs = nextParams.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [filterState]);
+
+  const updateFilters = (nextState) => {
+    setFilterState(nextState);
+    setLimit(page);
+  };
+
+  const clearAllFilters = () => {
+    setFilterState({ ...EMPTY_FILTER_STATE });
+    setLimit(page);
+    if (view === "category" || query) {
+      browse("all");
+    }
+  };
+
+  const activeCount = countActiveFilters(filterState);
+
   return (
-    <section>
-      <div className="bar">
-        <h2>{view === "category" ? group?.name || "All products" : title}</h2>
+    <section className="py-2">
+      <div className="bar mb-4">
+        <div>
+          <h2>{view === "category" ? activeCategoryObj?.name || "All products" : title}</h2>
+          {activeCategoryObj?.description ? (
+            <p className="mt-0.5 text-xs text-ink-muted">{activeCategoryObj.description}</p>
+          ) : null}
+        </div>
         <button className="textLink" onClick={() => browse()}>
           Shop home
         </button>
       </div>
-      <div className="listing">
-        <aside>
-          <strong>Filters</strong>
-          {controls}
-        </aside>
-        <div className="min-w-0">
+
+      <div className="flex items-start gap-6 lg:gap-8">
+        <ProductFilterSidebar
+          filterState={filterState}
+          onChange={updateFilters}
+          onClearAll={clearAllFilters}
+          facets={facets}
+          categories={categories}
+          currency={shop.currency}
+        />
+
+        <div className="min-w-0 flex-1">
           <div className="toolbar">
-            <span aria-live="polite">{results.length} results</span>
+            <span aria-live="polite" className="tabular-nums">
+              {results.length} {results.length === 1 ? "result" : "results"}
+            </span>
             <button
-              className="mobile icon"
-              aria-label="Filters"
-              onClick={() => show(true)}
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink lg:hidden"
+              aria-label="Open filters"
+              onClick={() => setMobileOpen(true)}
             >
-              <Icon name="filter" />
+              <Icon name="filter" size={15} />
+              <span>Filters</span>
+              {activeCount > 0 ? (
+                <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-on-primary">
+                  {activeCount}
+                </span>
+              ) : null}
             </button>
             <select
               aria-label="Sort by"
-              value={sort}
-              onChange={(e) => order(e.target.value)}
+              value={filterState.sort || ""}
+              onChange={(e) =>
+                updateFilters({ ...filterState, sort: e.target.value })
+              }
             >
               <option value="">Sort by</option>
               <option value="popular">Popularity</option>
               <option value="low">Price: Low to High</option>
               <option value="high">Price: High to Low</option>
+              <option value="discount">Discount: High to Low</option>
+              <option value="rating">Rating</option>
               <option value="new">Newest</option>
             </select>
             <View list={list} setList={setList} />
           </div>
-          <div className="chips">
-            {query && <button onClick={() => browse("all")}>{query} ×</button>}
-            {Object.entries(filters)
-              .filter(([, v]) => v)
-              .map(([k, v]) => (
-                <button key={k} onClick={() => update(k, empty[k])}>
-                  {k === "stock"
-                    ? "Available"
-                    : k === "group"
-                      ? group?.name
-                      : k === "rating"
-                        ? v + "★ & up"
-                        : k + " " + v}{" "}
-                  ×
-                </button>
-              ))}
-            <button
-              onClick={() => {
-                set(empty);
-                order("");
-                browse("all");
-              }}
-            >
-              Clear All Filters
-            </button>
-          </div>
+
+          <SelectedFilterChips
+            filterState={filterState}
+            categories={categories}
+            query={query}
+            onClearQuery={() => browse("all")}
+            onChange={updateFilters}
+            onClearAll={clearAllFilters}
+          />
+
           <ProductGrid items={results.slice(0, limit)} list={list} />
+
           {!results.length && (
-            <p className="blank">
-              {view === "saved"
-                ? "No saved products match this view. Use the heart on a product to save it."
-                : "No products match. Try clearing the filters."}
-            </p>
+            <div className="blank space-y-3">
+              <p>
+                {view === "saved"
+                  ? "No saved products match this view. Use the heart on a product to save it."
+                  : "No products match the selected filters."}
+              </p>
+              {activeCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="inline-flex items-center rounded-control border border-border-strong bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-surface-muted"
+                >
+                  Clear All Filters
+                </button>
+              ) : null}
+            </div>
           )}
+
           {limit < results.length && (
-            <button className="action more" onClick={() => more(limit + page)}>
+            <button className="action more" onClick={() => setLimit(limit + page)}>
               Load more
             </button>
           )}
         </div>
       </div>
-      {open && (
-        <Drawer title="Filters" close={() => show(false)}>
-          {controls}
-          <button className="action" onClick={() => show(false)}>
-            Show {results.length} results
-          </button>
-        </Drawer>
-      )}
+
+      <MobileFilterDrawer
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        filterState={filterState}
+        onApply={updateFilters}
+        facets={facets}
+        categories={categories}
+        allProducts={items}
+        ratingsMap={ratings}
+        query={query}
+        currency={shop.currency}
+      />
     </section>
   );
 }
@@ -365,10 +350,35 @@ function View({ list, setList }) {
 }
 
 export default function PublicStorefrontClient() {
-  const { shop, products, view, browse, saved, categories, category, query } =
+  const { shop, products, view, browse, saved, categories, category, query, recentIds } =
     useStore();
   const [list, setList] = useState(shop.design.productCard.layout === "list");
   const sections = shop.design.homepageSections;
+
+  const recentlyViewed = useMemo(() => {
+    if (!Array.isArray(recentIds) || !recentIds.length) return [];
+    const byId = new Map(products.map((p) => [p.id, p]));
+    return recentIds.map((id) => byId.get(id)).filter(Boolean).slice(0, 8);
+  }, [recentIds, products]);
+
+  const recommended = useMemo(() => {
+    if (!products.length) return [];
+    const seedItems = recentlyViewed.length
+      ? recentlyViewed
+      : products.filter((p) => saved.has(p.id));
+    if (!seedItems.length) return [];
+    const seedIds = new Set(seedItems.map((p) => p.id));
+    const seedCategories = new Set(seedItems.map((p) => p.categoryId).filter(Boolean));
+    const seedBrands = new Set(seedItems.map((p) => p.brand).filter(Boolean));
+    return products
+      .filter(
+        (p) =>
+          p.inStock &&
+          !seedIds.has(p.id) &&
+          (seedCategories.has(p.categoryId) || seedBrands.has(p.brand))
+      )
+      .slice(0, 8);
+  }, [products, recentlyViewed, saved]);
   const banners = (placement) =>
     shop.banners.filter((b) => b.placement === placement);
   const hero = banners("HERO_CAROUSEL");
@@ -465,6 +475,18 @@ export default function PublicStorefrontClient() {
           })}
           {!products.length && (
             <p className="blank">No products are published yet.</p>
+          )}
+          {recentlyViewed.length > 0 && (
+            <section>
+              <Heading title="Recently Viewed" />
+              <ProductGrid list={list} rail items={recentlyViewed} />
+            </section>
+          )}
+          {recommended.length > 0 && (
+            <section>
+              <Heading title="Recommended for You" action={() => browse("all")} />
+              <ProductGrid list={list} rail items={recommended} />
+            </section>
           )}
         </>
       )}

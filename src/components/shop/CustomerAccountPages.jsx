@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signOut } from "firebase/auth";
+import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
+import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { useStore } from "./RetailContext";
 
 export function CustomerAccountView({ section = "overview" }) {
@@ -127,10 +130,21 @@ export function CustomerAccountView({ section = "overview" }) {
     }
   }
 
+  const [logoutOpen, setLogoutOpen] = useState(false);
+
   async function handleLogout() {
-    await fetch("/api/v1/auth/logout", { method: "POST" });
-    router.push(url());
-    router.refresh();
+    try {
+      await signOut(getCustomerFirebaseAuth()).catch(() => null);
+      const res = await fetch("/api/v1/customer-auth/logout", { method: "POST" });
+      if (!res.ok) {
+        return { ok: false, error: "Unable to sign out right now. Please try again." };
+      }
+      setLogoutOpen(false);
+      window.location.assign(url());
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Network error while signing out. Please try again." };
+    }
   }
 
   if (!account.signedIn) return null;
@@ -144,11 +158,16 @@ export function CustomerAccountView({ section = "overview" }) {
         </div>
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setLogoutOpen(true)}
           className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--tint)]"
         >
           Sign out
         </button>
+        <LogoutConfirmationDialog
+          open={logoutOpen}
+          onCancel={() => setLogoutOpen(false)}
+          onConfirm={handleLogout}
+        />
       </div>
 
       <nav className="mt-4 flex flex-wrap gap-2">

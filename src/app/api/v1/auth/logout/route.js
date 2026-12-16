@@ -1,10 +1,10 @@
 import { cookies } from "next/headers";
 import { AUTH_CONFIG } from "@/lib/auth/config";
 import { verifySessionToken } from "@/lib/auth/crypto";
-import { apiSuccess, clearSessionCookie } from "@/lib/auth/session";
+import { apiSuccess, clearSessionCookie, isHttpsRequest } from "@/lib/auth/session";
 import { revokeSessionId } from "@/lib/auth/store";
 
-export async function POST() {
+export async function POST(request) {
   const cookieStore = await cookies();
   const token = cookieStore.get(AUTH_CONFIG.sessionCookieName)?.value;
 
@@ -15,6 +15,6 @@ export async function POST() {
     }
   }
 
-  const response = apiSuccess({ loggedOut: true });
-  return clearSessionCookie(response);
+  const response = apiSuccess({ loggedOut: true, sessionType: "BUSINESS" });
+  return clearSessionCookie(response, isHttpsRequest(request));
 }

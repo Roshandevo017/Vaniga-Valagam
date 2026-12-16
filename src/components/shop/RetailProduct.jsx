@@ -233,9 +233,10 @@ export function Purchase({
 }
 
 export function ProductCard({ p, list = false }) {
-  const { url, shop } = useStore();
+  const { url, shop, compareIds, toggleCompare } = useStore();
   const href = url("/product/" + p.id);
   const config = shop.design.productCard;
+  const isCompared = Array.isArray(compareIds) && compareIds.includes(p.id);
   return (
     <article className="product">
       <div className="productMedia">
@@ -248,7 +249,23 @@ export function ProductCard({ p, list = false }) {
       <div className="productBody">
         <div className="micro">
           <span>{p.brand || (config.showCategory ? p.category : "")}</span>
-          <WhatsApp p={p} />
+          <div className="flex items-center gap-2">
+            {toggleCompare ? (
+              <button
+                type="button"
+                aria-pressed={isCompared}
+                onClick={() => toggleCompare(p.id)}
+                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                  isCompared
+                    ? "bg-primary text-on-primary"
+                    : "border border-border bg-surface-muted text-ink-muted hover:text-ink"
+                }`}
+              >
+                {isCompared ? "Comparing" : "+ Compare"}
+              </button>
+            ) : null}
+            <WhatsApp p={p} />
+          </div>
         </div>
         <h3>
           <Link href={href}>{p.name}</Link>

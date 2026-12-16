@@ -1,4 +1,4 @@
-import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
+import { apiError, apiSuccess, getCustomerServerSession } from "@/lib/auth/session";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 import { resolveStoreCustomer } from "@/lib/shop/customer-identity";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
@@ -22,7 +22,7 @@ export async function POST(request, context) {
     const { businessSlug: slug } = await context.params;
     const result = await getPublicShopBySlug(slug);
     if (!result.ok) return apiError("NOT_FOUND", "Store not found.", 404);
-    const session = await getServerSession();
+    const session = await getCustomerServerSession();
     const customer = await resolveStoreCustomer(session, result.data.shop.businessId);
     if (!customer) return apiError("UNAUTHORIZED", "Sign in with a verified identity linked to your customer profile.", 401);
     let body; try { body = await request.json(); } catch { return apiError("INVALID_JSON", "Invalid JSON.", 400); }

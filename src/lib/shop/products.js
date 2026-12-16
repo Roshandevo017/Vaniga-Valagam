@@ -97,6 +97,14 @@ export function normalizeStoreProductMetaMap(rawMap) {
         parsedMaxQty !== null && Number.isInteger(parsedMaxQty) && parsedMaxQty >= 1
           ? parsedMaxQty
           : null,
+      attributes:
+        entry.attributes && typeof entry.attributes === "object" && !Array.isArray(entry.attributes)
+          ? Object.fromEntries(
+              Object.entries(entry.attributes)
+                .map(([k, v]) => [cleanSingleLine(k, 40), cleanSingleLine(v, 100)])
+                .filter(([k, v]) => k && v)
+            )
+          : {},
     };
   }
   return result;

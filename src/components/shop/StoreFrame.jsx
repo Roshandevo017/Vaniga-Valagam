@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
-import { getServerSession } from "@/lib/auth/session";
+import { getCustomerServerSession } from "@/lib/auth/session";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
 import { resolveStorefrontCssVars } from "@/lib/business-theme/resolve";
 import RetailShell from "./RetailShell";
 import "./retail.css";
 
 async function shopper(businessId) {
-  const session = await getServerSession();
+  const session = await getCustomerServerSession();
   if (!session?.authenticated || session.impersonation?.active) return {};
   const result = await query(
     `query StoreAccount($businessId: UUID!, $userId: UUID!) {
