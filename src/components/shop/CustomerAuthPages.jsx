@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell, PasswordToggle } from "@/components/auth/AuthShell";
+import { BrandWordmark } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/Button";
 import { useStore } from "./RetailContext";
 
@@ -285,7 +286,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 Forgot password?
               </Link>
               <span>
-                New to Vaniga Valagam?{" "}
+                New to <BrandWordmark className="font-semibold text-ink" />?{" "}
                 <Link
                   href={buildHref("/register", { next: nextUrl })}
                   className="font-semibold text-primary hover:underline"
@@ -329,7 +330,15 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               {storeMeta?.shopName || "Store Account"}
             </span>
           </div>
-          <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-ink">{title}</h1>
+          <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-ink">
+            {mode === "login" ? (
+              <>Welcome to <BrandWordmark /></>
+            ) : mode === "register" ? (
+              <>Create Your <BrandWordmark /> Account</>
+            ) : (
+              title
+            )}
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
           <div className="mt-6">{formBody}</div>
           <div className="mt-6 border-t border-border pt-4">{footerLinks}</div>

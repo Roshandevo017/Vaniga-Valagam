@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useStore, Photo, Icon } from "./RetailContext";
 import { usePublicCart, getMaxAllowedQuantity } from "./PublicCartContext";
+import { extractProductAttributes } from "@/lib/shop/filters";
 
 export const discount = (p) =>
   p.baseSellingPrice > p.sellingPrice
@@ -232,11 +233,67 @@ export function Purchase({
   );
 }
 
+const COLOR_MAP = {
+  black: "#18181b",
+  white: "#fafaf9",
+  silver: "#cbd5e1",
+  grey: "#71717a",
+  gray: "#71717a",
+  gold: "#d4af37",
+  champagne: "#b79b69",
+  blue: "#2563eb",
+  navy: "#1e3a8a",
+  green: "#166534",
+  emerald: "#124c3c",
+  red: "#dc2626",
+  burgundy: "#56343d",
+  maroon: "#7f1d1d",
+  pink: "#ec4899",
+  blush: "#e8d8d2",
+  beige: "#d6c7b2",
+  brown: "#78350f",
+  terracotta: "#b95e40",
+  olive: "#657451",
+  yellow: "#eab308",
+  amber: "#e5a64b",
+  purple: "#7c3aed",
+};
+
+function resolveSwatchHex(label) {
+  const lower = String(label || "").trim().toLowerCase();
+  if (/^#[0-9a-f]{3,6}$/i.test(lower)) return lower;
+  for (const [key, hex] of Object.entries(COLOR_MAP)) {
+    if (lower.includes(key)) return hex;
+  }
+  return null;
+}
+
 export function ProductCard({ p, list = false }) {
   const { url, shop, compareIds, toggleCompare } = useStore();
   const href = url("/product/" + p.id);
   const config = shop.design.productCard;
+  const themeId = shop.design.themeId || "classic";
   const isCompared = Array.isArray(compareIds) && compareIds.includes(p.id);
+  const { productAttrs, variantAttrSets } = extractProductAttributes(p);
+
+  const specPills = [];
+  if (themeId === "modern" || themeId === "classic") {
+    for (const key of ["ram", "storage", "processor", "processorModel", "displaySize", "connectivity"]) {
+      const val = productAttrs[key] || (variantAttrSets[key] && [...variantAttrSets[key]][0]);
+      if (val && specPills.length < 3) specPills.push(val);
+    }
+  }
+
+  const colorOptions = variantAttrSets.color
+    ? [...variantAttrSets.color]
+    : productAttrs.color
+      ? [productAttrs.color]
+      : [];
+  const swatchColors = colorOptions
+    .map((c) => ({ label: c, hex: resolveSwatchHex(c) }))
+    .filter((c) => c.hex)
+    .slice(0, 5);
+
   return (
     <article className="product">
       <div className="productMedia">
@@ -271,7 +328,28 @@ export function ProductCard({ p, list = false }) {
           <Link href={href}>{p.name}</Link>
         </h3>
         {config.showDescription && p.description && (
-          <p className="line-clamp-2">{p.description}</p>
+          <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{p.description}</p>
+        )}
+        {specPills.length > 0 && (
+          <div className="productSpecRow" aria-label="Key specifications">
+            {specPills.map((spec) => (
+              <span key={spec} className="productSpecPill">
+                {spec}
+              </span>
+            ))}
+          </div>
+        )}
+        {swatchColors.length > 0 && (
+          <div className="productSwatches" aria-label="Available colors">
+            {swatchColors.map((sw) => (
+              <span
+                key={sw.label}
+                title={sw.label}
+                className="productSwatch"
+                style={{ backgroundColor: sw.hex }}
+              />
+            ))}
+          </div>
         )}
         <Price p={p} />
         <div className="availability">

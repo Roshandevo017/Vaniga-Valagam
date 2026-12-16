@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ShoppingBag, MapPin, ShieldCheck, ArrowRight } from "lucide-react";
 import { useStore, useStoreCart } from "@/components/shop/RetailContext";
 import { getMaxAllowedQuantity } from "@/components/shop/PublicCartContext";
 
@@ -116,43 +117,53 @@ export default function PublicCartPage() {
   const displayTotal = quote ? quote.grandTotal : subtotal;
 
   return (
-    <div className="min-h-[75vh] bg-background px-4 py-8 text-ink sm:px-6">
-      <div className="mx-auto max-w-5xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+    <div className="min-h-[75vh] bg-[var(--wash)] px-4 py-8 text-[var(--ink)] sm:px-6">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
               Shopping Cart{" "}
-              <span className="text-sm font-normal text-ink-muted">
+              <span className="text-sm font-medium text-[var(--body)] tabular-nums">
                 ({totalCount} {totalCount === 1 ? "item" : "items"})
               </span>
             </h1>
+            {shop.activeBranch?.name ? (
+              <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--body)]">
+                <MapPin className="size-3.5 text-[var(--brand)]" aria-hidden="true" />
+                <span>Fulfilling from <strong className="text-[var(--ink)]">{shop.activeBranch.name}</strong></span>
+              </p>
+            ) : null}
           </div>
           <Link
             href={url()}
-            className="text-sm font-semibold text-primary hover:underline"
+            className="text-sm font-semibold text-[var(--brand)] hover:underline"
           >
             ← Continue Shopping
           </Link>
         </div>
 
         {items.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-border bg-surface p-10 text-center shadow-card">
-            <p className="text-base font-bold text-ink">
+          <div className="mt-8 rounded-[var(--radius-card)] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] px-6 py-14 text-center shadow-card">
+            <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-[var(--tint)] text-[var(--brand)]">
+              <ShoppingBag className="size-6" aria-hidden="true" />
+            </div>
+            <p className="font-display mt-4 text-lg font-bold text-[var(--ink)]">
               Your shopping cart is empty
             </p>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-1 text-sm text-[var(--body)]">
               Explore our catalog and add items to get started.
             </p>
             <Link
               href={url()}
-              className="mt-5 inline-flex rounded-control bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-card hover:bg-primary-hover"
+              className="mt-6 inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--brand)] px-6 py-2.5 text-sm font-semibold text-white shadow-card transition hover:opacity-90"
             >
               Browse Products
+              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
         ) : (
-          <div className="mt-6 grid gap-6 lg:grid-cols-12">
-            <div className="space-y-3 lg:col-span-8">
+          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:items-start">
+            <div className="space-y-3.5">
               {items.map((item) => {
                 const product = products.find((p) => p.id === item.productId);
                 const maxAllowed = product ? getMaxAllowedQuantity(product) : 0;
@@ -258,9 +269,9 @@ export default function PublicCartPage() {
               })}
             </div>
 
-            <aside className="lg:col-span-4">
-              <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
-                <h2 className="border-b border-border pb-3 text-base font-bold text-ink">
+            <aside className="lg:sticky lg:top-24">
+              <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-card sm:p-6">
+                <h2 className="border-b border-[var(--line)] pb-3 font-display text-base font-bold text-[var(--ink)]">
                   Order Summary
                 </h2>
                 <dl className="mt-4 space-y-2.5 text-sm tabular-nums">
@@ -343,14 +354,19 @@ export default function PublicCartPage() {
                 <Link
                   href={blocked || !canOrder ? "#" : url("/checkout")}
                   aria-disabled={blocked || !canOrder}
-                  className={`mt-5 flex w-full items-center justify-center rounded-control px-4 py-3 text-sm font-semibold text-on-primary shadow-card transition ${
+                  className={`mt-5 flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] px-4 py-3 text-sm font-semibold text-white shadow-card transition ${
                     blocked || !canOrder
                       ? "pointer-events-none bg-disabled text-on-disabled"
-                      : "bg-primary hover:bg-primary-hover"
+                      : "bg-[var(--brand)] hover:opacity-90"
                   }`}
                 >
-                  Proceed to Checkout
+                  <span>Proceed to Checkout</span>
+                  <ArrowRight className="size-4" aria-hidden="true" />
                 </Link>
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[var(--body)]">
+                  <ShieldCheck className="size-3.5 text-[var(--brand)]" aria-hidden="true" />
+                  <span>Verified GST &amp; branch inventory check</span>
+                </p>
               </div>
             </aside>
           </div>

@@ -7,6 +7,41 @@ import { DURATION, EASE } from "@/lib/motion/tokens";
 
 const INITIAL_VISIBLE = 6;
 
+const SWATCH_HEX = {
+  black: "#18181b",
+  white: "#fafaf9",
+  silver: "#cbd5e1",
+  grey: "#71717a",
+  gray: "#71717a",
+  gold: "#d4af37",
+  champagne: "#b79b69",
+  blue: "#2563eb",
+  navy: "#1e3a8a",
+  green: "#166534",
+  emerald: "#124c3c",
+  red: "#dc2626",
+  burgundy: "#56343d",
+  maroon: "#7f1d1d",
+  pink: "#ec4899",
+  blush: "#e8d8d2",
+  beige: "#d6c7b2",
+  brown: "#78350f",
+  terracotta: "#b95e40",
+  olive: "#657451",
+  yellow: "#eab308",
+  amber: "#e5a64b",
+  purple: "#7c3aed",
+};
+
+function getColorSwatch(label) {
+  const lower = String(label || "").trim().toLowerCase();
+  if (/^#[0-9a-f]{3,6}$/i.test(lower)) return lower;
+  for (const [k, hex] of Object.entries(SWATCH_HEX)) {
+    if (lower.includes(k)) return hex;
+  }
+  return null;
+}
+
 export function FilterGroup({
   title,
   options = [],
@@ -80,6 +115,10 @@ export function FilterGroup({
               <div className="space-y-1">
                 {visible.map((opt) => {
                   const checked = selectedValues.includes(opt.value);
+                  const swatchHex =
+                    title.toLowerCase() === "color"
+                      ? getColorSwatch(opt.label ?? opt.value)
+                      : null;
                   return (
                     <label
                       key={opt.value}
@@ -102,6 +141,13 @@ export function FilterGroup({
                         >
                           {checked ? <Check className="size-3 stroke-[2.5]" /> : null}
                         </span>
+                        {swatchHex ? (
+                          <span
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 rounded-full border border-black/20"
+                            style={{ backgroundColor: swatchHex }}
+                          />
+                        ) : null}
                         <span
                           className={`truncate ${
                             checked ? "font-semibold text-ink" : "text-ink-muted"

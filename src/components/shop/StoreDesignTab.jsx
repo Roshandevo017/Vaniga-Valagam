@@ -53,6 +53,7 @@ export default function StoreDesignTab({
   const [activeSection, setActiveSection] = useState("theme");
   const [viewport, setViewport] = useState("desktop");
   const [savingAction, setSavingAction] = useState("");
+  const [uploadingBrandField, setUploadingBrandField] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
 
@@ -77,6 +78,7 @@ export default function StoreDesignTab({
   const hasStore = Boolean(shop?.id);
   const hasUnpublishedChanges = Boolean(shop?.designConfig?.hasUnpublishedChanges);
   const lastPublishedAt = shop?.designConfig?.lastPublishedAt;
+  const publishedThemeId = shop?.designConfig?.published?.themeId || (shop?.hasPublishedDesign ? shop?.design?.themeId : null);
 
   const previewVars = useMemo(() => resolveStorefrontCssVars(design), [design]);
   const previewClasses = useMemo(() => getStorefrontComponentClasses(design), [design]);
@@ -106,9 +108,14 @@ export default function StoreDesignTab({
         ...prev.typography,
         fontFamily: preset.fontFamily,
       },
+      header: {
+        ...prev.header,
+        style: preset.headerStyle || prev.header.style,
+      },
       productCard: {
         ...prev.productCard,
         cardStyle: preset.cardStyle,
+        imageRatio: preset.imageRatio || prev.productCard.imageRatio,
       },
       components: {
         ...prev.components,
@@ -119,6 +126,58 @@ export default function StoreDesignTab({
     }));
     setFieldErrors({});
   };
+
+  const handleBrandImageUpload = useCallback(
+    async (fieldKey, file) => {
+      if (!file || !canManage) return;
+      const allowed = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+      const errKey = `branding.${fieldKey}`;
+      setFieldErrors((prev) => ({ ...prev, [errKey]: undefined }));
+
+      if (!allowed.has(file.type)) {
+        const msg = "Only PNG, JPG, WEBP, or GIF images are allowed.";
+        setFieldErrors((prev) => ({ ...prev, [errKey]: msg }));
+        flash.error(msg);
+        return;
+      }
+      if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
+        const msg = "Image must be 2 MB or smaller.";
+        setFieldErrors((prev) => ({ ...prev, [errKey]: msg }));
+        flash.error(msg);
+        return;
+      }
+
+      setUploadingBrandField(fieldKey);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/v1/shop/banners/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json?.error?.message || "Failed to upload image.");
+        }
+        setDesign((p) => ({
+          ...p,
+          branding: { ...p.branding, [fieldKey]: json.data.imageUrl },
+        }));
+        flash.success(
+          fieldKey === "logoUrl"
+            ? "Logo uploaded. Click Save Draft or Publish Design to persist."
+            : "Favicon uploaded. Click Save Draft or Publish Design to persist."
+        );
+      } catch (err) {
+        const msg = err.message || "Unable to upload image.";
+        setFieldErrors((prev) => ({ ...prev, [errKey]: msg }));
+        flash.error(msg);
+      } finally {
+        setUploadingBrandField("");
+      }
+    },
+    [canManage, flash]
+  );
 
   const handlePersist = useCallback(
     async (action) => {
@@ -291,37 +350,117 @@ export default function StoreDesignTab({
             {activeSection === "theme" ? (
               <div className="space-y-5">
                 <div>
-                  <h3 className="text-sm font-semibold text-ink">Store Theme Presets</h3>
-                  <p className="text-xs text-ink-muted">Choose a starting theme isolated to this business storefront.</p>
-                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-                    {Object.values(STORE_THEME_PRESETS).map((preset) => {
-                      const active = design.themeId === preset.id;
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-ink">Storefront Theme Gallery</h3>
+                      <p className="text-xs text-ink-muted">
+                        Choose from five distinct retail architectures isolated to this business storefront.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-3">
+                    {Object.values(STORE_THEME_PRESETS)
+                      .filter((preset) => {
+                        const allowed = shop?.specs?.themes?.allowedThemes;
+                        return !Array.isArray(allowed) || allowed.includes(preset.id);
+                      })
+                      .map((preset) => {
+                      const isSelected = design.themeId === preset.id;
+                      const isPublished = publishedThemeId === preset.id;
+                      const canvas = preset.canvasColor || "#faf9f6";
+                      const alt = preset.surfaceAltColor || "#e4ede3";
                       return (
                         <button
                           key={preset.id}
                           type="button"
                           disabled={!canManage}
                           onClick={() => applyPreset(preset.id)}
-                          className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
-                            active
-                              ? "border-brand-600 bg-brand-50/50 dark:bg-brand-950/30"
-                              : "border-border bg-background hover:bg-surface-muted"
+                          aria-pressed={isSelected}
+                          className={`group flex flex-col gap-3 rounded-2xl border p-3.5 text-left transition duration-200 sm:flex-row sm:items-center ${
+                            isSelected
+                              ? "border-primary bg-brand-50/45 ring-2 ring-primary/20 shadow-card"
+                              : "border-border bg-background hover:border-border-strong hover:bg-surface-muted/70"
                           }`}
                         >
-                          <div className="flex w-full items-center justify-between">
-                            <span className="text-xs font-semibold text-ink">{preset.name}</span>
-                            <span className="flex items-center gap-1">
+                          {/* Miniature Theme Architecture Wireframe */}
+                          <div
+                            aria-hidden="true"
+                            className="h-20 w-full shrink-0 overflow-hidden rounded-xl border p-2 transition-transform duration-200 group-hover:scale-[1.02] sm:w-28"
+                            style={{
+                              backgroundColor: canvas,
+                              borderColor: "rgba(12, 41, 34, 0.12)",
+                            }}
+                          >
+                            <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: alt }}>
                               <span
-                                className="h-3.5 w-3.5 rounded-full border border-black/10"
+                                className="h-1.5 w-7 rounded-full"
                                 style={{ backgroundColor: preset.primaryColor }}
                               />
                               <span
-                                className="h-3.5 w-3.5 rounded-full border border-black/10"
+                                className="h-1.5 w-3 rounded-full"
                                 style={{ backgroundColor: preset.secondaryColor }}
                               />
-                            </span>
+                            </div>
+                            <div
+                              className="mt-1.5 h-5 w-full rounded"
+                              style={{
+                                background: `linear-gradient(135deg, ${preset.primaryColor}24, ${alt})`,
+                                borderRadius: preset.cardRadius === "sharp" ? "2px" : preset.cardRadius === "soft" ? "8px" : "4px",
+                              }}
+                            />
+                            <div className="mt-1.5 grid grid-cols-3 gap-1">
+                              {[0, 1, 2].map((idx) => (
+                                <div
+                                  key={idx}
+                                  className="h-4 border"
+                                  style={{
+                                    backgroundColor: idx === 1 ? alt : "#ffffff",
+                                    borderColor: "rgba(0,0,0,0.08)",
+                                    borderRadius: preset.cardRadius === "sharp" ? "2px" : preset.cardRadius === "soft" ? "6px" : "3px",
+                                  }}
+                                />
+                              ))}
+                            </div>
                           </div>
-                          <span className="mt-1 text-[11px] text-ink-muted">{preset.description}</span>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-ink">{preset.name}</span>
+                                {isPublished ? (
+                                  <Badge tone="success">Published</Badge>
+                                ) : null}
+                                {isSelected ? (
+                                  <Badge tone="brand">Selected</Badge>
+                                ) : null}
+                              </div>
+                              <span className="flex items-center gap-1">
+                                <span
+                                  title="Canvas"
+                                  className="h-3.5 w-3.5 rounded-full border border-black/15"
+                                  style={{ backgroundColor: canvas }}
+                                />
+                                <span
+                                  title="Primary accent"
+                                  className="h-3.5 w-3.5 rounded-full border border-black/15"
+                                  style={{ backgroundColor: preset.primaryColor }}
+                                />
+                                <span
+                                  title="Secondary accent"
+                                  className="h-3.5 w-3.5 rounded-full border border-black/15"
+                                  style={{ backgroundColor: preset.secondaryColor }}
+                                />
+                              </span>
+                            </div>
+                            {preset.tagline ? (
+                              <p className="mt-0.5 text-[11px] font-semibold text-primary">
+                                {preset.tagline}
+                              </p>
+                            ) : null}
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-ink-muted">
+                              {preset.description}
+                            </p>
+                          </div>
                         </button>
                       );
                     })}
@@ -1025,12 +1164,53 @@ export default function StoreDesignTab({
             ) : null}
 
             {activeSection === "branding" ? (
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold text-ink">Logo & Favicon Configuration</h3>
-                <label className="block">
-                  <span className="block text-xs font-semibold text-ink-muted">Storefront Logo URL</span>
+              <div className="space-y-5">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">Logo &amp; Favicon Configuration</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Configure your storefront header emblem and browser tab icon with clean preview surfaces.
+                  </p>
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-border bg-background p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink">Storefront Logo</span>
+                    <div className="flex items-center gap-2">
+                      {canManage ? (
+                        <label className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-muted">
+                          {uploadingBrandField === "logoUrl" ? "Uploading..." : design.branding.logoUrl ? "Replace" : "Upload Image"}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            disabled={Boolean(uploadingBrandField)}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              handleBrandImageUpload("logoUrl", f);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : null}
+                      {design.branding.logoUrl && canManage ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDesign((p) => ({
+                              ...p,
+                              branding: { ...p.branding, logoUrl: "" },
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-danger hover:underline"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                   <input
                     type="text"
+                    aria-label="Storefront Logo URL"
                     placeholder="https://example.com/logo.png"
                     disabled={!canManage}
                     value={design.branding.logoUrl}
@@ -1040,25 +1220,72 @@ export default function StoreDesignTab({
                         branding: { ...p.branding, logoUrl: e.target.value },
                       }))
                     }
-                    className={`mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors["branding.logoUrl"]))}`}
+                    className={`w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors["branding.logoUrl"]))}`}
                   />
                   <InlineFieldError id="err-branding-logo" error={fieldErrors["branding.logoUrl"]} />
-                </label>
-                {design.branding.logoUrl ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
-                    <img
-                      src={design.branding.logoUrl}
-                      alt="Logo preview"
-                      className="h-10 w-10 rounded-lg border border-border object-cover"
-                    />
-                    <span className="text-xs text-ink-muted">Storefront header logo preview</span>
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface p-3">
+                    {design.branding.logoUrl ? (
+                      <img
+                        src={design.branding.logoUrl}
+                        alt="Logo preview"
+                        className="h-12 w-12 shrink-0 rounded-xl border border-border bg-porcelain object-contain p-1"
+                      />
+                    ) : (
+                      <div
+                        className="grid h-12 w-12 shrink-0 place-items-center rounded-xl text-sm font-bold text-white"
+                        style={{ backgroundColor: design.primaryColor }}
+                      >
+                        {(shop?.shopName || business?.name || "S").slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ink">Header Brand Preview</p>
+                      <p className="text-[11px] text-ink-muted">
+                        Recommended: square PNG or SVG (minimum 128×128 px).
+                      </p>
+                    </div>
                   </div>
-                ) : null}
+                </div>
 
-                <label className="block">
-                  <span className="block text-xs font-semibold text-ink-muted">Favicon URL</span>
+                <div className="space-y-2.5 rounded-xl border border-border bg-background p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-ink">Favicon</span>
+                    <div className="flex items-center gap-2">
+                      {canManage ? (
+                        <label className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-muted">
+                          {uploadingBrandField === "faviconUrl" ? "Uploading..." : design.branding.faviconUrl ? "Replace" : "Upload Image"}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            disabled={Boolean(uploadingBrandField)}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              handleBrandImageUpload("faviconUrl", f);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : null}
+                      {design.branding.faviconUrl && canManage ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDesign((p) => ({
+                              ...p,
+                              branding: { ...p.branding, faviconUrl: "" },
+                            }))
+                          }
+                          className="text-[11px] font-semibold text-danger hover:underline"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
                   <input
                     type="text"
+                    aria-label="Favicon URL"
                     placeholder="https://example.com/favicon.ico"
                     disabled={!canManage}
                     value={design.branding.faviconUrl}
@@ -1068,20 +1295,29 @@ export default function StoreDesignTab({
                         branding: { ...p.branding, faviconUrl: e.target.value },
                       }))
                     }
-                    className={`mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors["branding.faviconUrl"]))}`}
+                    className={`w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors["branding.faviconUrl"]))}`}
                   />
                   <InlineFieldError id="err-branding-favicon" error={fieldErrors["branding.faviconUrl"]} />
-                </label>
-                {design.branding.faviconUrl ? (
-                  <div className="flex items-center gap-3 rounded-xl border border-border bg-background p-3">
-                    <img
-                      src={design.branding.faviconUrl}
-                      alt="Favicon preview"
-                      className="h-6 w-6 rounded border border-border object-contain"
-                    />
-                    <span className="text-xs text-ink-muted">Browser tab favicon preview (16×16 / 32×32)</span>
+                  <div className="flex items-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface p-3">
+                    {design.branding.faviconUrl ? (
+                      <img
+                        src={design.branding.faviconUrl}
+                        alt="Favicon preview"
+                        className="h-8 w-8 shrink-0 rounded-lg border border-border bg-porcelain object-contain p-1"
+                      />
+                    ) : (
+                      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-[10px] font-bold text-ink-muted">
+                        ICO
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-ink">Browser Tab Preview</p>
+                      <p className="text-[11px] text-ink-muted">
+                        Displayed in browser tabs and bookmarks (16×16 or 32×32 px).
+                      </p>
+                    </div>
                   </div>
-                ) : null}
+                </div>
               </div>
             ) : null}
           </div>
@@ -1111,8 +1347,13 @@ export default function StoreDesignTab({
 
           <div className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface-muted/50 p-4">
             <div
-              style={previewVars}
-              className={`${VIEWPORT_OPTIONS.find((v) => v.id === viewport)?.widthClass || "w-full"} overflow-hidden rounded-2xl border border-border bg-background text-ink shadow-md transition-all`}
+              data-theme={design.themeId || "classic"}
+              style={{
+                ...previewVars,
+                backgroundColor: previewVars["--vv-store-bg"],
+                color: previewVars["--vv-store-ink"],
+              }}
+              className={`${VIEWPORT_OPTIONS.find((v) => v.id === viewport)?.widthClass || "w-full"} overflow-hidden rounded-2xl border border-border shadow-md transition-all`}
             >
               {/* Announcement Bar */}
               {design.header.showAnnouncementBar ? (

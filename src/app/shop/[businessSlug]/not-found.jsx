@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Store, ArrowLeft } from "lucide-react";
+import { BrandWordmark } from "@/components/ui/BrandLogo";
 
 export default function StorefrontNotFound() {
   return (
@@ -19,7 +20,7 @@ export default function StorefrontNotFound() {
           className="mt-7 inline-flex items-center gap-2 rounded-control bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary shadow-card transition hover:bg-primary-hover"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to Vaniga Valagam
+          <span>Back to <BrandWordmark className="font-bold" /></span>
         </Link>
       </div>
     </div>

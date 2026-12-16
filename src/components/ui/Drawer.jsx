@@ -16,7 +16,7 @@ export function Drawer({
 }) {
   if (!open) return null;
 
-  const widthClass = size === "lg" ? "max-w-[640px]" : "max-w-[480px]";
+  const widthClass = size === "lg" ? "max-w-[640px]" : "max-w-[520px]";
 
   return (
     <ModalDialog

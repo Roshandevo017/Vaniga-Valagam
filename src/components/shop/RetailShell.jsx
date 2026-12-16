@@ -6,7 +6,16 @@ import { signOut } from "firebase/auth";
 import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
-import { getBranchStorageKey } from "@/lib/shop/location";
+import { BrandWordmark } from "@/components/ui/BrandLogo";
+import {
+  clearBranchPreference,
+  isValidCoordinates,
+  readBranchPreference,
+  readCachedLocation,
+  resolveAutoBranchSelection,
+  writeBranchPreference,
+  writeCachedLocation,
+} from "@/lib/shop/location";
 import { StorefrontLocationSelector } from "./StorefrontLocationSelector";
 import { BranchSelectionDrawer } from "./BranchSelectionDrawer";
 import {
@@ -139,26 +148,111 @@ export default function RetailShell({
     activeBranches[0] ||
     null;
 
+  const autoGeoAttemptedRef = useRef(false);
+
   useEffect(() => {
     if (typeof window === "undefined" || !activeBranches.length) return;
     if (shop.branch) return; // Explicit URL branch takes precedence
-    try {
-      const rememberedId = localStorage.getItem(getBranchStorageKey(shop.slug));
-      if (!rememberedId) return;
-      const matched = activeBranches.find((b) => b.id === rememberedId);
-      if (!matched) {
-        localStorage.removeItem(getBranchStorageKey(shop.slug));
-        return;
-      }
-      if (matched.id !== currentBranch?.id) {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set("branch", matched.code || matched.id);
-        router.replace(nextUrl.pathname + nextUrl.search);
-      }
-    } catch {
-      // ignore storage errors
+
+    const { branchId: rememberedId, isManual } = readBranchPreference(shop.slug);
+    if (rememberedId && !activeBranches.some((b) => b.id === rememberedId)) {
+      clearBranchPreference(shop.slug);
     }
-  }, [shop.slug, shop.branch, activeBranches, currentBranch?.id, router]);
+
+    const applyBranchIfDifferent = (targetId, manualFlag) => {
+      if (!targetId) return;
+      const matched = activeBranches.find((b) => b.id === targetId);
+      if (!matched || matched.id === currentBranch?.id) return;
+      writeBranchPreference(shop.slug, matched.id, { manual: manualFlag });
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("branch", matched.code || matched.id);
+      router.replace(nextUrl.pathname + nextUrl.search);
+    };
+
+    // Never overwrite a manually selected branch with automatic geolocation
+    if (isManual && rememberedId && activeBranches.some((b) => b.id === rememberedId)) {
+      applyBranchIfDifferent(rememberedId, true);
+      return;
+    }
+
+    const autoEnabled = shop.specs?.location?.autoDetectNearest !== false;
+    if (!autoEnabled) {
+      if (rememberedId) applyBranchIfDifferent(rememberedId, false);
+      return;
+    }
+
+    const cached = readCachedLocation();
+    if (cached && !cached.stale) {
+      const resolved = resolveAutoBranchSelection({
+        activeBranches,
+        rememberedBranchId: rememberedId,
+        isManualSelection: false,
+        userCoords: { lat: cached.lat, lng: cached.lng },
+        mainBranchId: shop.mainBranchId || shop.fulfillmentBranchId || null,
+      });
+      if (resolved.branchId) {
+        applyBranchIfDifferent(resolved.branchId, false);
+      }
+      return;
+    }
+
+    if (autoGeoAttemptedRef.current || !("geolocation" in navigator)) return;
+    autoGeoAttemptedRef.current = true;
+
+    const triggerAutoLocation = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords?.latitude;
+          const lng = pos.coords?.longitude;
+          if (!isValidCoordinates(lat, lng)) return;
+          writeCachedLocation({
+            lat,
+            lng,
+            accuracy: pos.coords?.accuracy ?? null,
+            timestamp: pos.timestamp || Date.now(),
+          });
+          const resolved = resolveAutoBranchSelection({
+            activeBranches,
+            rememberedBranchId: rememberedId,
+            isManualSelection: false,
+            userCoords: { lat, lng },
+            mainBranchId: shop.mainBranchId || shop.fulfillmentBranchId || null,
+          });
+          if (resolved.branchId) {
+            applyBranchIfDifferent(resolved.branchId, false);
+          }
+        },
+        () => {
+          // Graceful fallback to default/main branch on GPS failure or denial
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      );
+    };
+
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" })
+        .then((perm) => {
+          if (perm.state !== "denied") {
+            triggerAutoLocation();
+          }
+        })
+        .catch(() => {
+          triggerAutoLocation();
+        });
+    } else {
+      triggerAutoLocation();
+    }
+  }, [
+    shop.slug,
+    shop.branch,
+    shop.mainBranchId,
+    shop.fulfillmentBranchId,
+    shop.specs?.location?.autoDetectNearest,
+    activeBranches,
+    currentBranch?.id,
+    router,
+  ]);
 
   const { items: publicCartItems } = usePublicCart();
   const prevBranchIdRef = useRef(currentBranch?.id || null);
@@ -183,11 +277,7 @@ export default function RetailShell({
     if (!branch?.id) return;
     const ownedBranch = activeBranches.find((b) => b.id === branch.id);
     if (!ownedBranch) return;
-    try {
-      localStorage.setItem(getBranchStorageKey(shop.slug), ownedBranch.id);
-    } catch {
-      // ignore storage errors
-    }
+    writeBranchPreference(shop.slug, ownedBranch.id, { manual: true });
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set("branch", ownedBranch.code || ownedBranch.id);
     notify(`Shopping from ${ownedBranch.name}`);
@@ -375,6 +465,9 @@ export default function RetailShell({
     <StoreContext.Provider value={value}>
       <div
         className="retail"
+        data-theme={shop.design.themeId || "classic"}
+        data-header={shop.design.header.style || "standard"}
+        data-sticky={shop.design.header.stickyHeader ? "true" : "false"}
         data-buttons={shop.design.components.buttonStyle}
         data-card={shop.design.productCard.cardStyle}
         style={style}
@@ -742,14 +835,21 @@ function Header() {
                       onClick={() => setMenu("")}
                     >
                       <Photo src={p.imageUrl} />
-                      <span>{p.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-ink">{p.name}</span>
+                        {(p.brand || p.category) ? (
+                          <span className="block truncate text-[11px] text-ink-muted">
+                            {[p.brand, p.category].filter(Boolean).join(" · ")}
+                          </span>
+                        ) : null}
+                      </span>
                       <b>{money(p.sellingPrice)}</b>
                     </Link>
                   ))}
-                  <button>
+                  <button className="font-semibold text-primary">
                     {results.length
-                      ? "View all results →"
-                      : "No matches. Try a different search."}
+                      ? "View all matching results →"
+                      : "No matches found. Try another search."}
                   </button>
                 </div>
               )}
@@ -850,12 +950,6 @@ function Header() {
               )}
           </div>
         </nav>
-        {location && (
-          <div className="mobileLocation">
-            <Icon name="pin" size={14} />
-            {location}
-          </div>
-        )}
       </header>
     </>
   );
@@ -966,8 +1060,8 @@ function Footer() {
                 )}
             </div>
             <div className="copyright">
-              © {new Date().getFullYear()} {shop.shopName}. Powered by Vaniga
-              Valagam.
+              © {new Date().getFullYear()} {shop.shopName}. Powered by{" "}
+              <BrandWordmark className="font-semibold text-ink" />.
             </div>
           </>
         )}

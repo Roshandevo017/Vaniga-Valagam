@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { BrandLogo, BrandWordmark } from "@/components/ui/BrandLogo";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ArrowUpRight, FileText, ShieldCheck } from "lucide-react";
 
@@ -67,7 +67,7 @@ export function PublicFrame({ children }) {
             <PublicLinks className="transition hover:text-[#FAF9F6]" />
           </div>
           <span className="text-xs">
-            © {new Date().getFullYear()} Vaniga Valagam. {t("landing.footer.rights")}
+            © {new Date().getFullYear()} <BrandWordmark className="font-semibold text-[#FAF9F6]" />. {t("landing.footer.rights")}
           </span>
         </div>
       </footer>

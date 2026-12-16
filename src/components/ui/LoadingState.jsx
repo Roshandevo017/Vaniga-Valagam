@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { BrandLogo, BrandWordmark } from "@/components/ui/BrandLogo";
 
 const SPINNER_SIZES = {
   xs: "h-3.5 w-3.5",
@@ -57,9 +57,12 @@ export function BrandedLoader({ label = "Loading workspace..." }) {
         />
         <BrandLogo size="lg" showText={false} />
       </div>
-      <div className="flex items-center gap-2 text-sm font-medium text-ink-muted">
-        <Spinner size="sm" className="text-primary" />
-        <span>{label}</span>
+      <div className="flex flex-col items-center gap-1.5">
+        <BrandWordmark className="font-display text-sm font-bold tracking-[-0.02em] text-ink" />
+        <div className="flex items-center gap-2 text-xs font-medium text-ink-muted">
+          <Spinner size="sm" className="text-primary" />
+          <span>{label}</span>
+        </div>
       </div>
     </div>
   );

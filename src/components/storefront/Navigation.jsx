@@ -543,7 +543,9 @@ export function LandingFooter({ year }) {
             <BrandWordmark uppercase className="flex-wrap gap-y-1" />
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 text-xs text-[#A7BDAA]">
-            <span>© {year} Vaniga Valagam. {t("landing.footer.rights")}</span>
+            <span>
+              © {year} <BrandWordmark className="font-semibold text-[#FAF9F6]" />. {t("landing.footer.rights")}
+            </span>
             <a href="#home" className="font-semibold text-[#CBE88B] hover:underline">
               {t("landing.public.top", "Back to top")} ↑
             </a>

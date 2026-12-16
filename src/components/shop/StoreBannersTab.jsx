@@ -439,84 +439,140 @@ export default function StoreBannersTab({
               </label>
             </div>
 
-            {/* Desktop Banner Image */}
-            <div className="space-y-2 rounded-xl border border-border bg-background p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink-muted">Desktop Banner Image *</span>
-                <label className="cursor-pointer rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-surface-muted">
-                  {uploadingField === "desktopImageUrl" ? "Uploading..." : "Upload Image"}
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={Boolean(uploadingField)}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      handleImageUpload("desktopImageUrl", f);
-                    }}
-                    className="hidden"
-                  />
-                </label>
+            {/* Banner Artwork Workspace: Desktop & Mobile */}
+            <div className="space-y-3 rounded-xl border border-border bg-background/70 p-4 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-ink">
+                    Banner Artwork Workspace
+                  </h4>
+                  <p className="text-[11px] text-ink-muted">
+                    Upload or link responsive artwork for desktop widescreen and mobile portrait viewports.
+                  </p>
+                </div>
               </div>
-              <input
-                type="text"
-                aria-invalid={Boolean(fieldErrors.desktopImageUrl)}
-                placeholder="https://... or upload an image (max 2 MB)"
-                value={form.desktopImageUrl}
-                onChange={(e) => {
-                  setForm((p) => ({ ...p, desktopImageUrl: e.target.value }));
-                  setFieldErrors((prev) => ({ ...prev, desktopImageUrl: undefined }));
-                }}
-                className={`w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.desktopImageUrl))}`}
-              />
-              <InlineFieldError id="err-banner-desktop" error={fieldErrors.desktopImageUrl} />
-              {form.desktopImageUrl && isValidSafeBannerUrl(form.desktopImageUrl) ? (
-                <img
-                  src={form.desktopImageUrl}
-                  alt="Desktop banner preview"
-                  className="h-24 w-full rounded-lg border border-border object-cover"
-                />
-              ) : null}
-            </div>
 
-            {/* Mobile Banner Image */}
-            <div className="space-y-2 rounded-xl border border-border bg-background p-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink-muted">Mobile Banner Image (optional)</span>
-                <label className="cursor-pointer rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-surface-muted">
-                  {uploadingField === "mobileImageUrl" ? "Uploading..." : "Upload Image"}
+              <div className="grid gap-4 sm:grid-cols-2">
+                {/* Desktop Banner Image */}
+                <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="block text-xs font-semibold text-ink">Desktop Banner Image *</span>
+                      <span className="text-[10px] text-ink-muted">Recommended 21:9 · max 2 MB</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {form.desktopImageUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, desktopImageUrl: "" }))}
+                          className="rounded-lg border border-border px-2 py-1 text-[11px] font-semibold text-danger hover:bg-danger-50"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                      <label className="cursor-pointer rounded-lg border border-border-strong bg-background px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-muted">
+                        {uploadingField === "desktopImageUrl" ? "Uploading..." : "Upload Image"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={Boolean(uploadingField)}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            handleImageUpload("desktopImageUrl", f);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
                   <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif"
-                    disabled={Boolean(uploadingField)}
+                    type="text"
+                    aria-invalid={Boolean(fieldErrors.desktopImageUrl)}
+                    placeholder="https://... or upload an image (max 2 MB)"
+                    value={form.desktopImageUrl}
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = "";
-                      handleImageUpload("mobileImageUrl", f);
+                      setForm((p) => ({ ...p, desktopImageUrl: e.target.value }));
+                      setFieldErrors((prev) => ({ ...prev, desktopImageUrl: undefined }));
                     }}
-                    className="hidden"
+                    className={`w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.desktopImageUrl))}`}
                   />
-                </label>
+                  <InlineFieldError id="err-banner-desktop" error={fieldErrors.desktopImageUrl} />
+                  {form.desktopImageUrl && isValidSafeBannerUrl(form.desktopImageUrl) ? (
+                    <div className="overflow-hidden rounded-xl border border-border bg-porcelain">
+                      <img
+                        src={form.desktopImageUrl}
+                        alt="Desktop banner preview"
+                        className="h-28 w-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid h-24 place-items-center rounded-xl border border-dashed border-border-strong bg-background/60 text-[11px] text-ink-muted">
+                      Desktop artwork preview
+                    </div>
+                  )}
+                </div>
+
+                {/* Mobile Banner Image */}
+                <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="block text-xs font-semibold text-ink">Mobile Banner Image (optional)</span>
+                      <span className="text-[10px] text-ink-muted">Recommended 4:3 · defaults to desktop</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {form.mobileImageUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, mobileImageUrl: "" }))}
+                          className="rounded-lg border border-border px-2 py-1 text-[11px] font-semibold text-danger hover:bg-danger-50"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                      <label className="cursor-pointer rounded-lg border border-border-strong bg-background px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:bg-surface-muted">
+                        {uploadingField === "mobileImageUrl" ? "Uploading..." : "Upload Image"}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          disabled={Boolean(uploadingField)}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            e.target.value = "";
+                            handleImageUpload("mobileImageUrl", f);
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    aria-invalid={Boolean(fieldErrors.mobileImageUrl)}
+                    placeholder="Defaults to desktop image if left blank"
+                    value={form.mobileImageUrl}
+                    onChange={(e) => {
+                      setForm((p) => ({ ...p, mobileImageUrl: e.target.value }));
+                      setFieldErrors((prev) => ({ ...prev, mobileImageUrl: undefined }));
+                    }}
+                    className={`w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.mobileImageUrl))}`}
+                  />
+                  <InlineFieldError id="err-banner-mobile" error={fieldErrors.mobileImageUrl} />
+                  {form.mobileImageUrl && isValidSafeBannerUrl(form.mobileImageUrl) ? (
+                    <div className="w-40 overflow-hidden rounded-xl border border-border bg-porcelain">
+                      <img
+                        src={form.mobileImageUrl}
+                        alt="Mobile banner preview"
+                        className="h-28 w-full object-cover"
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid h-24 place-items-center rounded-xl border border-dashed border-border-strong bg-background/60 text-[11px] text-ink-muted">
+                      Mobile artwork preview
+                    </div>
+                  )}
+                </div>
               </div>
-              <input
-                type="text"
-                aria-invalid={Boolean(fieldErrors.mobileImageUrl)}
-                placeholder="Defaults to desktop image if left blank"
-                value={form.mobileImageUrl}
-                onChange={(e) => {
-                  setForm((p) => ({ ...p, mobileImageUrl: e.target.value }));
-                  setFieldErrors((prev) => ({ ...prev, mobileImageUrl: undefined }));
-                }}
-                className={`w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.mobileImageUrl))}`}
-              />
-              <InlineFieldError id="err-banner-mobile" error={fieldErrors.mobileImageUrl} />
-              {form.mobileImageUrl && isValidSafeBannerUrl(form.mobileImageUrl) ? (
-                <img
-                  src={form.mobileImageUrl}
-                  alt="Mobile banner preview"
-                  className="h-24 w-36 rounded-lg border border-border object-cover"
-                />
-              ) : null}
             </div>
 
             <div>

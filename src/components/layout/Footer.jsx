@@ -155,7 +155,9 @@ export function Footer() {
           id="legal"
           className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-border pt-6 text-xs text-ink-subtle sm:flex-row sm:items-center"
         >
-          <p>&copy; {new Date().getFullYear()} Vaniga Valagam. All rights reserved.</p>
+          <p>
+            &copy; {new Date().getFullYear()} <BrandWordmark className="font-semibold text-ink" />. All rights reserved.
+          </p>
           <div className="flex flex-wrap items-center gap-5">
             <Link
               href="#legal"

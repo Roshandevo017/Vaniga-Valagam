@@ -73,9 +73,11 @@ export async function PATCH(request, { params }) {
   const fullName = String(body.fullName || "").trim().slice(0, 120);
   const phone = String(body.phone || "").trim().slice(0, 30);
   const addressLine1 = String(body.addressLine1 || "").trim().slice(0, 200);
+  const addressLine2 = String(body.addressLine2 || "").trim().slice(0, 200);
   const city = String(body.city || "").trim().slice(0, 80);
   const state = String(body.state || "").trim().slice(0, 80);
   const postalCode = String(body.postalCode || "").trim().slice(0, 20);
+  const country = String(body.country || "India").trim().slice(0, 60) || "India";
 
   if (!fullName) {
     return NextResponse.json({ error: "Full name is required" }, { status: 400 });
@@ -156,7 +158,6 @@ export async function PATCH(request, { params }) {
         city,
         state,
         postalCode,
-        country,
       }
     );
   }

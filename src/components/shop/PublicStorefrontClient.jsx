@@ -20,6 +20,7 @@ import {
 import { ProductFilterSidebar } from "./ProductFilterSidebar";
 import { MobileFilterDrawer } from "./MobileFilterDrawer";
 import { SelectedFilterChips } from "./SelectedFilterChips";
+import { getThemeLayoutProfile } from "@/lib/business-theme/resolve";
 
 function Banners({ items, hero = false }) {
   const [index, setIndex] = useState(0);
@@ -90,10 +91,13 @@ function Banners({ items, hero = false }) {
   );
 }
 
-function Heading({ title, action }) {
+function Heading({ title, eyebrow, action }) {
   return (
     <div className="bar">
-      <h2>{title}</h2>
+      <div>
+        {eyebrow ? <span className="eyebrow block mb-1">{eyebrow}</span> : null}
+        <h2>{title}</h2>
+      </div>
       {action && (
         <button className="textLink" onClick={action}>
           View All →
@@ -405,15 +409,23 @@ export default function PublicStorefrontClient() {
     saved: ["Wishlist", products.filter((p) => saved.has(p.id))],
     all: [query ? "Search results" : "All products", products],
   };
+  const themeId = shop.design.themeId || "classic";
+  const themeProfile = getThemeLayoutProfile(themeId);
+  const isEditorialTheme = themeProfile.isEditorial;
   const [title, items] = sectionsById[view] || sectionsById.all;
-  function collection(key) {
+  function collection(key, { useGrid = false, eyebrow = "" } = {}) {
     const [label, rows] = sectionsById[key];
     if (!rows.length) return null;
     const max = key === "featured" ? sections.featuredProducts.maxItems || 8 : 8;
+    const shouldGrid = useGrid || isEditorialTheme;
     return (
-      <section>
-        <Heading title={label} action={() => browse(key)} />
-        <ProductGrid list={list} rail items={rows.slice(0, list ? Math.min(4,max) : max)} />
+      <section data-section-layout={shouldGrid ? "grid" : "rail"}>
+        <Heading title={label} eyebrow={eyebrow} action={() => browse(key)} />
+        <ProductGrid
+          list={list}
+          rail={!shouldGrid}
+          items={rows.slice(0, list ? Math.min(4, max) : shouldGrid ? Math.min(8, max) : max)}
+        />
       </section>
     );
   }
@@ -456,20 +468,30 @@ export default function PublicStorefrontClient() {
               <View list={list} setList={setList} />
             </div>
           )}
-          {collection("deals")}
-          {sections.featuredProducts.enabled && collection("featured")}
-          {collection("bestsellers")}
+          {collection("deals", { eyebrow: themeId === "vibrant" ? "Limited Offers" : "" })}
+          {sections.featuredProducts.enabled &&
+            collection("featured", {
+              useGrid: themeId === "modern" || themeId === "minimal" || themeId === "boutique",
+              eyebrow: isEditorialTheme ? "Curated Edit" : "",
+            })}
+          {collection("bestsellers", {
+            useGrid: themeId === "minimal",
+            eyebrow: isEditorialTheme ? "Most Loved" : "",
+          })}
           <Banners items={banners("MID_PAGE")} />
-          {arrivals.length ? collection("new") : collection("all")}
-          {groups.map((c) => {
+          {arrivals.length
+            ? collection("new", { eyebrow: isEditorialTheme ? "Just Arrived" : "" })
+            : collection("all", { useGrid: isEditorialTheme })}
+          {groups.map((c, idx) => {
             const rows = categoryItems(products, categories, c.id);
             return rows.length && (c.isFeatured || rows.length < products.length) ? (
               <section key={c.id}>
                 <Heading
                   title={c.name}
+                  eyebrow={isEditorialTheme ? "Collection" : ""}
                   action={() => browse("category", c.id)}
                 />
-                <ProductGrid list={list} rail items={rows.slice(0, 8)} />
+                <ProductGrid list={list} rail={!isEditorialTheme || idx % 2 === 1} items={rows.slice(0, 8)} />
               </section>
             ) : null;
           })}

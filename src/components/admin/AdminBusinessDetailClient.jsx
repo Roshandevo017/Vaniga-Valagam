@@ -9,6 +9,7 @@ import { CardSkeleton, TableSkeleton } from "@/components/ui/LoadingState";
 
 const TABS = [
   "Overview",
+  "Online Shop Specifications",
   "Branches",
   "Employees",
   "Customers",
@@ -23,7 +24,53 @@ export function AdminBusinessDetailClient({ businessId }) {
   const [activeTab, setActiveTab] = useState("Overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  useSyncedFlash(error);
+  const [shopSpecsState, setShopSpecsState] = useState(null);
+  const [shopSpecsLoading, setShopSpecsLoading] = useState(false);
+  const [shopSpecsSaving, setShopSpecsSaving] = useState(false);
+  const [shopSpecsMsg, setShopSpecsMsg] = useState("");
+  useSyncedFlash(error, shopSpecsMsg);
+
+  const loadShopSpecs = useCallback(async () => {
+    setShopSpecsLoading(true);
+    try {
+      const res = await fetch(`/api/v1/admin/businesses/${businessId}/shop-specs`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setShopSpecsState(json.data);
+      }
+    } catch {
+      // handled on tab view
+    } finally {
+      setShopSpecsLoading(false);
+    }
+  }, [businessId]);
+
+  const saveShopSpecs = async (e) => {
+    e.preventDefault();
+    if (!shopSpecsState?.specs) return;
+    setShopSpecsSaving(true);
+    setError("");
+    setShopSpecsMsg("");
+    try {
+      const res = await fetch(`/api/v1/admin/businesses/${businessId}/shop-specs`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ specs: shopSpecsState.specs }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Unable to save online shop specifications.");
+      }
+      setShopSpecsState((prev) => (prev ? { ...prev, specs: json.data.specs } : prev));
+      setShopSpecsMsg("Online Shop specifications saved.");
+    } catch (err) {
+      setError(err.message || "Unable to save online shop specifications.");
+    } finally {
+      setShopSpecsSaving(false);
+    }
+  };
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -45,6 +92,12 @@ export function AdminBusinessDetailClient({ businessId }) {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    if (activeTab === "Online Shop Specifications" && !shopSpecsState && !shopSpecsLoading) {
+      loadShopSpecs();
+    }
+  }, [activeTab, shopSpecsState, shopSpecsLoading, loadShopSpecs]);
 
   if (loading) {
     return (
@@ -120,6 +173,265 @@ export function AdminBusinessDetailClient({ businessId }) {
               <dd className="mt-1 text-ink">{new Date(business.createdAt).toLocaleString(uiLanguage.locale)}</dd>
             </div>
           </dl>
+        </div>
+      ) : null}
+
+      {activeTab === "Online Shop Specifications" ? (
+        <div className="space-y-5 rounded-[var(--radius-xl)] border border-border bg-surface p-6 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h2 className="font-display text-lg font-bold text-ink">
+                Online Shop Specifications
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Configure storefront capabilities, theme permissions, customer features, and plan limits for {business.name}.
+              </p>
+            </div>
+            {shopSpecsState?.subscription ? (
+              <span className="rounded-full border border-border bg-porcelain px-3 py-1 text-xs font-semibold text-ink">
+                Plan: {formatPlanName(shopSpecsState.subscription.planCode)} ({shopSpecsState.subscription.hasOnlineShopFeature ? "ONLINE_SHOP Active" : "ONLINE_SHOP Disabled"})
+              </span>
+            ) : null}
+          </div>
+
+          {shopSpecsLoading ? (
+            <CardSkeleton count={2} />
+          ) : !shopSpecsState?.hasStore ? (
+            <div className="rounded-xl border border-dashed border-border-strong bg-porcelain p-6 text-center text-xs text-ink-muted">
+              This business has not initialized an Online Shop yet. Once the business creates its store in Business Admin &gt; Online Shop, specifications can be customized here.
+            </div>
+          ) : (
+            <form onSubmit={saveShopSpecs} className="space-y-6 text-xs">
+              {/* Storefront & Location */}
+              <section className="space-y-3 border-b border-border pb-4">
+                <h3 className="text-sm font-bold text-ink">Branch &amp; Location Features</h3>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {[
+                    ["autoDetectNearest", "Auto-detect nearest branch"],
+                    ["allowManualBranchSwitch", "Allow manual branch switching"],
+                    ["showBranchMap", "Show interactive branch map"],
+                  ].map(([key, label]) => (
+                    <label key={key} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(shopSpecsState.specs.location[key])}
+                        onChange={(e) =>
+                          setShopSpecsState((p) => ({
+                            ...p,
+                            specs: {
+                              ...p.specs,
+                              location: { ...p.specs.location, [key]: e.target.checked },
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+
+              {/* Themes & Branding */}
+              <section className="space-y-3 border-b border-border pb-4">
+                <h3 className="text-sm font-bold text-ink">Themes &amp; Branding</h3>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    ["minimal", "Luxury Minimal"],
+                    ["classic", "Modern Marketplace"],
+                    ["boutique", "Fashion & Lifestyle"],
+                    ["modern", "Tech & Electronics"],
+                    ["vibrant", "Vibrant Contemporary"],
+                  ].map(([id, label]) => {
+                    const checked = shopSpecsState.specs.themes.allowedThemes.includes(id);
+                    return (
+                      <label key={id} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2 font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...new Set([...shopSpecsState.specs.themes.allowedThemes, id])]
+                              : shopSpecsState.specs.themes.allowedThemes.filter((t) => t !== id);
+                            if (next.length === 0) return;
+                            setShopSpecsState((p) => ({
+                              ...p,
+                              specs: {
+                                ...p.specs,
+                                themes: { ...p.specs.themes, allowedThemes: next },
+                              },
+                            }));
+                          }}
+                          className="h-4 w-4 accent-brand-600"
+                        />
+                        <span>{label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(shopSpecsState.specs.themes.allowCustomColors)}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: { ...p.specs, themes: { ...p.specs.themes, allowCustomColors: e.target.checked } },
+                        }))
+                      }
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    <span>Allow custom brand colors</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(shopSpecsState.specs.branding.allowCustomLogo)}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: { ...p.specs, branding: { ...p.specs.branding, allowCustomLogo: e.target.checked } },
+                        }))
+                      }
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    <span>Allow custom logo</span>
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(shopSpecsState.specs.branding.allowCustomBanners)}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: { ...p.specs, branding: { ...p.specs.branding, allowCustomBanners: e.target.checked } },
+                        }))
+                      }
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    <span>Allow promotional banners</span>
+                  </label>
+                </div>
+              </section>
+
+              {/* Shopping & Customer Features */}
+              <section className="space-y-3 border-b border-border pb-4">
+                <h3 className="text-sm font-bold text-ink">Shopping &amp; Customer Features</h3>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {[
+                    ["shopping", "allowCart", "Cart & Checkout"],
+                    ["shopping", "allowComparison", "Product Comparison"],
+                    ["shopping", "allowWishlist", "Customer Wishlist"],
+                    ["shopping", "allowReviews", "Product Reviews"],
+                    ["customerFeatures", "addressBook", "Multi-Address Book"],
+                    ["customerFeatures", "giftDelivery", "Gift Delivery"],
+                    ["customerFeatures", "giftPackaging", "Gift Packaging Option"],
+                  ].map(([group, key, label]) => (
+                    <label key={`${group}.${key}`} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(shopSpecsState.specs[group][key])}
+                        onChange={(e) =>
+                          setShopSpecsState((p) => ({
+                            ...p,
+                            specs: {
+                              ...p.specs,
+                              [group]: { ...p.specs[group], [key]: e.target.checked },
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+
+              {/* Delivery, Payments & Limits */}
+              <section className="space-y-3">
+                <h3 className="text-sm font-bold text-ink">Delivery, Payments &amp; Plan Limits</h3>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  {[
+                    ["delivery", "allowHomeDelivery", "Home Delivery"],
+                    ["delivery", "allowStorePickup", "Store Pickup"],
+                    ["payments", "allowCod", "Cash on Delivery (COD)"],
+                    ["payments", "allowMockOnline", "Dev Sandbox Payments"],
+                  ].map(([group, key, label]) => (
+                    <label key={`${group}.${key}`} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(shopSpecsState.specs[group][key])}
+                        onChange={(e) =>
+                          setShopSpecsState((p) => ({
+                            ...p,
+                            specs: {
+                              ...p.specs,
+                              [group]: { ...p.specs[group], [key]: e.target.checked },
+                            },
+                          }))
+                        }
+                        className="h-4 w-4 accent-brand-600"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="grid gap-4 pt-2 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="block font-semibold text-ink-muted">Max Promotional Banners</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={shopSpecsState.specs.limits.maxBanners}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: {
+                            ...p.specs,
+                            limits: { ...p.specs.limits, maxBanners: Number(e.target.value || 1) },
+                          },
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-semibold text-ink-muted">Max Custom Store Pages</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={shopSpecsState.specs.limits.maxCustomPages}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: {
+                            ...p.specs,
+                            limits: { ...p.specs.limits, maxCustomPages: Number(e.target.value || 1) },
+                          },
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <div className="flex justify-end border-t border-border pt-4">
+                <button
+                  type="submit"
+                  disabled={shopSpecsSaving}
+                  className="rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-card transition hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {shopSpecsSaving ? "Saving..." : "Save Specifications"}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       ) : null}
 

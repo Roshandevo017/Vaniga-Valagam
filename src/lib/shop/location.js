@@ -65,6 +65,99 @@ export function getBranchStorageKey(businessSlug) {
   return `vv-branch:${safeSlug || "default"}`;
 }
 
+export function getBranchManualKey(businessSlug) {
+  const safeSlug = String(businessSlug || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, "");
+  return `vv-branch-manual:${safeSlug || "default"}`;
+}
+
+export function readBranchPreference(businessSlug) {
+  if (typeof window === "undefined") return { branchId: null, isManual: false };
+  try {
+    const branchId = window.localStorage.getItem(getBranchStorageKey(businessSlug)) || null;
+    const isManual = window.localStorage.getItem(getBranchManualKey(businessSlug)) === "1";
+    return { branchId, isManual };
+  } catch {
+    return { branchId: null, isManual: false };
+  }
+}
+
+export function writeBranchPreference(businessSlug, branchId, { manual = false } = {}) {
+  if (typeof window === "undefined" || !branchId) return;
+  try {
+    window.localStorage.setItem(getBranchStorageKey(businessSlug), String(branchId));
+    window.localStorage.setItem(getBranchManualKey(businessSlug), manual ? "1" : "0");
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearBranchPreference(businessSlug) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(getBranchStorageKey(businessSlug));
+    window.localStorage.removeItem(getBranchManualKey(businessSlug));
+  } catch {
+    // ignore
+  }
+}
+
+export function resolveAutoBranchSelection({
+  activeBranches = [],
+  explicitUrlBranch = "",
+  rememberedBranchId = null,
+  isManualSelection = false,
+  userCoords = null,
+  mainBranchId = null,
+}) {
+  const list = Array.isArray(activeBranches) ? activeBranches : [];
+  if (!list.length) {
+    return { branchId: null, reason: "no_branches", isManual: false };
+  }
+
+  if (explicitUrlBranch) {
+    const norm = String(explicitUrlBranch).trim().toLowerCase();
+    const matched = list.find(
+      (b) =>
+        String(b.id || "").toLowerCase() === norm ||
+        String(b.code || "").trim().toLowerCase() === norm
+    );
+    if (matched) {
+      return { branchId: matched.id, reason: "explicit_url", isManual: true };
+    }
+  }
+
+  if (isManualSelection && rememberedBranchId) {
+    const manualMatch = list.find((b) => b.id === rememberedBranchId);
+    if (manualMatch) {
+      return { branchId: manualMatch.id, reason: "manual_selection", isManual: true };
+    }
+  }
+
+  if (userCoords && isValidCoordinates(userCoords.lat, userCoords.lng)) {
+    const { nearestBranchId } = sortBranchesWithDistance(list, userCoords, mainBranchId);
+    if (nearestBranchId) {
+      return { branchId: nearestBranchId, reason: "nearest_gps", isManual: false };
+    }
+  }
+
+  if (rememberedBranchId) {
+    const rememberedMatch = list.find((b) => b.id === rememberedBranchId);
+    if (rememberedMatch) {
+      return { branchId: rememberedMatch.id, reason: "remembered", isManual: false };
+    }
+  }
+
+  const mainMatch =
+    (mainBranchId && list.find((b) => b.id === mainBranchId)) ||
+    list.find((b) => b.isMainBranch) ||
+    list[0];
+
+  return { branchId: mainMatch?.id || null, reason: "fallback_main", isManual: false };
+}
+
 export function normalizeBranchCoordinates(raw) {
   if (!raw || typeof raw !== "object") return null;
   const lat = Number(raw.lat ?? raw.latitude);

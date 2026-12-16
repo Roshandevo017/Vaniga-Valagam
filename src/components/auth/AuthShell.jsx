@@ -95,7 +95,11 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
           >
             <span className="vv-glass-forest inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold text-[#CBE88B]">
               <span className="size-1.5 rounded-full bg-[#CBE88B]" aria-hidden="true" />
-              {badge || "Vaniga Valagam · 2027"}
+              {badge || (
+                <>
+                  <BrandWordmark /> · 2027
+                </>
+              )}
             </span>
 
             <h1 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#FAF9F6] xl:text-[2.65rem] xl:leading-[1.08]">

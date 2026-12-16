@@ -211,16 +211,54 @@ export function CustomerDetailClient({ customerId }) {
       </form>
 
       {/* Purchase & Activity History */}
-      <form className="space-y-3 rounded-xl border border-border bg-surface p-5 text-ink" onSubmit={async e => { e.preventDefault(); setSaving(true); try { const res = await fetch(`/api/v1/customers/${customerId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ communicationPreferences }) }); const json = await res.json(); if (!res.ok) throw new Error(json.error?.message || "Unable to save preferences."); setFeedback("Communication preferences saved."); } catch (err) { setError(err.message); } finally { setSaving(false); } }}>
-        <h3 className="font-semibold">Online communication preferences</h3>
-        {Object.entries(communicationPreferences).map(([key, value]) => <label className="flex gap-2" key={key}><input type="checkbox" disabled={!permissions.canWrite || saving} checked={value} onChange={e => setCommunicationPreferences({ ...communicationPreferences, [key]: e.target.checked })} />{key === "orderUpdates" ? "Order updates" : key === "email" ? "Marketing email" : "Marketing SMS"}</label>)}
-        {permissions.canWrite && <button disabled={saving}>Save preferences</button>}
+      <form
+        className="space-y-4 rounded-[var(--radius-xl)] border border-border bg-surface p-5 text-ink shadow-[var(--shadow-card)]"
+        onSubmit={async e => { e.preventDefault(); setSaving(true); try { const res = await fetch(`/api/v1/customers/${customerId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ communicationPreferences }) }); const json = await res.json(); if (!res.ok) throw new Error(json.error?.message || "Unable to save preferences."); setFeedback("Communication preferences saved."); } catch (err) { setError(err.message); } finally { setSaving(false); } }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-ink">Online Communication Preferences</h3>
+            <p className="text-xs text-ink-muted">Customer opt-in settings for transactional updates and promotions.</p>
+          </div>
+          {permissions.canWrite && (
+            <button
+              disabled={saving}
+              className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-700 disabled:opacity-60"
+            >
+              Save preferences
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-5 text-xs font-medium text-ink">
+          {Object.entries(communicationPreferences).map(([key, value]) => (
+            <label className="flex cursor-pointer items-center gap-2" key={key}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-brand-600"
+                disabled={!permissions.canWrite || saving}
+                checked={value}
+                onChange={e => setCommunicationPreferences({ ...communicationPreferences, [key]: e.target.checked })}
+              />
+              <span>{key === "orderUpdates" ? "Order updates" : key === "email" ? "Marketing email" : "Marketing SMS"}</span>
+            </label>
+          ))}
+        </div>
       </form>
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-          <h3 className="text-sm font-bold text-ink">{ui("operations.purchaseHistory")}</h3>
-          <label className="mt-3 flex gap-2 text-sm text-ink"><input type="checkbox" checked={onlineOnly} onChange={e => setOnlineOnly(e.target.checked)} />Online orders only</label>
-          <p className="mt-2 text-sm text-ink-muted">Online purchase value: {formatDecimal(purchaseHistory.filter(p => p.transactionType === "ONLINE_SHOP" && p.status !== "CANCELLED" && p.fulfillmentStatus !== "CANCELLED").reduce((sum, p) => sum + Math.max(0, Number(p.totalAmount) - Number(p.refundedAmount || 0)), 0))}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-ink">{ui("operations.purchaseHistory")}</h3>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-muted">
+              <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={onlineOnly} onChange={e => setOnlineOnly(e.target.checked)} />
+              <span>Online orders only</span>
+            </label>
+          </div>
+          <p className="mt-2 text-xs font-medium text-ink-muted tabular-nums">
+            Online purchase value:{" "}
+            <strong className="text-ink">
+              {formatDecimal(purchaseHistory.filter(p => p.transactionType === "ONLINE_SHOP" && p.status !== "CANCELLED" && p.fulfillmentStatus !== "CANCELLED").reduce((sum, p) => sum + Math.max(0, Number(p.totalAmount) - Number(p.refundedAmount || 0)), 0))}
+            </strong>
+          </p>
           {purchaseHistory.length === 0 ? (
             <p className="mt-2 text-xs text-ink-muted">
               No sales transactions recorded yet. POS &amp; invoice orders will appear here automatically.

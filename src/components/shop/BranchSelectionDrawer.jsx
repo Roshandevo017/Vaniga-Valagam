@@ -176,6 +176,14 @@ export function BranchSelectionDrawer({
 
         // Branch distance calculation & nearest-branch matching proceed immediately with GPS coords
         setUserCoords({ lat, lng });
+        const { nearestBranchId } = sortBranchesWithDistance(
+          branches,
+          { lat, lng },
+          mainBranchId
+        );
+        if (nearestBranchId) {
+          setSelectedId(nearestBranchId);
+        }
         setLocationMeta({
           accuracy: Number.isFinite(Number(accuracy)) ? Math.round(Number(accuracy)) : null,
           timestamp,
@@ -245,7 +253,7 @@ export function BranchSelectionDrawer({
         }
       );
     },
-    []
+    [branches, mainBranchId]
   );
 
   const handleConfirm = async () => {

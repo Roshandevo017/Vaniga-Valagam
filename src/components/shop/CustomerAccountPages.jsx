@@ -12,6 +12,20 @@ export function CustomerAccountView({ section = "overview" }) {
   const { shop, account, url, money } = useStore();
   const router = useRouter();
   const [profile, setProfile] = useState(null);
+  const [addresses, setAddresses] = useState([]);
+  const [editingAddress, setEditingAddress] = useState(null);
+  const [addressForm, setAddressForm] = useState({
+    label: "Home",
+    fullName: "",
+    phone: "",
+    line1: "",
+    line2: "",
+    city: "",
+    state: "",
+    postalCode: "",
+    country: "India",
+    isDefault: false,
+  });
   const [returnsData, setReturnsData] = useState(null);
   const [returnOrderId, setReturnOrderId] = useState("");
   const [returnReason, setReturnReason] = useState("Damaged or defective item");
@@ -26,12 +40,23 @@ export function CustomerAccountView({ section = "overview" }) {
       router.replace("/customer/login?next=" + encodeURIComponent(url("/account")));
       return;
     }
-    if (section === "overview" || section === "addresses") {
+    if (section === "overview") {
       setBusy(true);
       fetch(`/api/v1/public/shop/${shop.slug}/account`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (data?.customer) setProfile(data.customer);
+        })
+        .finally(() => setBusy(false));
+    } else if (section === "addresses") {
+      setBusy(true);
+      Promise.all([
+        fetch(`/api/v1/public/shop/${shop.slug}/addresses`).then((r) => (r.ok ? r.json() : null)),
+        fetch(`/api/v1/public/shop/${shop.slug}/account`).then((r) => (r.ok ? r.json() : null)),
+      ])
+        .then(([addrData, acctData]) => {
+          if (Array.isArray(addrData?.addresses)) setAddresses(addrData.addresses);
+          if (acctData?.customer) setProfile(acctData.customer);
         })
         .finally(() => setBusy(false));
     } else if (section === "returns") {
@@ -97,6 +122,107 @@ export function CustomerAccountView({ section = "overview" }) {
     }
   }
 
+  function openNewAddress() {
+    setMessage("");
+    setError("");
+    setEditingAddress({ isNew: true });
+    setAddressForm({
+      label: "Home",
+      fullName: profile?.fullName || "",
+      phone: profile?.phone || "",
+      line1: "",
+      line2: "",
+      city: "",
+      state: "",
+      postalCode: "",
+      country: "India",
+      isDefault: addresses.length === 0,
+    });
+  }
+
+  function openEditAddress(addr) {
+    setMessage("");
+    setError("");
+    setEditingAddress(addr);
+    setAddressForm({
+      id: addr.id,
+      label: addr.label || "Home",
+      fullName: addr.fullName || "",
+      phone: addr.phone || "",
+      line1: addr.line1 || "",
+      line2: addr.line2 || "",
+      city: addr.city || "",
+      state: addr.state || "",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "India",
+      isDefault: Boolean(addr.isDefault),
+    });
+  }
+
+  async function saveAddress(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const isNew = !editingAddress || editingAddress.isNew;
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses`, {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(addressForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to save address.");
+      setAddresses(data.addresses || []);
+      setEditingAddress(null);
+      setMessage(isNew ? "Address added." : "Address updated.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setDefaultAddress(id) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "SET_DEFAULT", id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to update default address.");
+      setAddresses(data.addresses || []);
+      setMessage("Default delivery address updated.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteAddress(id) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to delete address.");
+      setAddresses(data.addresses || []);
+      setMessage("Address removed.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function markNotificationRead(id) {
     await fetch(`/api/v1/public/shop/${shop.slug}/notifications`, {
       method: "PATCH",
@@ -130,6 +256,107 @@ export function CustomerAccountView({ section = "overview" }) {
     }
   }
 
+  function openNewAddress() {
+    setMessage("");
+    setError("");
+    setEditingAddress({ isNew: true });
+    setAddressForm({
+      label: "Home",
+      fullName: profile?.fullName || "",
+      phone: profile?.phone || "",
+      line1: "",
+      line2: "",
+      city: "",
+      state: "",
+      postalCode: "",
+      country: "India",
+      isDefault: addresses.length === 0,
+    });
+  }
+
+  function openEditAddress(addr) {
+    setMessage("");
+    setError("");
+    setEditingAddress(addr);
+    setAddressForm({
+      id: addr.id,
+      label: addr.label || "Home",
+      fullName: addr.fullName || "",
+      phone: addr.phone || "",
+      line1: addr.line1 || "",
+      line2: addr.line2 || "",
+      city: addr.city || "",
+      state: addr.state || "",
+      postalCode: addr.postalCode || "",
+      country: addr.country || "India",
+      isDefault: Boolean(addr.isDefault),
+    });
+  }
+
+  async function saveAddress(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const isNew = !editingAddress || editingAddress.isNew;
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses`, {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(addressForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to save address.");
+      setAddresses(data.addresses || []);
+      setEditingAddress(null);
+      setMessage(isNew ? "Address added." : "Address updated.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setDefaultAddress(id) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "SET_DEFAULT", id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to update default address.");
+      setAddresses(data.addresses || []);
+      setMessage("Default delivery address updated.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteAddress(id) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch(`/api/v1/public/shop/${shop.slug}/addresses?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Unable to delete address.");
+      setAddresses(data.addresses || []);
+      setMessage("Address removed.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const [logoutOpen, setLogoutOpen] = useState(false);
 
   async function handleLogout() {
@@ -150,16 +377,20 @@ export function CustomerAccountView({ section = "overview" }) {
   if (!account.signedIn) return null;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-[var(--ink)]">My Account</h1>
-          <p className="text-sm text-[var(--body)]">{shop.shopName}</p>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand)]">
+            {shop.shopName}
+          </span>
+          <h1 className="font-display mt-0.5 text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
+            My Account
+          </h1>
         </div>
         <button
           type="button"
           onClick={() => setLogoutOpen(true)}
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--tint)]"
+          className="rounded-[var(--radius-control)] border border-[var(--line-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--tint)]"
         >
           Sign out
         </button>
@@ -170,66 +401,66 @@ export function CustomerAccountView({ section = "overview" }) {
         />
       </div>
 
-      <nav className="mt-4 flex flex-wrap gap-2">
+      <nav aria-label="Account sections" className="mt-5 flex flex-wrap gap-2">
         <Link
           href={url("/account")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "overview"
-              ? "bg-[var(--brand)] text-white"
-              : "border border-[var(--line)] text-[var(--ink)]"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
           }`}
         >
           Profile
         </Link>
         <Link
           href={url("/account/orders")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "orders"
-              ? "bg-[var(--brand)] text-white"
-              : "border border-[var(--line)] text-[var(--ink)]"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
           }`}
         >
           My Orders ({account.orders?.length || 0})
         </Link>
         <Link
           href={url("/account/addresses")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "addresses"
-              ? "bg-[var(--brand)] text-white"
-              : "border border-[var(--line)] text-[var(--ink)]"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
           }`}
         >
-          Addresses
+          Delivery Address
         </Link>
         <Link
           href={url("/account/returns")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "returns"
-              ? "bg-[var(--brand)] text-white"
-              : "border border-[var(--line)] text-[var(--ink)]"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
           }`}
         >
           Returns &amp; Refunds
         </Link>
         <Link
           href={url("/account/notifications")}
-          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "notifications"
-              ? "bg-[var(--brand)] text-white"
-              : "border border-[var(--line)] text-[var(--ink)]"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
           }`}
         >
           Notifications
         </Link>
         <Link
           href="/customer/forgot-password"
-          className="rounded-lg border border-[var(--line)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)]"
+          className="rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--tint)]"
         >
           Security
         </Link>
       </nav>
 
-      <div className="mt-6 rounded-2xl border border-[var(--line)] bg-[var(--color-surface)] p-6">
+      <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-card sm:p-6">
         {section === "returns" ? (
           <div className="space-y-6">
             <div>
@@ -366,21 +597,218 @@ export function CustomerAccountView({ section = "overview" }) {
               account.orders.map((o) => (
                 <article
                   key={o.invoiceNumber}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] p-4"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--wash)] p-4 transition hover:border-[var(--line-strong)]"
                 >
                   <div>
-                    <p className="font-semibold text-[var(--ink)]">
+                    <p className="font-mono text-sm font-bold text-[var(--ink)]">
                       Order #{o.invoiceNumber}
                     </p>
-                    <p className="text-xs text-[var(--body)]">
-                      Status: {o.fulfillmentStatus || o.status}
+                    <p className="mt-0.5 text-xs font-medium text-[var(--body)]">
+                      Status: <span className="font-semibold text-[var(--ink)]">{o.fulfillmentStatus || o.status}</span>
                     </p>
                   </div>
-                  <p className="font-bold text-[var(--ink)]">
+                  <p className="text-base font-bold text-[var(--ink)] tabular-nums">
                     {money(o.totalAmount)}
                   </p>
                 </article>
               ))
+            )}
+          </div>
+        ) : section === "addresses" ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--ink)]">Saved Address Book</h2>
+                <p className="text-xs text-[var(--body)]">
+                  Manage multiple delivery addresses and choose your default address for checkout.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openNewAddress}
+                className="rounded-[var(--radius-control)] bg-[var(--brand)] px-4 py-2 text-xs font-semibold text-white shadow-card hover:opacity-90"
+              >
+                + Add Address
+              </button>
+            </div>
+
+            {message && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">{message}</p>}
+            {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
+
+            {editingAddress ? (
+              <form onSubmit={saveAddress} className="space-y-4 rounded-xl border border-[var(--line-strong)] bg-[var(--wash)] p-4 sm:p-5">
+                <div className="flex items-center justify-between border-b border-[var(--line)] pb-2.5">
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
+                    {editingAddress.isNew ? "Add New Delivery Address" : "Edit Delivery Address"}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setEditingAddress(null)}
+                    className="text-xs font-semibold text-[var(--body)] hover:text-[var(--ink)]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Address Label
+                    <input
+                      value={addressForm.label}
+                      placeholder="Home, Office, Parents"
+                      onChange={(e) => setAddressForm((p) => ({ ...p, label: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Recipient Full Name *
+                    <input
+                      required
+                      value={addressForm.fullName}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, fullName: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Mobile Number *
+                    <input
+                      required
+                      value={addressForm.phone}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, phone: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Postal Code
+                    <input
+                      value={addressForm.postalCode}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, postalCode: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)] sm:col-span-2">
+                    Address Line 1 *
+                    <input
+                      required
+                      value={addressForm.line1}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, line1: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)] sm:col-span-2">
+                    Address Line 2 (Optional)
+                    <input
+                      value={addressForm.line2}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, line2: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    City *
+                    <input
+                      required
+                      value={addressForm.city}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, city: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    State *
+                    <input
+                      required
+                      value={addressForm.state}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, state: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-[var(--ink)] sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={addressForm.isDefault}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, isDefault: e.target.checked }))}
+                      className="size-4 accent-[var(--brand)]"
+                    />
+                    <span>Set as default delivery address</span>
+                  </label>
+                </div>
+                <button type="submit" disabled={busy} className="action max-w-52">
+                  {busy ? "Saving..." : "Save Address"}
+                </button>
+              </form>
+            ) : null}
+
+            {busy && addresses.length === 0 ? (
+              <p className="text-sm text-[var(--body)]">Loading addresses...</p>
+            ) : addresses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--wash)] p-8 text-center">
+                <p className="text-sm font-semibold text-[var(--ink)]">No saved addresses yet</p>
+                <p className="mt-1 text-xs text-[var(--body)]">Add a delivery address to speed up checkout.</p>
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {addresses.map((addr) => (
+                  <article
+                    key={addr.id}
+                    className={`flex flex-col justify-between gap-3 rounded-xl border p-4 transition ${
+                      addr.isDefault
+                        ? "border-[var(--brand)] bg-[var(--tint)]"
+                        : "border-[var(--line)] bg-[var(--wash)]"
+                    }`}
+                  >
+                    <div className="space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-[var(--ink)]">{addr.fullName}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--body)]">
+                            {addr.label || "Home"}
+                          </span>
+                          {addr.isDefault ? (
+                            <span className="rounded-full bg-[var(--brand)] px-2 py-0.5 text-[10px] font-semibold text-white">
+                              Default
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                      <p className="font-medium text-[var(--ink)]">{addr.phone}</p>
+                      <p className="leading-relaxed text-[var(--body)]">
+                        {[addr.line1, addr.line2, addr.city, addr.state, addr.postalCode, addr.country]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2.5 text-[11px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => openEditAddress(addr)}
+                        className="text-[var(--brand)] hover:underline"
+                      >
+                        Edit
+                      </button>
+                      {!addr.isDefault ? (
+                        <>
+                          <span className="text-[var(--line-strong)]">·</span>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setDefaultAddress(addr.id)}
+                            className="text-[var(--ink)] hover:underline"
+                          >
+                            Set Default
+                          </button>
+                        </>
+                      ) : null}
+                      <span className="text-[var(--line-strong)]">·</span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => deleteAddress(addr.id)}
+                        className="text-danger hover:underline"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
             )}
           </div>
         ) : (

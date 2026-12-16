@@ -14,6 +14,7 @@ import {
 } from "./RetailProduct";
 import { Trust } from "./RetailShell";
 import ProductEngagement from "./ProductEngagement";
+import { ATTRIBUTE_LABELS, extractProductAttributes } from "@/lib/shop/filters";
 
 function Delivery({ subtotal }) {
   const { shop, money } = useStore();
@@ -88,6 +89,7 @@ function Gallery({ p }) {
   const images = [...new Set([p.imageUrl, ...p.galleryImages].filter(Boolean))];
   const [current, pick] = useState(images[0]);
   const [zoom, set] = useState(false);
+  const currentIdx = Math.max(0, images.indexOf(current));
   return (
     <div className="gallery">
       <button
@@ -108,6 +110,11 @@ function Gallery({ p }) {
         }}
       >
         <Photo src={current} alt={p.name} eager />
+        {images.length > 1 && (
+          <span className="absolute bottom-3 left-3 rounded-full border border-border bg-surface/90 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink backdrop-blur-sm">
+            {currentIdx + 1} / {images.length}
+          </span>
+        )}
         {current && <Icon name="zoom" />}
       </button>
       {images.length > 1 && (
@@ -170,6 +177,15 @@ export default function PublicProductDetailClient({ productId }) {
           .join(" · ");
   const selected = variants[index];
   const policy = shop.pages.find((page) => /return|refund/i.test(page.slug));
+  const { productAttrs } = extractProductAttributes(p);
+  const specRows = [
+    ["Brand", p.brand],
+    ["Category", group?.name],
+    ["Unit", p.unit],
+    ["HSN", p.hsnCode],
+    ["GST", p.gstRate ? `${p.gstRate}% (${p.taxInclusive ? "Inclusive" : "Exclusive"})` : null],
+    ...Object.entries(productAttrs).map(([k, v]) => [ATTRIBUTE_LABELS[k] || k, v]),
+  ].filter(([, v]) => Boolean(v));
   return (
     <div className="wrap storefront">
       <nav className="crumb">
@@ -199,6 +215,11 @@ export default function PublicProductDetailClient({ productId }) {
           <div className="flex items-center gap-3 flex-wrap">
             <Price p={p} />
             {discount(p) > 0 && <b className="saving">Save {discount(p)}%</b>}
+            {p.gstRate > 0 && (
+              <span className="text-xs font-medium text-ink-muted">
+                {p.taxInclusive ? "Incl. of all taxes" : `+ ${p.gstRate}% GST`}
+              </span>
+            )}
           </div>
           <div className="availability">
             <Stock p={p} />
@@ -246,21 +267,16 @@ export default function PublicProductDetailClient({ productId }) {
               <p className="whitespace-pre-line">{p.description}</p>
             </details>
           )}
-          <details>
+          <details open={specRows.length > 0}>
             <summary>Specifications</summary>
-            {[
-              ["Brand", p.brand],
-              ["Category", group?.name],
-              ["Unit", p.unit],
-              ["HSN", p.hsnCode],
-              ["GST", p.gstRate ? p.gstRate + "%" : null],
-            ].map(([k, v]) =>
-              v ? (
-                <p key={k}>
-                  {k}: {v}
-                </p>
-              ) : null,
-            )}
+            <dl className="specTable">
+              {specRows.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
           </details>
           {!!p.branchAvailability.length && (
             <details>

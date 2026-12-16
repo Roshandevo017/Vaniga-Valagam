@@ -79,6 +79,7 @@ import {
   normalizeStoreEnquiries,
   validateEnquiryCreatePayload,
 } from "@/lib/shop/enquiries";
+import { normalizeOnlineShopSpecs } from "@/lib/shop/specs";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -316,6 +317,7 @@ function normalizeShopRecord(rawShop, business) {
     seoConfig: normalizeStoreSeo(parsed?.seoConfig),
     shippingConfig: normalizeShippingConfig(parsed, rawShop.fulfillmentBranchId),
     paymentConfig: normalizePaymentConfig(parsed?.paymentConfig),
+    specs: normalizeOnlineShopSpecs(parsed?.superAdminSpecs),
   };
 }
 
@@ -1437,6 +1439,15 @@ export async function updateStoreDesign(session, body) {
       };
     }
     nextDesign = validated.data;
+    const specs = normalizeOnlineShopSpecs(existingConfig?.superAdminSpecs, entitlement?.subscription?.features);
+    if (!specs.themes.allowedThemes.includes(nextDesign.themeId)) {
+      return {
+        ok: false,
+        status: 403,
+        code: "THEME_NOT_ALLOWED",
+        message: `Theme "${nextDesign.themeId}" is disabled by Super Admin specifications for this business.`,
+      };
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -1822,8 +1833,25 @@ export async function upsertStoreBanner(session, body, bannerId = null) {
   }
 
   const existingConfig = parseJsonSafe(existingShop.deliveryConfigJson, {});
+  const specs = normalizeOnlineShopSpecs(existingConfig?.superAdminSpecs, entitlement?.subscription?.features);
+  if (specs.branding.allowCustomBanners === false) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BANNERS_DISABLED",
+      message: "Custom banners are disabled by Super Admin specifications for this business.",
+    };
+  }
   const existingBanners = normalizeStoreBanners(existingConfig?.storeBanners);
   const targetId = bannerId || (body?.id ? String(body.id).trim() : null);
+  if (!targetId && existingBanners.length >= specs.limits.maxBanners) {
+    return {
+      ok: false,
+      status: 422,
+      code: "BANNER_LIMIT_REACHED",
+      message: `Maximum of ${specs.limits.maxBanners} banners allowed by your Online Shop specifications.`,
+    };
+  }
   const existingBanner = targetId ? existingBanners.find((b) => b.id === targetId) : null;
 
   if (targetId && !existingBanner) {

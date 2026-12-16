@@ -132,6 +132,7 @@ export default function ShopManagementClient({ permissions }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [copiedKey, setCopiedKey] = useState("");
   const [confirmAction, setConfirmAction] = useState(null);
+  const [uploadingMediaField, setUploadingMediaField] = useState("");
 
   const [data, setData] = useState(null);
   const [search, setSearch] = useState("");
@@ -347,6 +348,42 @@ export default function ShopManagementClient({ permissions }) {
       setTimeout(() => setCopiedKey((curr) => (curr === key ? "" : curr)), 2000);
     } catch {
       flash.error("Unable to copy to clipboard.");
+    }
+  };
+
+  const handleMediaUpload = async (fieldKey, file) => {
+    if (!file || !permissions?.canManageSettings) return;
+    const allowed = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+    setFieldErrors((prev) => ({ ...prev, [fieldKey]: undefined }));
+    if (!allowed.has(file.type)) {
+      const msg = "Only PNG, JPG, WEBP, or GIF images are allowed.";
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: msg }));
+      flash.error(msg);
+      return;
+    }
+    if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
+      const msg = "Image must be 2 MB or smaller.";
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: msg }));
+      flash.error(msg);
+      return;
+    }
+    setUploadingMediaField(fieldKey);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/v1/shop/banners/upload", { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Failed to upload image.");
+      }
+      setForm((p) => ({ ...p, [fieldKey]: json.data.imageUrl }));
+      flash.success("Image uploaded. Save settings to persist.");
+    } catch (err) {
+      const msg = err.message || "Unable to upload image.";
+      setFieldErrors((prev) => ({ ...prev, [fieldKey]: msg }));
+      flash.error(msg);
+    } finally {
+      setUploadingMediaField("");
     }
   };
 
@@ -826,25 +863,53 @@ export default function ShopManagementClient({ permissions }) {
                   </label>
                 </div>
 
-                <div>
-                  <label className="block min-w-0">
-                    <span className="block text-xs font-semibold text-ink-muted">Store Logo URL</span>
-                    <input
-                      type="text"
-                      aria-invalid={Boolean(fieldErrors.logoUrl)}
-                      placeholder="https://example.com/logo.png"
-                      disabled={!permissions?.canManageSettings}
-                      value={form.logoUrl}
-                      onChange={(e) => {
-                        setForm((p) => ({ ...p, logoUrl: e.target.value }));
-                        setFieldErrors((prev) => ({ ...prev, logoUrl: undefined }));
-                      }}
-                      className={`mt-1.5 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 ${getInvalidFieldClass(Boolean(fieldErrors.logoUrl))}`}
-                    />
-                    <InlineFieldError id="err-logoUrl" error={fieldErrors.logoUrl} />
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-xs font-semibold text-ink-muted">Store Logo</span>
+                    <div className="flex items-center gap-2">
+                      {permissions?.canManageSettings ? (
+                        <label className="cursor-pointer rounded-lg border border-border-strong bg-background px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-surface-muted">
+                          {uploadingMediaField === "logoUrl" ? "Uploading..." : form.logoUrl ? "Replace" : "Upload"}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            disabled={Boolean(uploadingMediaField)}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              handleMediaUpload("logoUrl", f);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : null}
+                      {form.logoUrl && permissions?.canManageSettings ? (
+                        <button
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, logoUrl: "" }))}
+                          className="text-[11px] font-semibold text-danger hover:underline"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Store Logo URL"
+                    aria-invalid={Boolean(fieldErrors.logoUrl)}
+                    placeholder="https://example.com/logo.png or upload"
+                    disabled={!permissions?.canManageSettings}
+                    value={form.logoUrl}
+                    onChange={(e) => {
+                      setForm((p) => ({ ...p, logoUrl: e.target.value }));
+                      setFieldErrors((prev) => ({ ...prev, logoUrl: undefined }));
+                    }}
+                    className={`w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 ${getInvalidFieldClass(Boolean(fieldErrors.logoUrl))}`}
+                  />
+                  <InlineFieldError id="err-logoUrl" error={fieldErrors.logoUrl} />
                   {form.logoUrl && isValidClientMediaUrl(form.logoUrl.trim()) ? (
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="flex items-center gap-2 rounded-xl border border-border bg-background p-2">
                       <img
                         src={form.logoUrl}
                         alt="Store logo preview"
@@ -855,23 +920,61 @@ export default function ShopManagementClient({ permissions }) {
                   ) : null}
                 </div>
 
-                <div>
-                  <label className="block min-w-0">
-                    <span className="block text-xs font-semibold text-ink-muted">Store Banner URL (optional)</span>
-                    <input
-                      type="text"
-                      aria-invalid={Boolean(fieldErrors.bannerUrl)}
-                      placeholder="https://example.com/banner.jpg"
-                      disabled={!permissions?.canManageSettings}
-                      value={form.bannerUrl}
-                      onChange={(e) => {
-                        setForm((p) => ({ ...p, bannerUrl: e.target.value }));
-                        setFieldErrors((prev) => ({ ...prev, bannerUrl: undefined }));
-                      }}
-                      className={`mt-1.5 w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 ${getInvalidFieldClass(Boolean(fieldErrors.bannerUrl))}`}
-                    />
-                    <InlineFieldError id="err-bannerUrl" error={fieldErrors.bannerUrl} />
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="block text-xs font-semibold text-ink-muted">Store Banner (optional)</span>
+                    <div className="flex items-center gap-2">
+                      {permissions?.canManageSettings ? (
+                        <label className="cursor-pointer rounded-lg border border-border-strong bg-background px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-surface-muted">
+                          {uploadingMediaField === "bannerUrl" ? "Uploading..." : form.bannerUrl ? "Replace" : "Upload"}
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            disabled={Boolean(uploadingMediaField)}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = "";
+                              handleMediaUpload("bannerUrl", f);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      ) : null}
+                      {form.bannerUrl && permissions?.canManageSettings ? (
+                        <button
+                          type="button"
+                          onClick={() => setForm((p) => ({ ...p, bannerUrl: "" }))}
+                          className="text-[11px] font-semibold text-danger hover:underline"
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label="Store Banner URL"
+                    aria-invalid={Boolean(fieldErrors.bannerUrl)}
+                    placeholder="https://example.com/banner.jpg or upload"
+                    disabled={!permissions?.canManageSettings}
+                    value={form.bannerUrl}
+                    onChange={(e) => {
+                      setForm((p) => ({ ...p, bannerUrl: e.target.value }));
+                      setFieldErrors((prev) => ({ ...prev, bannerUrl: undefined }));
+                    }}
+                    className={`w-full rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 ${getInvalidFieldClass(Boolean(fieldErrors.bannerUrl))}`}
+                  />
+                  <InlineFieldError id="err-bannerUrl" error={fieldErrors.bannerUrl} />
+                  {form.bannerUrl && isValidClientMediaUrl(form.bannerUrl.trim()) ? (
+                    <div className="flex items-center gap-2.5 rounded-xl border border-border bg-background p-2">
+                      <img
+                        src={form.bannerUrl}
+                        alt="Store banner preview"
+                        className="h-10 w-24 rounded-lg border border-border object-cover"
+                      />
+                      <span className="text-[11px] text-ink-muted">Cover banner preview</span>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </section>

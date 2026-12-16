@@ -1,4 +1,5 @@
 import { normalizeBranchCoordinates } from "@/lib/shop/location";
+import { normalizeOnlineShopSpecs } from "@/lib/shop/specs";
 import { commitOnlineCheckout } from "./checkout-commit";
 import crypto from "crypto";
 import { calculateServerBilling } from "@/lib/billing/billingService";
@@ -417,6 +418,7 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         branches: publicBranches,
         deliveryConfig,
         operations,
+        specs: normalizeOnlineShopSpecs(parsedConfig?.superAdminSpecs, entitlement?.subscription?.features),
         shipping: {
           isShippingEnabled: shippingConfig.isShippingEnabled,
           providerCode: shippingConfig.providerCode,
@@ -596,6 +598,9 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
 
   const { shop, products } = shopResult.data;
   const authenticatedCustomer = session?.authenticated ? await resolveStoreCustomer(session, shop.businessId) : null;
+  if (shop.specs?.shopping?.allowCart === false) {
+    return { ok: false, status: 403, error: "Online ordering is disabled for this storefront." };
+  }
   if (!shop.operations.acceptingOrders || (!shop.operations.guestCheckout && !authenticatedCustomer)) return { ok: false, status: 403, error: !shop.operations.acceptingOrders ? "The store is not accepting orders." : "Sign in with a verified customer identity to check out." };
   const branchId = shop.fulfillmentBranchId;
   if (!branchId) {
@@ -605,7 +610,9 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
   const customerName = String(payload?.customerName || "").trim();
   const customerPhone = normalizePhone(payload?.customerPhone);
   const customerEmail = String(payload?.customerEmail || "").trim().toLowerCase() || null;
-  const deliveryAddress = payload?.deliveryAddress || {};
+  const rawDeliveryAddress = payload?.deliveryAddress || {};
+  const rawGift = payload?.gift && typeof payload.gift === "object" ? payload.gift : null;
+  const isGift = Boolean(rawGift?.isGift);
   const paymentMethod = String(payload?.paymentMethod || "COD").toUpperCase();
   const callerIdempotencyKey = String(payload?.idempotencyKey || "").trim();
   const idempotencyKey = (callerIdempotencyKey || crypto.randomUUID()).slice(0, 80);
@@ -614,17 +621,54 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
     return { ok: false, status: 400, error: "Valid customer name and phone number are required." };
   }
 
-  if (!deliveryAddress?.line1 || !deliveryAddress?.city || !deliveryAddress?.state) {
+  if (!rawDeliveryAddress?.line1 || !rawDeliveryAddress?.city || !rawDeliveryAddress?.state) {
     return { ok: false, status: 400, error: "Complete delivery address (line1, city, state) is required." };
   }
 
+  if (isGift) {
+    if (shop.specs?.customerFeatures?.giftDelivery === false) {
+      return { ok: false, status: 403, error: "Gift delivery is not enabled for this storefront." };
+    }
+    const recipientName = String(rawGift.recipientName || "").trim();
+    const recipientPhone = normalizePhone(rawGift.recipientPhone);
+    if (recipientName.length < 2 || recipientPhone.length < 8) {
+      return { ok: false, status: 400, error: "Gift recipient name and valid mobile number are required." };
+    }
+  }
+
+  const deliveryAddress = {
+    line1: String(rawDeliveryAddress.line1 || "").trim().slice(0, 255),
+    line2: String(rawDeliveryAddress.line2 || "").trim().slice(0, 200),
+    city: String(rawDeliveryAddress.city || "").trim().slice(0, 100),
+    state: String(rawDeliveryAddress.state || "").trim().slice(0, 100),
+    pincode: String(rawDeliveryAddress.pincode || "").trim().slice(0, 20),
+    country: String(rawDeliveryAddress.country || "India").trim().slice(0, 60) || "India",
+    instructions: String(rawDeliveryAddress.instructions || "").trim().slice(0, 500),
+    isGift,
+    gift: isGift
+      ? {
+          recipientName: String(rawGift.recipientName || "").trim().slice(0, 120),
+          recipientPhone: normalizePhone(rawGift.recipientPhone).slice(0, 30),
+          message: String(rawGift.giftMessage || "").trim().slice(0, 300),
+          packaging: Boolean(shop.specs?.customerFeatures?.giftPackaging && rawGift.giftPackaging),
+          senderName: String(rawGift.senderName || customerName).trim().slice(0, 120),
+        }
+      : null,
+  };
+
   if (paymentMethod === "MOCK_SANDBOX") {
     const isDevMockAllowed =
-      process.env.NODE_ENV === "development" && process.env.ENABLE_MOCK_PAYMENTS === "true";
+      process.env.NODE_ENV === "development" &&
+      process.env.ENABLE_MOCK_PAYMENTS === "true" &&
+      shop.specs?.payments?.allowMockOnline !== false;
     if (!isDevMockAllowed) {
       return { ok: false, status: 403, error: "Mock payments are disabled in this environment." };
     }
-  } else if (paymentMethod !== "COD") {
+  } else if (paymentMethod === "COD") {
+    if (shop.specs?.payments?.allowCod === false) {
+      return { ok: false, status: 403, error: "Cash on Delivery is disabled for this storefront." };
+    }
+  } else {
     return { ok: false, status: 400, error: "Unsupported payment method." };
   }
 
@@ -838,10 +882,10 @@ export async function processPublicCheckout(businessSlug, payload, session = nul
         fullName: customerName.slice(0, 120),
         phone: customerPhone.slice(0, 30),
         email: customerEmail ? customerEmail.slice(0, 255) : null,
-        addressLine1: String(deliveryAddress.line1 || "").trim().slice(0, 255) || null,
-        city: String(deliveryAddress.city || "").trim().slice(0, 100) || null,
-        state: String(deliveryAddress.state || "").trim().slice(0, 100) || null,
-        postalCode: String(deliveryAddress.pincode || "").trim().slice(0, 20) || null,
+        addressLine1: isGift ? null : String(deliveryAddress.line1 || "").trim().slice(0, 255) || null,
+        city: isGift ? null : String(deliveryAddress.city || "").trim().slice(0, 100) || null,
+        state: isGift ? null : String(deliveryAddress.state || "").trim().slice(0, 100) || null,
+        postalCode: isGift ? null : String(deliveryAddress.pincode || "").trim().slice(0, 20) || null,
       }
     );
     customerId = newCustomerId;
