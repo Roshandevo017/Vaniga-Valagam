@@ -5,6 +5,7 @@
 
 export const EMAIL_TEMPLATE_NAMES = [
   "registration",
+  "email_verification",
   "trial_reminder",
   "paid_renewal_reminder",
   "subscription_expired",
@@ -116,6 +117,36 @@ export function renderEmailTemplate(templateName, vars = {}) {
         supportUrl,
       });
       return { subject, text, html, category: "registration" };
+    }
+
+    case "email_verification": {
+      const recipientName = vars.fullName || vars.ownerName || "there";
+      const verificationLink = vars.verificationLink || `${appUrl}/login`;
+      const contextLabel = vars.storeName || vars.businessName || "Vaniga Valagam";
+      const subject = `Verify your email address — ${contextLabel}`;
+      const text = [
+        `Hello ${recipientName},`,
+        "",
+        `Please verify your email address to activate your ${contextLabel} account on Vaniga Valagam.`,
+        "",
+        `Verification link: ${verificationLink}`,
+        "",
+        `If you did not create this account, you can safely ignore this email.`,
+      ].join("\n");
+      const html = wrapHtml({
+        heading: "Verify Your Email Address",
+        badge: "Email Verification",
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hello <strong>${escapeHtml(recipientName)}</strong>,</p>
+          <p style="margin:0 0 12px;">Please verify your email address to activate your <strong>${escapeHtml(contextLabel)}</strong> account.</p>
+          <p style="margin:0;color:#6b7280;font-size:13px;">Once verified, return to the sign-in screen and click <strong>Refresh Verification Status</strong> or sign in directly.</p>
+        `,
+        ctaLabel: "Verify Email Address",
+        ctaUrl: verificationLink,
+        supportEmail,
+        supportUrl,
+      });
+      return { subject, text, html, category: "email_verification" };
     }
 
     case "trial_reminder": {

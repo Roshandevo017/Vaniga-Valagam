@@ -31,6 +31,16 @@ export async function sendFirebasePasswordReset(email) {
   });
 }
 
+export async function sendFirebaseEmailVerification(idToken) {
+  if (!idToken) {
+    return { ok: false, status: 400, data: { error: { message: "MISSING_ID_TOKEN" } } };
+  }
+  return callIdentityToolkit("accounts:sendOobCode", {
+    requestType: "VERIFY_EMAIL",
+    idToken,
+  });
+}
+
 export async function confirmFirebasePasswordReset(oobCode, newPassword) {
   return callIdentityToolkit("accounts:resetPassword", {
     oobCode,

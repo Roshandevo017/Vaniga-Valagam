@@ -1,7 +1,6 @@
-import StoreFrame from "@/components/shop/StoreFrame";
-import Content from "./Content";
+import { redirect } from "next/navigation";
 
-export default async function Page({params, searchParams}) {
-  const {businessSlug} = await params;
-  return <StoreFrame slug={businessSlug} searchParams={searchParams}><Content /></StoreFrame>;
+export default async function CheckoutRedirectPage({ params }) {
+  const { businessSlug } = await params;
+  redirect("/shop/" + encodeURIComponent(businessSlug));
 }

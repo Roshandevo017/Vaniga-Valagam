@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, MapPin } from "lucide-react";
+import { ChevronDown, Loader2, MapPin } from "lucide-react";
 
 /**
  * Compact storefront location selector for Desktop (two-line control)
@@ -10,10 +10,11 @@ export function StorefrontLocationSelector({
   branchName = "",
   city = "",
   open = false,
+  locating = false,
   onClick,
   variant = "desktop",
 }) {
-  const displayName = branchName || "Select branch";
+  const displayName = locating ? "Detecting branch..." : branchName || "Select branch";
 
   if (variant === "mobile") {
     return (
@@ -25,7 +26,11 @@ export function StorefrontLocationSelector({
         className="flex min-h-[40px] w-full items-center justify-between gap-2 border-t border-[var(--line)] bg-[var(--tint)] px-4 py-1.5 text-left text-xs transition hover:bg-[var(--surface-alt)] md:hidden"
       >
         <span className="flex min-w-0 items-center gap-1.5">
-          <MapPin className="size-3.5 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+          {locating ? (
+            <Loader2 className="size-3.5 shrink-0 animate-spin text-[var(--brand)]" aria-hidden="true" />
+          ) : (
+            <MapPin className="size-3.5 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+          )}
           <span className="text-[var(--body)]">Shopping from:</span>
           <span className="truncate font-semibold text-[var(--ink)]">{displayName}</span>
           {city ? (
@@ -47,7 +52,11 @@ export function StorefrontLocationSelector({
       aria-label={`Shopping from ${displayName}. Choose branch`}
       className="hidden min-h-[40px] max-w-[235px] items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--tint)] px-3 py-1 text-left transition duration-150 hover:border-[var(--brand)] focus:outline-none focus:ring-2 focus:ring-primary/25 md:inline-flex"
     >
-      <MapPin className="size-4 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+      {locating ? (
+        <Loader2 className="size-4 shrink-0 animate-spin text-[var(--brand)]" aria-hidden="true" />
+      ) : (
+        <MapPin className="size-4 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+      )}
       <span className="flex min-w-0 flex-col leading-tight">
         <span className="text-[10px] font-medium text-[var(--body)]">
           Shopping from

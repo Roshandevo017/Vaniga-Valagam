@@ -8,6 +8,7 @@ import { DURATION, EASE } from "@/lib/motion/tokens";
 export function SelectedFilterChips({
   filterState,
   categories = [],
+  branches = [],
   query = "",
   onClearQuery,
   onChange,
@@ -32,6 +33,17 @@ export function SelectedFilterChips({
         label: cat.name,
         onRemove: () =>
           onChange({ ...filterState, categoryId: "", attributes: {} }),
+      });
+    }
+  }
+
+  if (filterState.branchId) {
+    const br = branches.find((b) => b.id === filterState.branchId);
+    if (br) {
+      chips.push({
+        key: "branchId",
+        label: `Branch: ${br.name}`,
+        onRemove: () => onChange({ ...filterState, branchId: "" }),
       });
     }
   }

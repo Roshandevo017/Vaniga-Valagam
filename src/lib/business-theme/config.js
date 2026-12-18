@@ -1,16 +1,31 @@
+export const LEGACY_THEME_MAP = {
+  minimal: "aurelia",
+  classic: "nexora",
+  boutique: "velora",
+  modern: "techvant",
+  vibrant: "popmart",
+};
+
+export function resolveCanonicalThemeId(themeId, fallback = "nexora") {
+  const raw = String(themeId || "").trim().toLowerCase();
+  if (STORE_THEME_PRESETS[raw]) return raw;
+  if (LEGACY_THEME_MAP[raw]) return LEGACY_THEME_MAP[raw];
+  return fallback;
+}
+
 export const STORE_THEME_PRESETS = {
-  minimal: {
-    id: "minimal",
-    name: "Luxury Minimal",
-    tagline: "Editorial boutique & refined minimalism",
+  aurelia: {
+    id: "aurelia",
+    name: "AURELIA",
+    tagline: "Luxury Editorial & Atelier Commerce",
     description:
-      "Warm ivory canvas, champagne accents, image-first borderless cards, and generous editorial whitespace.",
-    primaryColor: "#242421",
-    secondaryColor: "#b79b69",
-    canvasColor: "#faf8f3",
+      "Ivory, warm white, muted gold, and charcoal with cinematic editorial hero, portrait cards, and quiet storytelling.",
+    primaryColor: "#1e1d1b",
+    secondaryColor: "#b89758",
+    canvasColor: "#faf7f0",
     surfaceColor: "#ffffff",
-    surfaceAltColor: "#ede6db",
-    mutedColor: "#a39888",
+    surfaceAltColor: "#efe9dc",
+    mutedColor: "#787166",
     fontFamily: "serif",
     buttonStyle: "outline",
     buttonRadius: "sharp",
@@ -19,18 +34,18 @@ export const STORE_THEME_PRESETS = {
     headerStyle: "minimal",
     imageRatio: "portrait",
   },
-  classic: {
-    id: "classic",
-    name: "Modern Marketplace",
-    tagline: "High-discovery retail & practical shopping",
+  nexora: {
+    id: "nexora",
+    name: "NEXORA",
+    tagline: "High-Efficiency Modern Marketplace",
     description:
-      "Crisp marketplace canvas with deep forest accents, soft sage highlights, prominent search, and balanced product cards.",
-    primaryColor: "#173b31",
-    secondaryColor: "#e5a64b",
-    canvasColor: "#f6f7f4",
+      "Deep charcoal, crisp white, and electric cobalt accents with search-centric header, structured category bar, and deal-ready grids.",
+    primaryColor: "#121826",
+    secondaryColor: "#2563eb",
+    canvasColor: "#f5f7fa",
     surfaceColor: "#ffffff",
-    surfaceAltColor: "#e4ede3",
-    mutedColor: "#626d65",
+    surfaceAltColor: "#e8eef7",
+    mutedColor: "#5c667a",
     fontFamily: "inter",
     buttonStyle: "solid",
     buttonRadius: "rounded",
@@ -39,18 +54,18 @@ export const STORE_THEME_PRESETS = {
     headerStyle: "standard",
     imageRatio: "square",
   },
-  boutique: {
-    id: "boutique",
-    name: "Contemporary Fashion & Lifestyle",
-    tagline: "Editorial magazine & image-led curation",
+  velora: {
+    id: "velora",
+    name: "VELORA",
+    tagline: "Fashion Editorial & Lifestyle Magazine",
     description:
-      "Warm white canvas, muted blush and deep burgundy tones, portrait photography, color swatches, and asymmetric editorial rhythm.",
-    primaryColor: "#56343d",
-    secondaryColor: "#282526",
-    canvasColor: "#faf8f5",
+      "Soft stone neutrals, blush, and deep plum with asymmetric lookbook compositions, large photography, and swatch-first cards.",
+    primaryColor: "#4a2535",
+    secondaryColor: "#241f21",
+    canvasColor: "#faf7f4",
     surfaceColor: "#ffffff",
-    surfaceAltColor: "#e8d8d2",
-    mutedColor: "#756a66",
+    surfaceAltColor: "#efe3dc",
+    mutedColor: "#736669",
     fontFamily: "serif",
     buttonStyle: "outline",
     buttonRadius: "sharp",
@@ -59,18 +74,18 @@ export const STORE_THEME_PRESETS = {
     headerStyle: "centered",
     imageRatio: "portrait",
   },
-  modern: {
-    id: "modern",
-    name: "Technology & Electronics",
-    tagline: "Precision retail & specification clarity",
+  techvant: {
+    id: "techvant",
+    name: "TECHVANT",
+    tagline: "Precision Technology & Electronics",
     description:
-      "Cool light canvas, graphite and deep emerald precision, structured categories, RAM/storage/color pills, and comparison focus.",
-    primaryColor: "#124c3c",
-    secondaryColor: "#202925",
-    canvasColor: "#f4f6f5",
+      "Graphite, cool white, and precision teal accents with structured technical hierarchy, RAM/storage/color pills, and comparison focus.",
+    primaryColor: "#161e24",
+    secondaryColor: "#0d9488",
+    canvasColor: "#f3f6f8",
     surfaceColor: "#ffffff",
-    surfaceAltColor: "#dce7e1",
-    mutedColor: "#55625c",
+    surfaceAltColor: "#dff0ee",
+    mutedColor: "#54616b",
     fontFamily: "inter",
     buttonStyle: "solid",
     buttonRadius: "rounded",
@@ -79,18 +94,18 @@ export const STORE_THEME_PRESETS = {
     headerStyle: "standard",
     imageRatio: "square",
   },
-  vibrant: {
-    id: "vibrant",
-    name: "Vibrant Contemporary Retail",
-    tagline: "Expressive typography & energetic commerce",
+  popmart: {
+    id: "popmart",
+    name: "POPMART",
+    tagline: "Vibrant Contemporary Retail",
     description:
-      "Warm cream canvas with terracotta, soft peach, and olive accents, bold promotional blocks, and modern pill interactions.",
-    primaryColor: "#b95e40",
-    secondaryColor: "#657451",
-    canvasColor: "#fff8ee",
+      "Warm cream canvas with coral-terracotta and mustard accents, geometric campaign blocks, and expressive pill interactions.",
+    primaryColor: "#e85d3f",
+    secondaryColor: "#1f1d2b",
+    canvasColor: "#fff9f2",
     surfaceColor: "#ffffff",
-    surfaceAltColor: "#f3d8c7",
-    mutedColor: "#666257",
+    surfaceAltColor: "#fce5d8",
+    mutedColor: "#66606d",
     fontFamily: "sans",
     buttonStyle: "solid",
     buttonRadius: "pill",
@@ -120,9 +135,9 @@ export const CARD_RADIUS_OPTIONS = ["sharp", "rounded", "soft"];
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 export const DEFAULT_STORE_DESIGN = {
-  themeId: "classic",
-  primaryColor: "#173b31",
-  secondaryColor: "#e5a64b",
+  themeId: "nexora",
+  primaryColor: "#121826",
+  secondaryColor: "#2563eb",
   typography: {
     fontFamily: "inter",
     headingScale: "balanced",
@@ -203,7 +218,7 @@ function isValidSafeUrl(value) {
 export function mergeStoreDesign(base = DEFAULT_STORE_DESIGN, overrides = {}) {
   const src = overrides && typeof overrides === "object" ? overrides : {};
   return {
-    themeId: src.themeId || base.themeId,
+    themeId: resolveCanonicalThemeId(src.themeId || base.themeId, "nexora"),
     primaryColor: src.primaryColor || base.primaryColor,
     secondaryColor: src.secondaryColor || base.secondaryColor,
     typography: {
@@ -259,8 +274,8 @@ export function validateStoreDesignPayload(input) {
   const fieldErrors = {};
   const merged = mergeStoreDesign(DEFAULT_STORE_DESIGN, input);
 
-  const themeId = String(merged.themeId || "classic").trim();
-  if (!STORE_THEME_PRESETS[themeId]) {
+  const themeId = resolveCanonicalThemeId(merged.themeId, "");
+  if (!themeId || !STORE_THEME_PRESETS[themeId]) {
     fieldErrors.themeId = "Select a valid store theme preset.";
   }
 

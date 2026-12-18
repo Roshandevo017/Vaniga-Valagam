@@ -7,6 +7,7 @@ import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { BrandWordmark } from "@/components/ui/BrandLogo";
+import StorefrontFooter from "./discovery/StorefrontFooter";
 import {
   clearBranchPreference,
   isValidCoordinates,
@@ -18,10 +19,14 @@ import {
 } from "@/lib/shop/location";
 import { StorefrontLocationSelector } from "./StorefrontLocationSelector";
 import { BranchSelectionDrawer } from "./BranchSelectionDrawer";
+import { resolveCanonicalThemeId } from "@/lib/business-theme/config";
+import { ProductComparisonBar } from "./ProductComparisonDrawer";
 import {
-  ProductComparisonBar,
-  ProductComparisonDrawer,
-} from "./ProductComparisonDrawer";
+  MAX_COMPARE_ITEMS,
+  getCompareStorageKey,
+  sanitizeCompareIds,
+  toggleCompareProductId,
+} from "@/lib/shop/compare";
 import { usePublicCart } from "./PublicCartContext";
 import {
   StoreContext,
@@ -110,7 +115,7 @@ export default function RetailShell({
       setProfile(null);
       setSaved(new Set());
       setLogoutOpen(false);
-      window.location.assign(url());
+      window.location.replace(url());
       return { ok: true };
     } catch {
       return { ok: false, error: "Network error while signing out. Please try again." };
@@ -138,17 +143,17 @@ export default function RetailShell({
     shop.operations.acceptingOrders &&
     (shop.payment.cod.isEnabled || shop.mock);
   const activeBranches = useMemo(
-    () => (Array.isArray(shop.branches) ? shop.branches : []),
+    () => (Array.isArray(shop.branches) ? shop.branches.filter((b) => b && b.isActive !== false) : []),
     [shop.branches]
   );
-  const currentBranch =
-    activeBranches.find((b) => b.id === shop.activeBranch?.id) ||
-    shop.activeBranch ||
-    activeBranches.find((b) => b.isMainBranch) ||
-    activeBranches[0] ||
-    null;
+  const currentBranch = activeBranches.length
+    ? activeBranches.find((b) => b.id === shop.activeBranch?.id) ||
+      activeBranches.find((b) => b.isMainBranch) ||
+      activeBranches[0]
+    : null;
 
   const autoGeoAttemptedRef = useRef(false);
+  const [autoLocating, setAutoLocating] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined" || !activeBranches.length) return;
@@ -162,8 +167,9 @@ export default function RetailShell({
     const applyBranchIfDifferent = (targetId, manualFlag) => {
       if (!targetId) return;
       const matched = activeBranches.find((b) => b.id === targetId);
-      if (!matched || matched.id === currentBranch?.id) return;
+      if (!matched) return;
       writeBranchPreference(shop.slug, matched.id, { manual: manualFlag });
+      if (matched.id === currentBranch?.id) return;
       const nextUrl = new URL(window.location.href);
       nextUrl.searchParams.set("branch", matched.code || matched.id);
       router.replace(nextUrl.pathname + nextUrl.search);
@@ -196,12 +202,27 @@ export default function RetailShell({
       return;
     }
 
-    if (autoGeoAttemptedRef.current || !("geolocation" in navigator)) return;
+    const geoAttemptKey = `vv-geo-attempted:${shop.slug}`;
+    let sessionAttempted = false;
+    try {
+      sessionAttempted = window.sessionStorage.getItem(geoAttemptKey) === "1";
+    } catch {
+      sessionAttempted = false;
+    }
+
+    if (autoGeoAttemptedRef.current || sessionAttempted || !("geolocation" in navigator)) return;
     autoGeoAttemptedRef.current = true;
+    try {
+      window.sessionStorage.setItem(geoAttemptKey, "1");
+    } catch {
+      // ignore storage errors
+    }
 
     const triggerAutoLocation = () => {
+      setAutoLocating(true);
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          setAutoLocating(false);
           const lat = pos.coords?.latitude;
           const lng = pos.coords?.longitude;
           if (!isValidCoordinates(lat, lng)) return;
@@ -223,6 +244,7 @@ export default function RetailShell({
           }
         },
         () => {
+          setAutoLocating(false);
           // Graceful fallback to default/main branch on GPS failure or denial
         },
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
@@ -255,32 +277,50 @@ export default function RetailShell({
   ]);
 
   const { items: publicCartItems } = usePublicCart();
-  const prevBranchIdRef = useRef(currentBranch?.id || null);
 
   useEffect(() => {
-    if (!currentBranch?.id || prevBranchIdRef.current === currentBranch.id) return;
-    prevBranchIdRef.current = currentBranch.id;
-    if (!publicCartItems?.length) return;
+    if (typeof window === "undefined" || !currentBranch?.id) return;
+    const prevKey = `vv-last-branch:${shop.slug}`;
+    let prevId = null;
+    try {
+      prevId = window.sessionStorage.getItem(prevKey);
+      window.sessionStorage.setItem(prevKey, currentBranch.id);
+    } catch {
+      // ignore storage errors
+    }
+    if (!prevId || prevId === currentBranch.id || !publicCartItems?.length) return;
     const productMap = new Map(products.map((p) => [p.id, p]));
     const unavailableCount = publicCartItems.filter((item) => {
       const p = productMap.get(item.productId);
-      return !p || !p.inStock || item.quantity > (p.availableStock ?? item.quantity);
+      return !p || !p.inStock || (p.availabilityMode !== "ALLOW_BACKORDER" && item.quantity > (p.availableStock ?? 0));
     }).length;
     if (unavailableCount > 0) {
       notify(
         `${unavailableCount} cart ${unavailableCount === 1 ? "item needs" : "items need"} review for ${currentBranch.name} stock.`
       );
     }
-  }, [currentBranch?.id, currentBranch?.name, products, publicCartItems]);
+  }, [shop.slug, currentBranch?.id, currentBranch?.name, products, publicCartItems]);
 
-  function handleConfirmBranch(branch) {
+  function handleConfirmBranch(branch, { isManual = true } = {}) {
     if (!branch?.id) return;
     const ownedBranch = activeBranches.find((b) => b.id === branch.id);
     if (!ownedBranch) return;
-    writeBranchPreference(shop.slug, ownedBranch.id, { manual: true });
+    writeBranchPreference(shop.slug, ownedBranch.id, { manual: isManual });
+    if (ownedBranch.id === currentBranch?.id) {
+      notify(
+        isManual
+          ? `Shopping from ${ownedBranch.name}`
+          : `Using nearest branch: ${ownedBranch.name}`
+      );
+      return;
+    }
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set("branch", ownedBranch.code || ownedBranch.id);
-    notify(`Shopping from ${ownedBranch.name}`);
+    notify(
+      isManual
+        ? `Shopping from ${ownedBranch.name}`
+        : `Switched to nearest branch: ${ownedBranch.name}`
+    );
     router.push(nextUrl.pathname + nextUrl.search);
     router.refresh();
   }
@@ -386,8 +426,18 @@ export default function RetailShell({
     }
   }
   const [compareIds, setCompareIds] = useState([]);
-  const [compareOpen, setCompareOpen] = useState(false);
   const [recentIds, setRecentIds] = useState([]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const validIds = new Set(products.map((p) => p.id));
+      const rawCompare = JSON.parse(localStorage.getItem(getCompareStorageKey(shop.slug)) || "[]");
+      setCompareIds(sanitizeCompareIds(rawCompare, validIds, MAX_COMPARE_ITEMS));
+    } catch {
+      setCompareIds([]);
+    }
+  }, [shop.slug, products]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -411,21 +461,25 @@ export default function RetailShell({
   }
 
   function toggleCompare(productId) {
+    if (shop.specs?.shopping?.allowComparison === false) return;
     setCompareIds((prev) => {
-      if (prev.includes(productId)) {
-        return prev.filter((id) => id !== productId);
-      }
-      if (prev.length >= 4) {
-        notify("You can compare up to 4 products at a time.");
+      const res = toggleCompareProductId(prev, productId, MAX_COMPARE_ITEMS);
+      if (res.action === "limit_reached") {
+        notify(`You can compare up to ${MAX_COMPARE_ITEMS} products at a time.`);
         return prev;
       }
-      return [...prev, productId];
+      try {
+        localStorage.setItem(getCompareStorageKey(shop.slug), JSON.stringify(res.ids));
+      } catch {}
+      return res.ids;
     });
   }
 
   function clearCompare() {
     setCompareIds([]);
-    setCompareOpen(false);
+    try {
+      localStorage.removeItem(getCompareStorageKey(shop.slug));
+    } catch {}
   }
 
   const compareItems = useMemo(
@@ -452,7 +506,10 @@ export default function RetailShell({
     notify,
     categories,
     canOrder,
+    activeBranches,
+    autoLocating,
     currentBranch,
+    switchBranch: handleConfirmBranch,
     branchDrawerOpen,
     setBranchDrawerOpen,
     compareIds,
@@ -464,17 +521,34 @@ export default function RetailShell({
   return (
     <StoreContext.Provider value={value}>
       <div
+        id="store-top"
+        tabIndex={-1}
         className="retail"
-        data-theme={shop.design.themeId || "classic"}
+        data-theme={resolveCanonicalThemeId(shop.design?.themeId, "nexora")}
         data-header={shop.design.header.style || "standard"}
         data-sticky={shop.design.header.stickyHeader ? "true" : "false"}
         data-buttons={shop.design.components.buttonStyle}
         data-card={shop.design.productCard.cardStyle}
         style={style}
       >
-        <Header />
+        <Header onOpenLogout={() => setLogoutOpen(true)} />
         <main>{children}</main>
-        <Footer />
+        <StorefrontFooter
+          shop={shop}
+          base={url()}
+          home={home}
+          hasProducts={products.length > 0}
+          hasFeatured={products.some((p) => p.isFeatured)}
+          hasNewArrivals={products.some((p) => p.createdAt)}
+          onSelectCategory={(catNameOrId) => {
+            const matched = categories.find(
+              (c) => c.id === catNameOrId || c.name === catNameOrId
+            );
+            browse("category", matched?.id || "");
+          }}
+          onFilterCollection={(col) => browse(col)}
+          onBrowseAll={() => browse("all")}
+        />
         {notice && (
           <div className="toast" role="status">
             {notice}
@@ -595,12 +669,14 @@ export default function RetailShell({
                   <>
                     <Link
                       className="action"
-                      href={"/customer/login?next=" + encodeURIComponent(url())}
+                      href={`/customer/login?shop=${encodeURIComponent(shop.slug)}&next=${encodeURIComponent(url())}`}
                     >
-                      Sign in
+                      Login
                     </Link>
-                    <Link href={"/customer/register?next=" + encodeURIComponent(url())}>
-                      Create account
+                    <Link
+                      href={`/customer/register?shop=${encodeURIComponent(shop.slug)}&next=${encodeURIComponent(url())}`}
+                    >
+                      Sign Up
                     </Link>
                     <Link href="/customer/forgot-password">
                       Forgot password?
@@ -608,14 +684,14 @@ export default function RetailShell({
                   </>
                 ) : (
                   <>
-                    <strong>Signed in</strong>
+                    <strong>{account.customerName || "Signed in"}</strong>
                     <Link href={url("/account")}>My Account Dashboard</Link>
                     <button onClick={openProfile}>My Profile &amp; Address Book</button>
                     <Link href={url("/account/orders")}>My Orders</Link>
                     <Link href="/customer/forgot-password">
                       Account Security (Reset Password)
                     </Link>
-                    <button type="button" onClick={() => setLogoutOpen(true)}>Sign out</button>
+                    <button type="button" onClick={() => setLogoutOpen(true)}>Logout</button>
                   </>
                 )}
                 {account.unavailable && (
@@ -653,6 +729,7 @@ export default function RetailShell({
         )}
         <LogoutConfirmationDialog
           open={logoutOpen}
+          confirmLabel="Yes, Logout"
           onCancel={() => setLogoutOpen(false)}
           onConfirm={handleLogout}
         />
@@ -662,22 +739,17 @@ export default function RetailShell({
           branches={activeBranches}
           activeBranchId={currentBranch?.id || null}
           mainBranchId={shop.mainBranchId || shop.fulfillmentBranchId || null}
+          cartItemCount={publicCartItems?.length || 0}
           onConfirmBranch={handleConfirmBranch}
         />
-        <ProductComparisonBar
-          items={compareItems}
-          onOpenCompare={() => setCompareOpen(true)}
-          onRemove={toggleCompare}
-          onClear={clearCompare}
-        />
-        <ProductComparisonDrawer
-          open={compareOpen}
-          onClose={() => setCompareOpen(false)}
-          items={compareItems}
-          money={money}
-          url={url}
-          onRemove={toggleCompare}
-        />
+        {shop.specs?.shopping?.allowComparison !== false ? (
+          <ProductComparisonBar
+            items={compareItems}
+            compareHref={url("/compare")}
+            onRemove={toggleCompare}
+            onClear={clearCompare}
+          />
+        ) : null}
       </div>
     </StoreContext.Provider>
   );
@@ -706,7 +778,7 @@ function Brand() {
   );
 }
 
-function Header() {
+function Header({ onOpenLogout }) {
   const {
     shop,
     products,
@@ -720,6 +792,8 @@ function Header() {
     url,
     categories,
     money,
+    activeBranches = [],
+    autoLocating = false,
     currentBranch,
     branchDrawerOpen,
     setBranchDrawerOpen,
@@ -730,8 +804,14 @@ function Header() {
   const results = query.trim()
     ? products.filter((p) => contains(p, query)).slice(0, 5)
     : [];
-  const location = shop.activeBranch?.name || shop.contact.city;
+  const location = shop?.activeBranch?.name || shop?.contact?.city || "";
+  const branchLabel =
+    !Array.isArray(activeBranches) || activeBranches.length === 0
+      ? "No branches available"
+      : currentBranch?.name || location || "Select branch";
   const config = shop.design.header;
+  const loginHref = `/customer/login?shop=${encodeURIComponent(shop.slug)}&next=${encodeURIComponent(url())}`;
+  const registerHref = `/customer/register?shop=${encodeURIComponent(shop.slug)}&next=${encodeURIComponent(url())}`;
   useEffect(() => {
     function outside(e) {
       if (!ref.current?.contains(e.target)) setMenu("");
@@ -780,9 +860,10 @@ function Header() {
           <Brand />
           <StorefrontLocationSelector
             variant="desktop"
-            branchName={currentBranch?.name || location}
+            branchName={branchLabel}
             city={currentBranch?.city || ""}
             open={branchDrawerOpen}
+            locating={autoLocating}
             onClick={() => {
               setMenu("");
               setBranchDrawerOpen(true);
@@ -856,27 +937,57 @@ function Header() {
             </form>
           )}
           <div className="tools">
-            <button
-              className="icon desktop"
-              aria-label="Account"
-              onClick={() => {
-                setMenu("");
-                show("Account");
-              }}
-            >
-              <Icon name="user" />
-              {account.signedIn ? "Account" : "Sign in"}
-            </button>
-            {account.orders && (
-              <button
-                className="desktop"
-                onClick={() => {
-                  setMenu("");
-                  show("My Orders");
-                }}
-              >
-                My Orders
-              </button>
+            {!account.signedIn ? (
+              <div className="vv-auth-desktop">
+                <Link href={loginHref} className="vv-auth-login">
+                  Login
+                </Link>
+                <Link href={registerHref} className="vv-auth-signup">
+                  Sign Up
+                </Link>
+              </div>
+            ) : (
+              <div className="vv-account-wrap">
+                <button
+                  type="button"
+                  className="vv-account-trigger"
+                  aria-expanded={menu === "account"}
+                  onClick={() => setMenu(menu === "account" ? "" : "account")}
+                >
+                  <Icon name="user" size={16} />
+                  <span className="vv-account-name">
+                    {account.customerName || "My Account"}
+                  </span>
+                  <Icon name="down" size={13} />
+                </button>
+                {menu === "account" && (
+                  <div className="vv-account-menu" role="menu">
+                    <div className="vv-account-meta">
+                      <strong>{account.customerName || "Customer"}</strong>
+                      {account.customerEmail ? <small>{account.customerEmail}</small> : null}
+                    </div>
+                    <Link href={url("/account")} onClick={() => setMenu("")}>
+                      My Account
+                    </Link>
+                    <Link href={url("/account/orders")} onClick={() => setMenu("")}>
+                      My Orders
+                    </Link>
+                    <Link href={url("/account/addresses")} onClick={() => setMenu("")}>
+                      Addresses
+                    </Link>
+                    <button
+                      type="button"
+                      className="vv-account-logout"
+                      onClick={() => {
+                        setMenu("");
+                        onOpenLogout?.();
+                      }}
+                    >
+                      Logout
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
             <button
               className="icon"
@@ -902,9 +1013,10 @@ function Header() {
         </div>
         <StorefrontLocationSelector
           variant="mobile"
-          branchName={currentBranch?.name || location}
+          branchName={branchLabel}
           city={currentBranch?.city || ""}
           open={branchDrawerOpen}
+          locating={autoLocating}
           onClick={() => {
             setMenu("");
             setBranchDrawerOpen(true);
@@ -1000,74 +1112,6 @@ export function Trust() {
         ))}
       </div>
     )
-  );
-}
-
-function Footer() {
-  const { shop, url, browse } = useStore();
-  const { footer, homepageSections } = shop.design;
-  const c = shop.contact;
-  return (
-    <footer id="store-info">
-      <div className="wrap">
-        {homepageSections.aboutStore.enabled && shop.description && (
-          <div className="about">
-            <h2>About {shop.shopName}</h2>
-            <p>{shop.description}</p>
-          </div>
-        )}
-        {footer.showFooter && (
-          <>
-            <div className="footGrid">
-              <div>
-                <Brand />
-                <p>{footer.footerText || shop.tagline}</p>
-              </div>
-              <div>
-                <strong>Shop</strong>
-                <button onClick={() => browse("all")}>All products</button>
-                <Link href={url("/cart")}>Shopping cart</Link>
-                <button onClick={() => browse("saved")}>Wishlist</button>
-              </div>
-              {!!shop.pages.length && (
-                <div>
-                  <strong>Customer service</strong>
-                  {shop.pages.map((p) => (
-                    <Link href={url("/pages/" + p.slug)} key={p.id}>
-                      {p.title}
-                    </Link>
-                  ))}
-                </div>
-              )}
-              {footer.showContactInfo &&
-                (c.phone ||
-                  c.email ||
-                  c.city ||
-                  c.state ||
-                  c.address ||
-                  c.hours) && (
-                  <div>
-                    <strong>Contact</strong>
-                    {c.phone && <a href={"tel:" + c.phone}>{c.phone}</a>}
-                    {c.email && <a href={"mailto:" + c.email}>{c.email}</a>}
-                    <p>
-                      {[c.address, c.city, c.state, c.postalCode]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </p>
-                    {footer.showOperatingHours && c.hours && <p>{c.hours}</p>}
-                  </div>
-                )}
-            </div>
-            <div className="copyright">
-              © {new Date().getFullYear()} {shop.shopName}. Powered by{" "}
-              <BrandWordmark className="font-semibold text-ink" />.
-            </div>
-          </>
-        )}
-        {footer.showFooter && <HeaderPreferences compact />}
-      </div>
-    </footer>
   );
 }
 

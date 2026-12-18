@@ -3,6 +3,7 @@ import {
   getShopOverviewForBusiness,
   getShopPermissionsForSession,
   reorderStoreBanners,
+  updateBannerCarouselSettings,
   upsertStoreBanner,
 } from "@/lib/shop/service";
 
@@ -23,6 +24,7 @@ export async function GET() {
     const overview = await getShopOverviewForBusiness(session.business.id);
     return apiSuccess({
       banners: overview.shop?.banners || [],
+      carouselSettings: overview.shop?.carouselSettings || null,
       permissions: perms,
     });
   } catch (err) {
@@ -91,7 +93,9 @@ export async function PATCH(request) {
   try {
     const result = Array.isArray(body?.orderedIds)
       ? await reorderStoreBanners(session, body.orderedIds)
-      : await upsertStoreBanner(session, body);
+      : body?.carouselSettings
+        ? await updateBannerCarouselSettings(session, body.carouselSettings)
+        : await upsertStoreBanner(session, body);
     if (!result.ok) {
       return apiError(
         result.code,

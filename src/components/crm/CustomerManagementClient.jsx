@@ -325,14 +325,21 @@ export function CustomerManagementClient() {
                 {customers.map((c) => (
                   <tr key={c.id} className="hover:bg-surface-muted/30">
                     <td className="px-5 py-4">
-                      <Link
-                        href={`/dashboard/customers/${c.id}`}
-                        className="font-semibold text-ink hover:text-brand-700 hover:underline"
-                      >
-                        {c.fullName}
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/dashboard/customers/${c.id}`}
+                          className="font-semibold text-ink hover:text-brand-700 hover:underline"
+                        >
+                          {c.fullName}
+                        </Link>
+                        {c.emailVerified === true ? (
+                          <Badge tone="success">Verified</Badge>
+                        ) : c.emailVerified === false ? (
+                          <Badge tone="warning">Unverified</Badge>
+                        ) : null}
+                      </div>
                       <div className="text-xs text-ink-muted">
-                        {c.phone}
+                        {c.phone || "No phone"}
                         {c.email ? ` · ${c.email}` : ""}
                       </div>
                     </td>

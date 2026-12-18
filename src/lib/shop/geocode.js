@@ -42,14 +42,14 @@ function getCachedEntry(key) {
   return entry.value;
 }
 
-function setCachedEntry(key, value) {
+function setCachedEntry(key, value, ttlMs = CACHE_TTL_MS) {
   if (runtime.cache.size >= CACHE_MAX_ENTRIES) {
     const oldestKey = runtime.cache.keys().next().value;
     if (oldestKey !== undefined) runtime.cache.delete(oldestKey);
   }
   runtime.cache.set(key, {
     value,
-    expiresAt: Date.now() + CACHE_TTL_MS,
+    expiresAt: Date.now() + ttlMs,
   });
 }
 
@@ -223,6 +223,168 @@ async function fetchFromNominatim(lat, lng) {
 const PROVIDERS = {
   nominatim: fetchFromNominatim,
 };
+
+async function searchNominatimAddress(queryText, countryCode = "") {
+  const baseUrl = (
+    process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org"
+  ).replace(/\/+$/, "");
+  const userAgent =
+    process.env.NOMINATIM_USER_AGENT ||
+    "VanigaValagamStorefront/1.0 (https://vanigavalagam.com)";
+  const email = process.env.NOMINATIM_EMAIL || "";
+
+  const url = new URL(`${baseUrl}/search`);
+  url.searchParams.set("format", "jsonv2");
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("q", queryText);
+  if (countryCode && /^[a-zA-Z]{2}$/.test(countryCode.trim())) {
+    url.searchParams.set("countrycodes", countryCode.trim().toLowerCase());
+  }
+  if (email) {
+    url.searchParams.set("email", email);
+  }
+
+  for (let attempt = 0; attempt <= 1; attempt++) {
+    const now = Date.now();
+    if (runtime.rateLimitedUntil > now) {
+      return { ok: false, code: "RATE_LIMITED", coordinatesUnavailable: true };
+    }
+
+    const waitMs = Math.max(0, runtime.lastUpstreamAt + NOMINATIM_MIN_INTERVAL_MS - now);
+    if (waitMs > 0) {
+      await sleep(waitMs);
+    }
+
+    runtime.lastUpstreamAt = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+
+    try {
+      const res = await fetch(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "User-Agent": userAgent,
+        },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      clearTimeout(timer);
+
+      if (res.status === 429) {
+        const retryHeader = Number(res.headers.get("retry-after") || 0);
+        const backoffMs = retryHeader > 0 ? retryHeader * 1000 : 4000;
+        runtime.rateLimitedUntil = Date.now() + backoffMs;
+        return { ok: false, code: "RATE_LIMITED", coordinatesUnavailable: true };
+      }
+
+      if (!res.ok) {
+        if (res.status >= 500 && attempt < 1) {
+          await sleep(500);
+          continue;
+        }
+        return { ok: false, code: "GEOCODE_FAILED", coordinatesUnavailable: true };
+      }
+
+      const data = await res.json();
+      const first = Array.isArray(data) ? data[0] : null;
+      const lat = Number(first?.lat);
+      const lng = Number(first?.lon);
+      if (!first || !isValidCoordinates(lat, lng)) {
+        return { ok: false, code: "COORDINATES_NOT_FOUND", coordinatesUnavailable: true };
+      }
+
+      return {
+        ok: true,
+        provider: "nominatim",
+        coordinates: {
+          lat: Math.round(lat * 1000000) / 1000000,
+          lng: Math.round(lng * 1000000) / 1000000,
+        },
+        displayName: first.display_name || queryText,
+      };
+    } catch {
+      clearTimeout(timer);
+      if (attempt < 1) {
+        await sleep(400);
+        continue;
+      }
+      return { ok: false, code: "GEOCODE_TIMEOUT", coordinatesUnavailable: true };
+    }
+  }
+
+  return { ok: false, code: "GEOCODE_FAILED", coordinatesUnavailable: true };
+}
+
+export async function forwardGeocodeBranchAddress(branch) {
+  if (!branch || typeof branch !== "object") {
+    return { ok: false, code: "INVALID_ADDRESS", coordinatesUnavailable: true };
+  }
+
+  const providerName = (process.env.GEOCODE_PROVIDER || "nominatim").toLowerCase();
+  if (providerName !== "nominatim") {
+    return { ok: false, code: "PROVIDER_DISABLED", coordinatesUnavailable: true };
+  }
+
+  const fullParts = [
+    branch.addressLine1,
+    branch.city,
+    branch.state,
+    branch.postalCode,
+  ]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+
+  const areaParts = [branch.city, branch.state, branch.postalCode]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+
+  const queries = [];
+  if (fullParts.length >= 2) queries.push(fullParts.join(", "));
+  const areaQuery = areaParts.join(", ");
+  if (areaParts.length >= 1 && areaQuery !== queries[0]) queries.push(areaQuery);
+
+  if (queries.length === 0) {
+    return { ok: false, code: "INSUFFICIENT_ADDRESS", coordinatesUnavailable: true };
+  }
+
+  const cacheKey = `forward:${providerName}:${(branch.country || "IN").toUpperCase()}:${queries[0].toLowerCase()}`;
+  const cached = getCachedEntry(cacheKey);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
+  if (runtime.inFlight.has(cacheKey)) {
+    return runtime.inFlight.get(cacheKey);
+  }
+
+  const promise = enqueueUpstream(async () => {
+    for (const q of queries) {
+      const result = await searchNominatimAddress(q, branch.country || "IN");
+      if (result.ok) {
+        return result;
+      }
+      if (result.code === "RATE_LIMITED" || result.code === "GEOCODE_TIMEOUT") {
+        return result;
+      }
+    }
+    return { ok: false, code: "COORDINATES_NOT_FOUND", coordinatesUnavailable: true };
+  })
+    .then((result) => {
+      if (result.ok) {
+        setCachedEntry(cacheKey, result, CACHE_TTL_MS);
+      } else if (result.code === "COORDINATES_NOT_FOUND") {
+        setCachedEntry(cacheKey, result, 15 * 60 * 1000);
+      }
+      return result;
+    })
+    .finally(() => {
+      runtime.inFlight.delete(cacheKey);
+    });
+
+  runtime.inFlight.set(cacheKey, promise);
+  return promise;
+}
 
 export async function reverseGeocodeCoordinates(lat, lng) {
   if (!isValidCoordinates(lat, lng)) {

@@ -600,6 +600,7 @@ export default function ShopManagementClient({ permissions }) {
       {activeTab === "banners" ? (
         <StoreBannersTab
           shop={shop}
+          products={data?.products || []}
           permissions={permissions}
           onShopUpdated={loadShop}
           onNavigateTab={setActiveTab}

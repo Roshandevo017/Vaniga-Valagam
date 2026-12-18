@@ -1,7 +1,9 @@
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
 import { hasPermission, USER_ROLES } from "@/lib/auth/rbac";
 import { isValidUuid } from "@/lib/branch/service";
+import { getAdminAuth } from "@/lib/firebase/admin";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import { sanitizeCustomerPhone } from "@/lib/shop/customer-identity";
 
 export const CUSTOMER_SEGMENTS = ["REGULAR", "VIP", "WHOLESALE", "NEW", "AT_RISK"];
 export const LOYALTY_TIERS = ["BRONZE", "SILVER", "GOLD", "PLATINUM"];
@@ -33,6 +35,11 @@ const CUSTOMER_FIELDS = `
     id
     code
     name
+  }
+  authUser {
+    id
+    authUid
+    lastLoginAt
   }
 `;
 
@@ -425,7 +432,7 @@ export async function listCustomersForBusiness(businessId, options = {}) {
   const search = String(options.search || "").trim().toLowerCase();
   if (search) {
     customers = customers.filter((c) =>
-      [c.fullName, c.phone, c.email, c.city, c.addressLine1]
+      [c.fullName, sanitizeCustomerPhone(c.phone), c.email, c.city, c.addressLine1]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(search))
     );
@@ -456,8 +463,27 @@ export async function listCustomersForBusiness(businessId, options = {}) {
   const page = Math.min(Math.max(Number(options.page) || 1, 1), totalPages);
   const offset = (page - 1) * pageSize;
 
+  const slice = customers.slice(offset, offset + pageSize);
+  const authUids = [...new Set(slice.map((c) => c.authUser?.authUid).filter(Boolean))];
+  const fbStatusMap = new Map();
+  if (authUids.length > 0) {
+    try {
+      const fbRes = await getAdminAuth().getUsers(authUids.map((uid) => ({ uid })));
+      for (const fbUser of fbRes.users || []) {
+        fbStatusMap.set(fbUser.uid, Boolean(fbUser.emailVerified));
+      }
+    } catch {
+      // Non-fatal fallback
+    }
+  }
+
   return {
-    customers: customers.slice(offset, offset + pageSize),
+    customers: slice.map((c) => ({
+      ...c,
+      phone: sanitizeCustomerPhone(c.phone),
+      emailVerified: c.authUser?.authUid ? (fbStatusMap.get(c.authUser.authUid) ?? null) : null,
+      hasCentralAccount: Boolean(c.authUserId),
+    })),
     pagination: {
       page,
       pageSize,
@@ -474,7 +500,12 @@ export async function listCustomersForBusiness(businessId, options = {}) {
 
 export async function getCustomerById(id) {
   const data = await executeAdminGraphql(Q_GET_CUSTOMER_BY_ID, { id });
-  return data?.customer || null;
+  const c = data?.customer || null;
+  if (!c) return null;
+  return {
+    ...c,
+    phone: sanitizeCustomerPhone(c.phone),
+  };
 }
 
 export async function createCustomerForBusiness(businessId, data) {

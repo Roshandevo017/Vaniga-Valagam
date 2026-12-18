@@ -9,13 +9,18 @@ import { apiError, createSessionResponse, isHttpsRequest } from "@/lib/auth/sess
 import {
   checkLoginRateLimit,
   clearFailedLogins,
+  findUserProfileByAuthUid,
+  findUserProfileByEmail,
   findUserProfileByPhone,
+  invalidateEmailVerificationCache,
+  linkUserProfileAuthUid,
   recordFailedLogin,
   recordUserLastLogin,
   resolveAuthContextByUid,
 } from "@/lib/auth/store";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { signInWithFirebasePassword } from "@/lib/firebase/authRest";
+import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 
 export async function POST(request) {
   let body;
@@ -125,10 +130,62 @@ export async function POST(request) {
     }
   }
 
+  // Resolve Firebase user and verify email status via Firebase Admin SDK.
+  let fbUser = null;
+  try {
+    fbUser = await getAdminAuth().getUser(verifiedUid);
+  } catch (err) {
+    if (err?.code === "auth/user-not-found") {
+      return apiError("UNAUTHORIZED", "Authentication user not found.", 401);
+    }
+    return apiError("AUTH_SERVICE_ERROR", "Unable to verify Firebase user.", 503);
+  }
+
+  if (fbUser.disabled) {
+    return apiError("ACCOUNT_DISABLED", "This account is disabled or suspended.", 403);
+  }
+
+  // Safe account linking for verified Google / Firebase provider sign-in:
+  // Only links to an existing UserProfile that already belongs to a business or Super Admin.
+  // Never creates a Business Owner or BusinessMembership automatically.
+  let profileByUid = await findUserProfileByAuthUid(verifiedUid);
+  if (!profileByUid && fbUser.email && fbUser.emailVerified) {
+    const profileByEmail = await findUserProfileByEmail(fbUser.email);
+    if (profileByEmail) {
+      await linkUserProfileAuthUid(
+        profileByEmail.id,
+        verifiedUid,
+        profileByEmail.fullName || fbUser.displayName || fbUser.email.split("@")[0]
+      );
+      await executeAdminGraphql(
+        `mutation LogBusinessGoogleLink($actor: UUID!, $target: UUID!) {
+          platformAuditLog_insert(data: {
+            actorUserId: $actor,
+            action: "USER_GOOGLE_LINKED",
+            targetType: "USER",
+            targetId: $target,
+            summary: "Linked verified Google account to existing business user profile"
+          })
+        }`,
+        { actor: profileByEmail.id, target: profileByEmail.id }
+      ).catch(() => null);
+      profileByUid = profileByEmail;
+    }
+  }
+
+  invalidateEmailVerificationCache(verifiedUid);
+
   // Resolve UserProfile, BusinessMembership, Role & Branch context from PostgreSQL.
   const context = await resolveAuthContextByUid(verifiedUid);
   if (!context.ok) {
-    return apiError(context.code, context.message, context.status);
+    return apiError(
+      context.code,
+      context.message,
+      context.status,
+      context.code === "EMAIL_NOT_VERIFIED"
+        ? { requiresEmailVerification: true, email: fbUser.email }
+        : undefined
+    );
   }
 
   if (rateKey) clearFailedLogins(rateKey);

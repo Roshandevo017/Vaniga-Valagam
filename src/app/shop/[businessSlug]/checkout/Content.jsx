@@ -40,6 +40,8 @@ export default function PublicCheckoutPage() {
 
   const [savedAddresses, setSavedAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [saveAddressToBook, setSaveAddressToBook] = useState(false);
+  const [saveAddressType, setSaveAddressType] = useState("HOME");
   const [isGift, setIsGift] = useState(false);
   const [giftForm, setGiftForm] = useState({
     recipientName: "",
@@ -254,6 +256,24 @@ export default function PublicCheckoutPage() {
         throw new Error(message);
       }
       clearCart();
+      if (saveAddressToBook && addressBookEnabled && !isGift && !selectedAddressId) {
+        fetch(`/api/v1/public/shop/${businessSlug}/addresses`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            addressType: saveAddressType,
+            label: saveAddressType === "WORK" ? "Work" : saveAddressType === "HOME" ? "Home" : "Other",
+            fullName: form.customerName,
+            phone: form.customerPhone,
+            line1: form.line1,
+            city: form.city,
+            state: form.state,
+            postalCode: form.pincode,
+            country: "India",
+            isDefault: savedAddresses.length === 0,
+          }),
+        }).catch(() => {});
+      }
       setOrderConfirmation(json.data);
     } catch (err) {
       setError(err.message || "Unable to place order.");
@@ -571,6 +591,31 @@ export default function PublicCheckoutPage() {
                   />
                 </label>
               </div>
+              {addressBookEnabled && !isGift && !selectedAddressId ? (
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--wash)] px-3.5 py-2.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--ink)]">
+                    <input
+                      type="checkbox"
+                      checked={saveAddressToBook}
+                      onChange={(e) => setSaveAddressToBook(e.target.checked)}
+                      className="size-4 accent-[var(--brand)]"
+                    />
+                    <span>Save this address to my address book</span>
+                  </label>
+                  {saveAddressToBook ? (
+                    <select
+                      aria-label="Address type"
+                      value={saveAddressType}
+                      onChange={(e) => setSaveAddressType(e.target.value)}
+                      className="rounded-lg border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)]"
+                    >
+                      <option value="HOME">Home</option>
+                      <option value="WORK">Work</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  ) : null}
+                </div>
+              ) : null}
               </div>
             </div>
 

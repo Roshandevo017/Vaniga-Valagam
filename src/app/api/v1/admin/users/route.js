@@ -17,6 +17,7 @@ export async function GET(request) {
       businessId: searchParams.get("businessId") || "ALL",
       roleCode: searchParams.get("roleCode") || "ALL",
       status: searchParams.get("status") || "ALL",
+      accountType: searchParams.get("accountType") || "ALL",
       page: Number(searchParams.get("page") || 1),
       pageSize: Number(searchParams.get("pageSize") || 20),
     });

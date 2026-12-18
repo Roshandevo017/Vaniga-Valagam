@@ -7,6 +7,11 @@ import {
   listBranchesForBusiness,
   validateBranchCreatePayload,
 } from "@/lib/branch/service";
+import {
+  extractBranchCoordinateInput,
+  getBranchCoordinatesMapForBusiness,
+  syncBranchCoordinatesOnSave,
+} from "@/lib/shop/branch-coordinates";
 
 export async function GET(request) {
   const session = await getServerSession();
@@ -27,15 +32,21 @@ export async function GET(request) {
     const search = searchParams.get("q") || "";
     const status = searchParams.get("status") || "all";
 
-    const result = await listBranchesForBusiness(session.business.id, {
-      search,
-      status,
-      restrictToAuthorized: !perms.isBusinessWide,
-      authorizedBranchIds: (session.authorizedBranches || []).map((b) => b.id),
-    });
+    const [result, coordData] = await Promise.all([
+      listBranchesForBusiness(session.business.id, {
+        search,
+        status,
+        restrictToAuthorized: !perms.isBusinessWide,
+        authorizedBranchIds: (session.authorizedBranches || []).map((b) => b.id),
+      }),
+      getBranchCoordinatesMapForBusiness(session.business.id),
+    ]);
 
     return apiSuccess({
-      branches: result.branches,
+      branches: result.branches.map((b) => ({
+        ...b,
+        coordinates: coordData.map[b.id] || null,
+      })),
       subscription: result.subscription,
       gstRegistrations: result.gstRegistrations || [],
       permissions: perms,
@@ -67,7 +78,12 @@ export async function POST(request) {
     return apiError("INVALID_JSON", "Request body must be valid JSON.", 400);
   }
 
-  const validation = validateBranchCreatePayload(body);
+  const coordParse = extractBranchCoordinateInput(body);
+  if (!coordParse.valid) {
+    return apiError("VALIDATION_ERROR", coordParse.message, 422);
+  }
+
+  const validation = validateBranchCreatePayload(coordParse.cleanBody);
   if (!validation.valid) {
     return apiError("VALIDATION_ERROR", validation.message, 422);
   }
@@ -120,7 +136,14 @@ export async function POST(request) {
       return apiError("DATA_CONNECT_ERROR", "Unable to create branch.", 503);
     }
 
-    return apiSuccess({ branch: created, permissions: perms }, 201);
+    const coords = await syncBranchCoordinatesOnSave({
+      businessId: session.business.id,
+      branch: created,
+      explicitCoordinates: coordParse.explicitCoordinates,
+      hasExplicitField: coordParse.hasExplicitField,
+    }).catch(() => null);
+
+    return apiSuccess({ branch: { ...created, coordinates: coords }, permissions: perms }, 201);
   } catch (err) {
     console.error("POST /api/v1/branches failed:", err);
     return apiError("DATA_CONNECT_ERROR", "Unable to create branch.", 503);

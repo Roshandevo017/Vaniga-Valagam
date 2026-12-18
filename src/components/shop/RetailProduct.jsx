@@ -2,9 +2,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Eye, X } from "lucide-react";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useStore, Photo, Icon } from "./RetailContext";
+import { resolveCanonicalThemeId } from "@/lib/business-theme/config";
 import { usePublicCart, getMaxAllowedQuantity } from "./PublicCartContext";
 import { extractProductAttributes } from "@/lib/shop/filters";
+import { getStoreTypeTemplate } from "@/lib/shop/store-types";
+
+export function isPrescriptionRequiredProduct(product) {
+  const raw = product?.attributes?.prescriptionRequired;
+  if (typeof raw === "boolean") return raw;
+  const s = String(raw || "").trim().toLowerCase();
+  return s === "yes" || s === "true" || s === "required" || s === "rx";
+}
 
 export const discount = (p) =>
   p.baseSellingPrice > p.sellingPrice
@@ -26,19 +37,35 @@ export function Price({ p }) {
 export function Stock({ p }) {
   const { shop } = useStore();
   const back = p.availabilityMode === "ALLOW_BACKORDER" && !p.availableStock;
+  const otherCount = Number(p.availableAtOtherBranchesCount || 0);
+  const label = !p.inStock
+    ? otherCount > 1
+      ? "Available at multiple branches"
+      : otherCount === 1
+        ? "Available at another branch"
+        : "Out of Stock"
+    : back
+      ? "Available on backorder"
+      : p.isLowStock && shop.operations.stockVisibility
+        ? "Low Stock"
+        : otherCount > 0
+          ? "In Stock · Available at multiple branches"
+          : "In Stock";
+
   return (
     <span
       className={
-        "stock " + (!p.inStock ? "out" : back || p.isLowStock ? "low" : "")
+        "stock " +
+        (!p.inStock
+          ? otherCount > 0
+            ? "low"
+            : "out"
+          : back || (p.isLowStock && shop.operations.stockVisibility)
+            ? "low"
+            : "")
       }
     >
-      {!p.inStock
-        ? "Out of Stock"
-        : back
-          ? "Available on backorder"
-          : p.isLowStock && shop.operations.stockVisibility
-            ? "Low Stock"
-            : "In Stock"}
+      {label}
     </span>
   );
 }
@@ -151,18 +178,39 @@ export function Purchase({
   variant = "",
   qty = 1,
   setQty,
+  rxVerified = false,
 }) {
-  const { url, canOrder, notify } = useStore();
+  const { shop, url, canOrder, notify } = useStore();
   const { items, addItem, updateQuantity, changeVariant, hydrated } = usePublicCart();
   const router = useRouter();
   const item = items.find((i) => i.productId === p.id);
   const count = item?.quantity || 0;
   const max = getMaxAllowedQuantity(p);
   const remaining = Math.max(0, max - count);
-  if (!p.inStock)
+  const requiresRx = shop.storeType === "pharmacy_medical" && isPrescriptionRequiredProduct(p);
+  if (requiresRx && !detail) {
     return (
+      <Link className="action" href={url("/product/" + p.id)}>
+        Rx Required · View Details
+      </Link>
+    );
+  }
+  if (requiresRx && detail && !rxVerified) {
+    return (
+      <button disabled className="action" title="Prescription verification required">
+        Prescription Verification Required
+      </button>
+    );
+  }
+  if (!p.inStock)
+    return p.availableAtOtherBranchesCount > 0 && !detail ? (
+      <Link className="action alt" href={url("/product/" + p.id)}>
+        Check {p.availableAtOtherBranchesCount} other{" "}
+        {p.availableAtOtherBranchesCount === 1 ? "branch" : "branches"}
+      </Link>
+    ) : (
       <button disabled className="action">
-        Out of Stock
+        {p.availableAtOtherBranchesCount > 0 ? "Unavailable at Selected Branch" : "Out of Stock"}
       </button>
     );
   if (!canOrder) return <WhatsApp p={p} enquire />;
@@ -268,27 +316,152 @@ function resolveSwatchHex(label) {
   return null;
 }
 
+function QuickViewModal({ p, href, onClose }) {
+  const variants = Array.isArray(p.variants) ? p.variants : [];
+  const [selectedVariant, setSelectedVariant] = useState(
+    variants[0]?.name || variants[0] || ""
+  );
+  const [qty, setQty] = useState(1);
+  const imgs = [p.imageUrl, ...(p.galleryImages || [])].filter(Boolean);
+  const [activeImg, setActiveImg] = useState(imgs[0] || "");
+  const off = discount(p);
+
+  return (
+    <ModalDialog
+      labelledBy={`quickview-title-${p.id}`}
+      onDismiss={onClose}
+      className="m-auto w-[min(780px,calc(100vw-1.5rem))] overflow-hidden rounded-[24px] border border-[var(--line)] bg-[var(--surface)] p-0 text-[var(--ink)] shadow-elevated backdrop:bg-[#0C2922]/55 backdrop:backdrop-blur-[4px]"
+    >
+      <div className="relative grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close quick view"
+          className="absolute right-4 top-4 z-10 grid size-9 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-muted)] transition hover:bg-[var(--tint)] hover:text-[var(--ink)]"
+        >
+          <X size={17} aria-hidden="true" />
+        </button>
+
+        <div className="space-y-2.5">
+          <div className="relative aspect-square overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--wash)] p-4">
+            <Photo src={activeImg || p.imageUrl || p.galleryImages?.[0]} alt={p.name} eager />
+            {off > 0 ? <span className="deal">{off}% OFF</span> : null}
+          </div>
+          {imgs.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {imgs.slice(0, 4).map((src, idx) => (
+                <button
+                  key={`${src}-${idx}`}
+                  type="button"
+                  onClick={() => setActiveImg(src)}
+                  className={`size-14 shrink-0 overflow-hidden rounded-xl border p-1 ${
+                    activeImg === src ? "border-[var(--brand)]" : "border-[var(--line)]"
+                  }`}
+                >
+                  <Photo src={src} alt="" />
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-col gap-3 pr-2">
+          <div className="flex items-center justify-between gap-2 pr-8">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--brand)]">
+              {[p.brand, p.category].filter(Boolean).join(" · ")}
+            </span>
+            <Heart p={p} />
+          </div>
+          <h2 id={`quickview-title-${p.id}`} className="font-display text-xl font-bold leading-snug text-[var(--ink)]">
+            {p.name}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Price p={p} />
+            {off > 0 ? <span className="saving">Save {off}%</span> : null}
+          </div>
+          <div className="availability">
+            <Stock p={p} />
+            <Rating p={p} />
+          </div>
+          {p.description ? (
+            <p className="line-clamp-3 text-xs leading-relaxed text-[var(--body)]">
+              {p.description}
+            </p>
+          ) : null}
+
+          {variants.length > 0 ? (
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-[var(--body)]">
+                Select Option
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {variants.map((v, idx) => {
+                  const vName = typeof v === "string" ? v : v.name || v.label || `Option ${idx + 1}`;
+                  return (
+                    <button
+                      key={`${vName}-${idx}`}
+                      type="button"
+                      onClick={() => setSelectedVariant(vName)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        selectedVariant === vName
+                          ? "border-[var(--brand)] bg-[var(--tint)] text-[var(--brand)]"
+                          : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]"
+                      }`}
+                    >
+                      {vName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="mt-auto space-y-2.5 pt-2">
+            <Purchase p={p} detail variant={selectedVariant} qty={qty} setQty={setQty} />
+            <Link
+              href={href}
+              onClick={onClose}
+              className="inline-flex w-full items-center justify-center rounded-xl border border-[var(--line-strong)] py-2.5 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--tint)]"
+            >
+              View Full Details →
+            </Link>
+          </div>
+        </div>
+      </div>
+    </ModalDialog>
+  );
+}
+
 export function ProductCard({ p, list = false }) {
   const { url, shop, compareIds, toggleCompare } = useStore();
+  const [quickOpen, setQuickOpen] = useState(false);
   const href = url("/product/" + p.id);
   const config = shop.design.productCard;
-  const themeId = shop.design.themeId || "classic";
+  const storeTypeTpl = getStoreTypeTemplate(shop.storeType);
   const isCompared = Array.isArray(compareIds) && compareIds.includes(p.id);
   const { productAttrs, variantAttrSets } = extractProductAttributes(p);
+  const requiresRx = shop.storeType === "pharmacy_medical" && isPrescriptionRequiredProduct(p);
+  const variantsList = Array.isArray(p.variants) ? p.variants : [];
+  const firstVariantName =
+    typeof variantsList[0] === "string"
+      ? variantsList[0]
+      : variantsList[0]?.name || variantsList[0]?.label || "";
 
   const specPills = [];
-  if (themeId === "modern" || themeId === "classic") {
-    for (const key of ["ram", "storage", "processor", "processorModel", "displaySize", "connectivity"]) {
-      const val = productAttrs[key] || (variantAttrSets[key] && [...variantAttrSets[key]][0]);
-      if (val && specPills.length < 3) specPills.push(val);
-    }
+  const cardSpecKeys = storeTypeTpl.cardConfig?.specKeys || ["color", "size", "material"];
+  for (const key of cardSpecKeys) {
+    const val = productAttrs[key] || (variantAttrSets[key] && [...variantAttrSets[key]][0]);
+    if (val && specPills.length < 3) specPills.push(val);
   }
 
-  const colorOptions = variantAttrSets.color
-    ? [...variantAttrSets.color]
-    : productAttrs.color
-      ? [productAttrs.color]
-      : [];
+  const showSwatches = storeTypeTpl.cardConfig?.showColorSwatches !== false;
+  const colorOptions = showSwatches
+    ? variantAttrSets.color
+      ? [...variantAttrSets.color]
+      : productAttrs.color
+        ? [productAttrs.color]
+        : []
+    : [];
   const swatchColors = colorOptions
     .map((c) => ({ label: c, hex: resolveSwatchHex(c) }))
     .filter((c) => c.hex)
@@ -298,16 +471,30 @@ export function ProductCard({ p, list = false }) {
     <article className="product">
       <div className="productMedia">
         <Link href={href} aria-label={p.name}>
-          <Photo src={p.imageUrl || p.galleryImages[0]} alt={p.name} />
+          <Photo src={p.imageUrl || p.galleryImages?.[0]} alt={p.name} />
         </Link>
         {discount(p) > 0 && <span className="deal">{discount(p)}% OFF</span>}
+        {requiresRx && (
+          <span className="absolute left-2.5 top-2.5 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">
+            Rx Required
+          </span>
+        )}
+        <button
+          type="button"
+          className="quickViewBtn"
+          aria-label={`Quick view ${p.name}`}
+          onClick={() => setQuickOpen(true)}
+        >
+          <Eye size={14} aria-hidden="true" />
+          <span>Quick View</span>
+        </button>
         <Heart p={p} />
       </div>
       <div className="productBody">
         <div className="micro">
           <span>{p.brand || (config.showCategory ? p.category : "")}</span>
           <div className="flex items-center gap-2">
-            {toggleCompare ? (
+            {toggleCompare && storeTypeTpl.cardConfig?.showCompare !== false ? (
               <button
                 type="button"
                 aria-pressed={isCompared}
@@ -327,6 +514,12 @@ export function ProductCard({ p, list = false }) {
         <h3>
           <Link href={href}>{p.name}</Link>
         </h3>
+        {firstVariantName ? (
+          <p className="text-[11px] font-medium text-ink-muted">
+            {firstVariantName}
+            {variantsList.length > 1 ? ` +${variantsList.length - 1} more` : ""}
+          </p>
+        ) : null}
         {config.showDescription && p.description && (
           <p className="mt-1 line-clamp-2 text-xs text-ink-muted">{p.description}</p>
         )}
@@ -359,7 +552,22 @@ export function ProductCard({ p, list = false }) {
       </div>
       <div className="purchaseSlot">
         <Purchase p={p} list={list} />
+        <div className="cardSecondaryActions">
+          <Link href={href} className="viewDetailsLink">
+            View Details
+          </Link>
+          <button
+            type="button"
+            className="quickViewTextBtn"
+            onClick={() => setQuickOpen(true)}
+          >
+            Quick View
+          </button>
+        </div>
       </div>
+      {quickOpen ? (
+        <QuickViewModal p={p} href={href} onClose={() => setQuickOpen(false)} />
+      ) : null}
     </article>
   );
 }

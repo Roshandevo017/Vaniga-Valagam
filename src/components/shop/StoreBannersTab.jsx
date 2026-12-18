@@ -11,7 +11,9 @@ import {
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import {
   BANNER_PLACEMENTS,
+  DEFAULT_CAROUSEL_SETTINGS,
   isValidSafeBannerUrl,
+  normalizeCarouselSettings,
 } from "@/lib/shop/banners";
 
 const ALLOWED_IMAGE_TYPES = new Set([
@@ -42,6 +44,7 @@ function getPlacementLabel(placementId) {
 
 export default function StoreBannersTab({
   shop,
+  products = [],
   permissions,
   onShopUpdated,
   onNavigateTab,
@@ -61,6 +64,33 @@ export default function StoreBannersTab({
   const [previewBanner, setPreviewBanner] = useState(null);
   const [previewViewport, setPreviewViewport] = useState("desktop");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [carouselSettings, setCarouselSettings] = useState(() =>
+    normalizeCarouselSettings(shop?.carouselSettings || DEFAULT_CAROUSEL_SETTINGS)
+  );
+  const [savingCarousel, setSavingCarousel] = useState(false);
+
+  const saveCarouselSettings = async (nextSettings) => {
+    setSavingCarousel(true);
+    setError("");
+    try {
+      const res = await fetch("/api/v1/shop/banners", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ carouselSettings: nextSettings }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Failed to save carousel settings.");
+      }
+      setCarouselSettings(normalizeCarouselSettings(json.data?.carouselSettings || nextSettings));
+      flash.success("Homepage carousel settings saved.");
+      if (onShopUpdated) await onShopUpdated();
+    } catch (err) {
+      setError(err.message || "Unable to save carousel settings.");
+    } finally {
+      setSavingCarousel(false);
+    }
+  };
 
   const [form, setForm] = useState({
     title: "",
@@ -70,12 +100,34 @@ export default function StoreBannersTab({
     mobileImageUrl: "",
     ctaText: "Shop Now",
     destinationUrl: "",
+    associatedProductIds: [],
     placement: "HERO_CAROUSEL",
     isActive: true,
     startDate: "",
     expiryDate: "",
     sortOrder: 0,
   });
+  const [productSearch, setProductSearch] = useState("");
+
+  const publishableProducts = useMemo(
+    () =>
+      (Array.isArray(products) ? products : []).filter(
+        (p) => p && p.isActive !== false && p.isPublished !== false
+      ),
+    [products]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return publishableProducts.slice(0, 24);
+    return publishableProducts
+      .filter((p) =>
+        [p.name, p.sku, p.category, p.brand]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
+      )
+      .slice(0, 24);
+  }, [publishableProducts, productSearch]);
 
   const startNewBanner = () => {
     setError("");
@@ -89,12 +141,14 @@ export default function StoreBannersTab({
       mobileImageUrl: "",
       ctaText: "Shop Now",
       destinationUrl: "",
+      associatedProductIds: [],
       placement: "HERO_CAROUSEL",
       isActive: true,
       startDate: "",
       expiryDate: "",
       sortOrder: banners.length,
     });
+    setProductSearch("");
   };
 
   const startEditBanner = (banner) => {
@@ -109,12 +163,16 @@ export default function StoreBannersTab({
       mobileImageUrl: banner.mobileImageUrl || "",
       ctaText: banner.ctaText || "",
       destinationUrl: banner.destinationUrl || "",
+      associatedProductIds: Array.isArray(banner.associatedProductIds)
+        ? banner.associatedProductIds
+        : [],
       placement: banner.placement || "HERO_CAROUSEL",
       isActive: banner.isActive !== false,
       startDate: banner.startDate || "",
       expiryDate: banner.expiryDate || "",
       sortOrder: Number(banner.sortOrder ?? 0),
     });
+    setProductSearch("");
   };
 
   const handleImageUpload = async (fieldKey, file) => {
@@ -350,6 +408,69 @@ export default function StoreBannersTab({
             + New Banner
           </button>
         ) : null}
+      </div>
+
+      {/* Automatic Carousel Settings */}
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)] text-xs">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Automatic Hero Carousel</h3>
+          <p className="text-ink-muted">
+            Configure slide timing and transition style for multi-banner hero placements.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-porcelain px-3 py-1.5 font-medium text-ink">
+            <input
+              type="checkbox"
+              disabled={!canManage || savingCarousel}
+              checked={Boolean(carouselSettings.autoplay)}
+              onChange={(e) => {
+                const next = { ...carouselSettings, autoplay: e.target.checked };
+                setCarouselSettings(next);
+                saveCarouselSettings(next);
+              }}
+              className="h-4 w-4 accent-brand-600"
+            />
+            <span>Auto-advance</span>
+          </label>
+          <label className="inline-flex items-center gap-2 font-medium text-ink">
+            <span className="text-ink-muted">Interval:</span>
+            <select
+              disabled={!canManage || savingCarousel || !carouselSettings.autoplay}
+              value={carouselSettings.intervalMs}
+              onChange={(e) => {
+                const next = { ...carouselSettings, intervalMs: Number(e.target.value) };
+                setCarouselSettings(next);
+                saveCarouselSettings(next);
+              }}
+              className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-ink"
+            >
+              <option value={2000}>2 seconds</option>
+              <option value={3000}>3 seconds</option>
+              <option value={4000}>4 seconds (Default)</option>
+              <option value={6000}>6 seconds</option>
+              <option value={8000}>8 seconds</option>
+              <option value={10000}>10 seconds</option>
+              <option value={15000}>15 seconds</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-2 font-medium text-ink">
+            <span className="text-ink-muted">Transition:</span>
+            <select
+              disabled={!canManage || savingCarousel}
+              value={carouselSettings.transitionStyle}
+              onChange={(e) => {
+                const next = { ...carouselSettings, transitionStyle: e.target.value };
+                setCarouselSettings(next);
+                saveCarouselSettings(next);
+              }}
+              className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-ink"
+            >
+              <option value="slide">Slide</option>
+              <option value="fade">Fade</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {error ? (
@@ -638,6 +759,130 @@ export default function StoreBannersTab({
 
             <div>
               <label className="block min-w-0">
+                <span className="block text-xs font-semibold text-ink-muted">Display Priority / Order</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={999}
+                  value={form.sortOrder}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, sortOrder: Math.max(0, Number(e.target.value || 0)) }))
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink"
+                />
+              </label>
+            </div>
+
+            {/* Associated Products Picker */}
+            <div className="space-y-2.5 rounded-xl border border-border bg-background/70 p-4 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-ink">
+                    Associated Products (optional · up to 6)
+                  </h4>
+                  <p className="text-[11px] text-ink-muted">
+                    Highlight specific store products directly inside this hero banner or link CTA to a product.
+                  </p>
+                </div>
+                {form.associatedProductIds.length > 0 && shop?.slug ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        destinationUrl: `/shop/${shop.slug}/product/${p.associatedProductIds[0]}`,
+                      }))
+                    }
+                    className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] font-semibold text-brand-600 hover:bg-surface-muted"
+                  >
+                    Link CTA to first selected product
+                  </button>
+                ) : null}
+              </div>
+
+              {form.associatedProductIds.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {form.associatedProductIds.map((pid) => {
+                    const prod = publishableProducts.find((item) => item.id === pid);
+                    return (
+                      <span
+                        key={pid}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-800"
+                      >
+                        <span>{prod?.name || pid}</span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${prod?.name || pid}`}
+                          onClick={() =>
+                            setForm((p) => ({
+                              ...p,
+                              associatedProductIds: p.associatedProductIds.filter((id) => id !== pid),
+                            }))
+                          }
+                          className="text-brand-700 hover:text-danger"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              <input
+                type="search"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Search published products by name, SKU, or brand..."
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-ink"
+              />
+
+              {filteredProducts.length > 0 ? (
+                <div className="grid max-h-44 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                  {filteredProducts.map((prod) => {
+                    const selected = form.associatedProductIds.includes(prod.id);
+                    const disabled = !selected && form.associatedProductIds.length >= 6;
+                    return (
+                      <label
+                        key={prod.id}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                          selected
+                            ? "border-brand-600 bg-brand-50/60 font-semibold text-ink"
+                            : "border-border bg-surface text-ink-muted hover:bg-surface-muted"
+                        } ${disabled ? "opacity-50" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          disabled={disabled}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setForm((p) => ({
+                              ...p,
+                              associatedProductIds: checked
+                                ? [...p.associatedProductIds, prod.id].slice(0, 6)
+                                : p.associatedProductIds.filter((id) => id !== prod.id),
+                            }));
+                          }}
+                          className="h-3.5 w-3.5 accent-brand-600"
+                        />
+                        <span className="min-w-0 flex-1 truncate">{prod.name}</span>
+                        <span className="shrink-0 font-mono text-[10px]">
+                          ₹{Number(prod.sellingPrice || 0)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-[11px] text-ink-muted">
+                  No matching published products found.
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block min-w-0">
                 <span className="block text-xs font-semibold text-ink-muted">Start Date (optional)</span>
                 <input
                   type="date"
@@ -744,6 +989,12 @@ export default function StoreBannersTab({
                           {banner.ctaText ? (
                             <div className="text-[11px] text-brand-600">
                               CTA: {banner.ctaText}
+                            </div>
+                          ) : null}
+                          {Array.isArray(banner.associatedProductIds) && banner.associatedProductIds.length > 0 ? (
+                            <div className="text-[11px] text-ink-muted">
+                              {banner.associatedProductIds.length} linked{" "}
+                              {banner.associatedProductIds.length === 1 ? "product" : "products"}
                             </div>
                           ) : null}
                         </div>

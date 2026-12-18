@@ -40,6 +40,7 @@ export function BranchSelectionDrawer({
   branches = [],
   activeBranchId = null,
   mainBranchId = null,
+  cartItemCount = 0,
   onConfirmBranch,
 }) {
   const [selectedId, setSelectedId] = useState(activeBranchId || mainBranchId || "");
@@ -57,12 +58,20 @@ export function BranchSelectionDrawer({
   const [showMap, setShowMap] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const locatingRef = useRef(false);
+  const requestSeqRef = useRef(0);
+  const wasOpenRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
-    if (!open) return;
-    setSelectedId(activeBranchId || mainBranchId || branches[0]?.id || "");
-    setConfirming(false);
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setSelectedId(activeBranchId || mainBranchId || branches[0]?.id || "");
+      setConfirming(false);
+    }
 
     // Restore cached GPS location if available
     const cached = readCachedLocation();
@@ -158,10 +167,12 @@ export function BranchSelectionDrawer({
       }
 
       locatingRef.current = true;
+      const reqId = ++requestSeqRef.current;
       setGeoStatus("locating");
       setGeoError("");
 
       const handleSuccess = (position) => {
+        if (reqId !== requestSeqRef.current) return;
         locatingRef.current = false;
         const lat = position.coords?.latitude;
         const lng = position.coords?.longitude;
@@ -176,13 +187,21 @@ export function BranchSelectionDrawer({
 
         // Branch distance calculation & nearest-branch matching proceed immediately with GPS coords
         setUserCoords({ lat, lng });
-        const { nearestBranchId } = sortBranchesWithDistance(
+        const { branches: nextSorted, nearestBranchId } = sortBranchesWithDistance(
           branches,
           { lat, lng },
           mainBranchId
         );
         if (nearestBranchId) {
           setSelectedId(nearestBranchId);
+          const nearestBranch = nextSorted.find((b) => b.id === nearestBranchId);
+          if (nearestBranch) {
+            Promise.resolve(onConfirmBranch?.(nearestBranch, { isManual: false })).then(() => {
+              if (nearestBranch.id !== activeBranchId) {
+                onClose?.();
+              }
+            });
+          }
         }
         setLocationMeta({
           accuracy: Number.isFinite(Number(accuracy)) ? Math.round(Number(accuracy)) : null,
@@ -213,6 +232,7 @@ export function BranchSelectionDrawer({
       };
 
       const handleFailure = (err) => {
+        if (reqId !== requestSeqRef.current) return;
         locatingRef.current = false;
         if (err?.code === 1) {
           setGeoStatus("denied");
@@ -253,14 +273,14 @@ export function BranchSelectionDrawer({
         }
       );
     },
-    [branches, mainBranchId]
+    [branches, mainBranchId, activeBranchId, onConfirmBranch, onClose]
   );
 
   const handleConfirm = async () => {
     if (!selectedBranch || confirming) return;
     setConfirming(true);
     try {
-      await onConfirmBranch?.(selectedBranch);
+      await onConfirmBranch?.(selectedBranch, { isManual: true });
       onClose?.();
     } finally {
       setConfirming(false);
@@ -280,7 +300,14 @@ export function BranchSelectionDrawer({
       size="md"
       resetKey={open ? "open" : "closed"}
       footer={
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-2.5">
+          {cartItemCount > 0 && selectedBranch && selectedBranch.id !== activeBranchId ? (
+            <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+              You have {cartItemCount} {cartItemCount === 1 ? "item" : "items"} in your cart. Switching to{" "}
+              <strong>{selectedBranch.name}</strong> will revalidate item availability and branch pricing.
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               Selected branch
@@ -305,6 +332,7 @@ export function BranchSelectionDrawer({
               <span>Confirm branch</span>
             )}
           </button>
+        </div>
         </div>
       }
     >
@@ -354,7 +382,7 @@ export function BranchSelectionDrawer({
             </div>
             <button
               type="button"
-              onClick={() => requestLocation(geoStatus === "granted")}
+              onClick={() => requestLocation(true)}
               disabled={geoStatus === "locating"}
               className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-control border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-subtle disabled:opacity-60"
             >
@@ -363,15 +391,11 @@ export function BranchSelectionDrawer({
                   <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                   <span>Detecting...</span>
                 </>
-              ) : geoStatus === "granted" ? (
+              ) : (
                 <>
                   <RefreshCw className="size-3.5" aria-hidden="true" />
-                  <span>Refresh location</span>
+                  <span>Use My Current Location</span>
                 </>
-              ) : geoStatus === "denied" || geoStatus === "unavailable" ? (
-                <span>Retry</span>
-              ) : (
-                <span>Use my location</span>
               )}
             </button>
           </div>
@@ -493,7 +517,7 @@ export function BranchSelectionDrawer({
                         ) : null}
                         {branch.isNearest ? (
                           <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                            Nearest branch
+                            Nearest Branch
                           </span>
                         ) : null}
                       </div>

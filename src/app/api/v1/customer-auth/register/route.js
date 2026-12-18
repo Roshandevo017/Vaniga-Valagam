@@ -1,11 +1,16 @@
 import crypto from "node:crypto";
-import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone, AUTH_CONFIG } from "@/lib/auth/config";
-import { attachCustomerSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
-import { signSessionToken } from "@/lib/auth/crypto";
+import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
+import { apiError, apiSuccess } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { getAdminAuth } from "@/lib/firebase/admin";
+import { signInWithFirebasePassword } from "@/lib/firebase/authRest";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
-import { findUserProfileByAuthUid } from "@/lib/auth/store";
+import { findUserProfileByAuthUid, invalidateEmailVerificationCache } from "@/lib/auth/store";
+import {
+  associateCustomerWithStorefrontSlug,
+  dispatchFirebaseVerificationEmail,
+  resolveSafeCustomerRedirect,
+} from "@/lib/auth/verification";
 
 export async function POST(request) {
   const ip = getClientIp(request);
@@ -25,6 +30,9 @@ export async function POST(request) {
   const password = String(body?.password || "");
   const confirmPassword = String(body?.confirmPassword ?? password);
   const acceptTerms = body?.acceptTerms !== false;
+  const businessSlug = String(body?.businessSlug || "").trim().toLowerCase();
+  const branchId = body?.branchId ? String(body.branchId).trim() : null;
+  const nextPath = resolveSafeCustomerRedirect(body?.next, businessSlug);
 
   if (!fullName || fullName.length < 2 || fullName.length > 120) {
     return apiError("VALIDATION_ERROR", "Full name must be 2–120 characters.", 422);
@@ -86,7 +94,7 @@ export async function POST(request) {
           $id: UUID!,
           $authUid: String!,
           $email: String!,
-          $phone: String!,
+          $phone: String,
           $fullName: String!
         ) {
           userProfile_insert(data: {
@@ -104,44 +112,64 @@ export async function POST(request) {
           id: resolvedUserId,
           authUid: firebaseUser.uid,
           email,
-          phone: phone || "",
+          phone: phone || null,
           fullName,
         }
       );
     }
 
-    const nowSec = Math.floor(Date.now() / 1000);
-    const payload = {
-      jti: crypto.randomUUID(),
-      sub: resolvedUserId,
-      authUid: firebaseUser.uid,
-      businessId: null,
-      activeBranchId: null,
-      role: "CUSTOMER",
-      sessionType: "CUSTOMER",
-      permissions: [],
-      iat: nowSec,
-      exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
-    };
+    const storeAssoc = businessSlug
+      ? await associateCustomerWithStorefrontSlug({
+          userId: resolvedUserId,
+          authUid: firebaseUser.uid,
+          businessSlug,
+          branchId,
+          fullName,
+          email,
+          phone,
+        })
+      : null;
 
-    const token = signSessionToken(payload);
-    const response = apiSuccess(
+    invalidateEmailVerificationCache(firebaseUser.uid);
+
+    const signIn = await signInWithFirebasePassword(email, password).catch(() => null);
+    const idToken = signIn?.ok ? signIn.data?.idToken || null : null;
+    const appUrl = String(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:8080").replace(/\/+$/, "");
+    const continueParams = new URLSearchParams();
+    if (businessSlug) continueParams.set("shop", businessSlug);
+    if (nextPath && nextPath.startsWith("/")) continueParams.set("next", nextPath);
+    const continueQuery = continueParams.toString();
+
+    const verifyDispatch = await dispatchFirebaseVerificationEmail({
+      email,
+      idToken,
+      fullName,
+      storeName: storeAssoc?.storeName || "Vaniga Valagam",
+      continueUrl: `${appUrl}/customer/login${continueQuery ? `?${continueQuery}` : ""}`,
+      forceSend: true,
+    });
+
+    // Security rule: never issue vv_customer_session before Firebase email verification completes.
+    return apiSuccess(
       {
-        redirectTo: "/customer/account",
-        expiresAt: new Date(payload.exp * 1000).toISOString(),
+        requiresEmailVerification: true,
+        verificationEmailSent: verifyDispatch.sent,
+        email,
+        businessSlug: businessSlug || null,
+        redirectTo: nextPath,
         user: {
           id: resolvedUserId,
           authUid: firebaseUser.uid,
           fullName,
           email,
           phone: phone || "",
+          emailVerified: false,
           role: "CUSTOMER",
           permissions: [],
         },
       },
       201
     );
-    return attachCustomerSessionCookie(response, token, isHttpsRequest(request));
   } catch (err) {
     console.error("Customer registration DB error:", err?.message);
     await adminAuth.deleteUser(firebaseUser.uid).catch(() => null);

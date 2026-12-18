@@ -10,6 +10,8 @@ import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider
 export function CustomerDetailClient({ customerId }) {
   const { currentLanguage: uiLanguage, formatDecimal, t: ui } = useTranslation();
   const [customer, setCustomer] = useState(null);
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [firstPurchaseAt, setFirstPurchaseAt] = useState(null);
   const [purchaseHistory, setPurchaseHistory] = useState([]);
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [communicationPreferences, setCommunicationPreferences] = useState({ email: false, sms: false, orderUpdates: true });
@@ -39,6 +41,8 @@ export function CustomerDetailClient({ customerId }) {
         return;
       }
       setCustomer(detailJson.data.customer);
+      setSavedAddresses(detailJson.data.savedAddresses || []);
+      setFirstPurchaseAt(detailJson.data.firstPurchaseAt || null);
       try { setCommunicationPreferences(JSON.parse(detailJson.data.customer.communicationPreferencesJson || '{"email":false,"sms":false,"orderUpdates":true}')); } catch { /* Keep privacy-preserving defaults. */ }
       setForm(customerToForm(detailJson.data.customer));
       setPurchaseHistory(detailJson.data.purchaseHistory || []);
@@ -156,6 +160,14 @@ export function CustomerDetailClient({ customerId }) {
           </p>
         </div>
         <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
+          <p className="text-xs font-semibold text-ink-muted">First Purchase</p>
+          <p className="mt-1 text-sm font-semibold text-ink">
+            {firstPurchaseAt
+              ? new Date(firstPurchaseAt).toLocaleString()
+              : "No purchases yet"}
+          </p>
+        </div>
+        <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-4 shadow-[var(--shadow-card)]">
           <p className="text-xs font-semibold text-ink-muted">{ui("operations.lastPurchase")}</p>
           <p className="mt-1 text-sm font-semibold text-ink">
             {customer.lastPurchaseAt
@@ -209,6 +221,52 @@ export function CustomerDetailClient({ customerId }) {
           </div>
         ) : null}
       </form>
+
+      {/* Saved Customer Addresses */}
+      <div className="space-y-3 rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div>
+            <h3 className="text-sm font-bold text-ink">Saved Customer Addresses</h3>
+            <p className="text-xs text-ink-muted">
+              Business-scoped address book entries for this customer account ({savedAddresses.length}).
+            </p>
+          </div>
+          <span className="text-xs font-mono text-ink-muted">ID: {customer.id}</span>
+        </div>
+        {savedAddresses.length === 0 ? (
+          <p className="text-xs text-ink-muted">No saved addresses recorded for this customer.</p>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {savedAddresses.map((addr) => (
+              <div
+                key={addr.id}
+                className={`rounded-xl border p-3.5 text-xs ${
+                  addr.isDefault ? "border-brand-500 bg-brand-50/40" : "border-border bg-surface-muted/40"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-ink">
+                    {addr.label || addr.addressType || "Address"}
+                  </span>
+                  {addr.isDefault ? (
+                    <Badge tone="emerald">Default</Badge>
+                  ) : null}
+                </div>
+                <p className="mt-1 font-semibold text-ink">{addr.fullName}</p>
+                <p className="text-ink-muted">
+                  {addr.phone}
+                  {addr.alternatePhone ? ` · Alt: ${addr.alternatePhone}` : ""}
+                </p>
+                <p className="mt-1 text-ink-muted">
+                  {[addr.line1, addr.line2, addr.landmark, addr.city, addr.district, addr.state, addr.postalCode, addr.country]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Purchase & Activity History */}
       <form
@@ -266,8 +324,32 @@ export function CustomerDetailClient({ customerId }) {
           ) : (
             <ul className="mt-3 space-y-2 text-xs text-ink">
               {purchaseHistory.filter(p => !onlineOnly || p.transactionType === "ONLINE_SHOP").map((p) => (
-                <li key={p.id} className="rounded-lg border border-border p-2.5">
-                  {p.summary}
+                <li key={p.id} className="space-y-1.5 rounded-lg border border-border p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
+                    <span>{p.invoiceNumber} · {p.transactionType === "ONLINE_SHOP" ? "Online" : "In store"}</span>
+                    <span className="tabular-nums">{formatDecimal(Number(p.totalAmount || 0))}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
+                    {p.branchName ? <span>Branch: <strong className="text-ink">{p.branchName}</strong></span> : null}
+                    <span>Fulfillment: <strong className="text-ink">{p.fulfillmentStatus || p.status}</strong></span>
+                    <span>Payment: <strong className="text-ink">{p.paymentStatus}</strong></span>
+                  </div>
+                  {p.deliveryAddress ? (
+                    <p className="text-[11px] text-ink-muted">
+                      Delivery snapshot:{" "}
+                      {[p.deliveryAddress.line1, p.deliveryAddress.line2, p.deliveryAddress.city, p.deliveryAddress.state, p.deliveryAddress.postalCode]
+                        .filter(Boolean)
+                        .join(", ")}
+                    </p>
+                  ) : null}
+                  {p.giftInfo?.isGift ? (
+                    <div className="rounded-md border border-amber-200 bg-amber-50/60 px-2.5 py-1.5 text-[11px] text-amber-950">
+                      <span className="font-semibold">Gift Recipient:</span> {p.giftInfo.recipientName}
+                      {p.giftInfo.recipientPhone ? ` (${p.giftInfo.recipientPhone})` : ""}
+                      {p.giftInfo.giftPackaging ? " · Gift Packaging" : ""}
+                      {p.giftInfo.giftMessage ? ` · Message: "${p.giftInfo.giftMessage}"` : ""}
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

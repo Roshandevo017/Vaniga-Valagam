@@ -1,15 +1,18 @@
-import crypto from "node:crypto";
-import { AUTH_CONFIG, isValidEmail, normalizeEmail } from "@/lib/auth/config";
-import { attachCustomerSessionCookie, apiError, apiSuccess, isHttpsRequest } from "@/lib/auth/session";
-import { signSessionToken } from "@/lib/auth/crypto";
+import { isValidEmail, normalizeEmail } from "@/lib/auth/config";
+import { apiError } from "@/lib/auth/session";
 import {
   checkLoginRateLimit,
   clearFailedLogins,
-  findUserProfileByAuthUid,
   recordFailedLogin,
 } from "@/lib/auth/store";
+import { getAdminAuth } from "@/lib/firebase/admin";
 import { signInWithFirebasePassword } from "@/lib/firebase/authRest";
-import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import {
+  associateCustomerWithStorefrontSlug,
+  createCustomerSessionResponse,
+  resolveOrCreateCentralCustomerProfile,
+  resolveSafeCustomerRedirect,
+} from "@/lib/auth/verification";
 
 export async function POST(request) {
   let body;
@@ -21,6 +24,9 @@ export async function POST(request) {
 
   const email = normalizeEmail(String(body?.email || ""));
   const password = String(body?.password || "");
+  const businessSlug = String(body?.businessSlug || "").trim().toLowerCase();
+  const branchId = body?.branchId ? String(body.branchId).trim() : null;
+  const redirectTo = resolveSafeCustomerRedirect(body?.next, businessSlug);
 
   if (!isValidEmail(email) || !password) {
     return apiError("VALIDATION_ERROR", "Valid email address and password are required.", 422);
@@ -54,81 +60,47 @@ export async function POST(request) {
 
   clearFailedLogins(rateKey);
   const authUid = fbResult.data.localId;
-  const displayName = fbResult.data.displayName || email.split("@")[0];
-  let profile = await findUserProfileByAuthUid(authUid);
-
-  if (!profile) {
-    const newId = crypto.randomUUID();
-    await executeAdminGraphql(
-      `mutation AutoProvisionCustomerProfile(
-        $id: UUID!,
-        $authUid: String!,
-        $email: String!,
-        $fullName: String!
-      ) {
-        userProfile_insert(data: {
-          id: $id,
-          authUid: $authUid,
-          email: $email,
-          phone: "",
-          fullName: $fullName,
-          isSuperAdmin: false,
-          isPlatformAdmin: false,
-          isActive: true
-        })
-      }`,
+  const adminAuth = getAdminAuth();
+  const fbUser = await adminAuth.getUser(authUid).catch(() => null);
+  if (!fbUser) {
+    return apiError("INVALID_CREDENTIALS", "Invalid email or password.", 401);
+  }
+  if (fbUser.disabled) {
+    return apiError("ACCOUNT_DISABLED", "This account is disabled or suspended.", 403);
+  }
+  if (fbUser.email && !fbUser.emailVerified) {
+    return apiError(
+      "EMAIL_NOT_VERIFIED",
+      "Please verify your email address before signing in.",
+      403,
       {
-        id: newId,
-        authUid,
-        email,
-        fullName: displayName,
+        requiresEmailVerification: true,
+        email: fbUser.email,
       }
     );
-    profile = {
-      id: newId,
-      authUid,
-      email,
-      phone: "",
-      fullName: displayName,
-      isActive: true,
-    };
   }
 
+  const profile = await resolveOrCreateCentralCustomerProfile(fbUser);
   if (!profile.isActive) {
     return apiError("ACCOUNT_DISABLED", "This account is disabled or suspended.", 403);
   }
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const payload = {
-    jti: crypto.randomUUID(),
-    sub: profile.id,
-    authUid: profile.authUid,
-    businessId: null,
-    activeBranchId: null,
-    role: "CUSTOMER",
-    sessionType: "CUSTOMER",
-    permissions: [],
-    iat: nowSec,
-    exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
-  };
+  if (businessSlug) {
+    await associateCustomerWithStorefrontSlug({
+      userId: profile.id,
+      authUid: profile.authUid,
+      businessSlug,
+      branchId,
+      fullName: profile.fullName,
+      email: profile.email,
+      phone: profile.phone,
+    });
+  }
 
-  const token = signSessionToken(payload);
-  const response = apiSuccess(
-    {
-      redirectTo: "/customer/account",
-      expiresAt: new Date(payload.exp * 1000).toISOString(),
-      user: {
-        id: profile.id,
-        authUid: profile.authUid,
-        fullName: profile.fullName,
-        email: profile.email,
-        phone: profile.phone || "",
-        role: "CUSTOMER",
-        permissions: [],
-      },
-    },
-    200
-  );
-
-  return attachCustomerSessionCookie(response, token, isHttpsRequest(request));
+  return createCustomerSessionResponse({
+    profile,
+    fbUser,
+    redirectTo,
+    request,
+  });
 }

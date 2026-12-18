@@ -1,12 +1,10 @@
 import StoreFrame from "@/components/shop/StoreFrame";
-import { notFound } from "next/navigation";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 import { buildCanonicalUrl } from "@/lib/shop/seo";
-import PublicStorefrontClient from "@/components/shop/PublicStorefrontClient";
 
 export async function generateMetadata({ params }) {
   const { businessSlug } = await params;
-  const res = await getPublicShopBySlug(businessSlug);
+  const res = await getPublicShopBySlug(businessSlug, null, true);
   if (!res.ok) {
     return {
       title: "Shop Not Found | Vaniga Valagam",
@@ -16,8 +14,8 @@ export async function generateMetadata({ params }) {
 
   const { shop } = res.data;
   const seo = shop.seo || {};
-  const title = seo.metaTitle || `${shop.shopName} | Online Shop`;
-  const description = seo.metaDescription || shop.tagline || shop.description || "Shop online.";
+  const title = seo.metaTitle || `${shop.shopName} | Storefront`;
+  const description = seo.metaDescription || shop.tagline || shop.description || "Discover products and nearby branch availability.";
   const canonical = buildCanonicalUrl(seo.canonicalBaseUrl, `/shop/${shop.slug}`);
   const ogTitle = seo.ogTitle || title;
   const ogDescription = seo.ogDescription || description;
@@ -43,5 +41,5 @@ export async function generateMetadata({ params }) {
 
 export default async function PublicShopPage({ params, searchParams }) {
   const { businessSlug } = await params;
-  return <StoreFrame slug={businessSlug} searchParams={searchParams} home><PublicStorefrontClient /></StoreFrame>;
+  return <StoreFrame slug={businessSlug} searchParams={searchParams} home />;
 }

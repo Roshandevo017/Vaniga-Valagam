@@ -66,7 +66,18 @@ const notoMalayalam = localFont({
   display: "swap",
 });
 
+const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+let resolvedMetadataBase;
+if (configuredAppUrl) {
+  try {
+    resolvedMetadataBase = new URL(configuredAppUrl);
+  } catch {
+    resolvedMetadataBase = undefined;
+  }
+}
+
 export const metadata = {
+  ...(resolvedMetadataBase ? { metadataBase: resolvedMetadataBase } : {}),
   title: "Vaniga Valagam | Emerald Spatial Commerce & Enterprise Operating System",
   description:
     "Unified enterprise retail operating system: high-speed POS billing, multi-branch inventory, CRM, GST compliance, and integrated luxury online storefront.",

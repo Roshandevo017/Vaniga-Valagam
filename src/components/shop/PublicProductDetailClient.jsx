@@ -11,10 +11,16 @@ import {
   Purchase,
   Heart,
   discount,
+  isPrescriptionRequiredProduct,
 } from "./RetailProduct";
 import { Trust } from "./RetailShell";
 import ProductEngagement from "./ProductEngagement";
 import { ATTRIBUTE_LABELS, extractProductAttributes } from "@/lib/shop/filters";
+import {
+  getStoreTypeTemplate,
+  STORE_TYPE_ATTRIBUTE_DEFINITIONS,
+} from "@/lib/shop/store-types";
+import { BranchAvailabilitySection } from "./BranchAvailabilitySection";
 
 function Delivery({ subtotal }) {
   const { shop, money } = useStore();
@@ -139,10 +145,21 @@ function Gallery({ p }) {
 }
 
 export default function PublicProductDetailClient({ productId }) {
-  const { shop, products, url, categories, recordRecentView } = useStore();
+  const {
+    shop,
+    products,
+    url,
+    categories,
+    recordRecentView,
+    compareIds,
+    toggleCompare,
+    currentBranch,
+    switchBranch,
+  } = useStore();
   const p = products.find((item) => item.id === productId);
   const [qty, setQty] = useState(1);
   const [index, choose] = useState(0);
+  const [rxConfirmed, setRxConfirmed] = useState(false);
 
   useEffect(() => {
     if (p?.id) {
@@ -177,14 +194,30 @@ export default function PublicProductDetailClient({ productId }) {
           .join(" · ");
   const selected = variants[index];
   const policy = shop.pages.find((page) => /return|refund/i.test(page.slug));
+  const storeTypeTpl = getStoreTypeTemplate(shop.storeType);
+  const isPharmacy = shop.storeType === "pharmacy_medical";
+  const requiresRx = isPharmacy && isPrescriptionRequiredProduct(p);
   const { productAttrs } = extractProductAttributes(p);
+  const highlightKeys = storeTypeTpl.pdpConfig?.highlightKeys || [];
+  const highlightRows = highlightKeys
+    .map((k) => {
+      const val = productAttrs[k];
+      if (!val) return null;
+      const def = STORE_TYPE_ATTRIBUTE_DEFINITIONS[k];
+      return [def?.label || ATTRIBUTE_LABELS[k] || k, val];
+    })
+    .filter(Boolean);
+
   const specRows = [
-    ["Brand", p.brand],
+    [storeTypeTpl.terminology.brandLabel || "Brand", p.brand],
     ["Category", group?.name],
     ["Unit", p.unit],
     ["HSN", p.hsnCode],
     ["GST", p.gstRate ? `${p.gstRate}% (${p.taxInclusive ? "Inclusive" : "Exclusive"})` : null],
-    ...Object.entries(productAttrs).map(([k, v]) => [ATTRIBUTE_LABELS[k] || k, v]),
+    ...Object.entries(productAttrs).map(([k, v]) => [
+      STORE_TYPE_ATTRIBUTE_DEFINITIONS[k]?.label || ATTRIBUTE_LABELS[k] || k,
+      v,
+    ]),
   ].filter(([, v]) => Boolean(v));
   return (
     <div className="wrap storefront">
@@ -203,7 +236,25 @@ export default function PublicProductDetailClient({ productId }) {
         <div className="info">
           <div className="bar">
             <span className="eyebrow">{p.brand || group?.name}</span>
-            <Heart p={p} />
+            <div className="flex items-center gap-2">
+              {shop.specs?.shopping?.allowComparison !== false && toggleCompare ? (
+                <button
+                  type="button"
+                  onClick={() => toggleCompare(p.id)}
+                  aria-pressed={Array.isArray(compareIds) && compareIds.includes(p.id)}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition ${
+                    Array.isArray(compareIds) && compareIds.includes(p.id)
+                      ? "border-[var(--brand)] bg-[var(--tint)] text-[var(--brand)]"
+                      : "border-[var(--line)] bg-[var(--surface)] text-[var(--body)] hover:border-[var(--line-strong)]"
+                  }`}
+                >
+                  {Array.isArray(compareIds) && compareIds.includes(p.id)
+                    ? "Compared"
+                    : "Compare"}
+                </button>
+              ) : null}
+              <Heart p={p} />
+            </div>
           </div>
           <h1>{p.name}</h1>
           <div className="availability">
@@ -223,11 +274,42 @@ export default function PublicProductDetailClient({ productId }) {
           </div>
           <div className="availability">
             <Stock p={p} />
-            {shop.activeBranch?.name}
+            {currentBranch?.name || shop.activeBranch?.name}
             {p.maxOrderQuantity && (
               <span>Max {p.maxOrderQuantity} per order</span>
             )}
           </div>
+          {highlightRows.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-surface-muted/60 p-3 text-xs sm:grid-cols-3">
+              {highlightRows.slice(0, 6).map(([k, v]) => (
+                <div key={k}>
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                    {k}
+                  </span>
+                  <strong className="text-ink">{v}</strong>
+                </div>
+              ))}
+            </div>
+          )}
+          {requiresRx && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 text-xs text-rose-950 space-y-2">
+              <div className="font-bold uppercase tracking-wide text-rose-800">
+                Prescription Required (Rx)
+              </div>
+              <p>
+                This medicine requires a valid prescription from a registered medical practitioner. Verification will be checked by our pharmacist before dispatch or pickup.
+              </p>
+              <label className="flex items-start gap-2 font-semibold text-rose-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={rxConfirmed}
+                  onChange={(e) => setRxConfirmed(e.target.checked)}
+                  className="mt-0.5 rounded border-rose-300"
+                />
+                <span>I confirm I hold a valid prescription for this medicine and will present it for verification.</span>
+              </label>
+            </div>
+          )}
           {!!variants.length && (
             <div className="chips">
               {variants.map((v, i) => (
@@ -246,6 +328,7 @@ export default function PublicProductDetailClient({ productId }) {
             detail
             qty={qty}
             setQty={setQty}
+            rxVerified={!requiresRx || rxConfirmed}
             variant={selected ? label(selected) || "Option " + (index + 1) : ""}
           />
           <WhatsApp p={p} label="Share on WhatsApp" />
@@ -268,7 +351,7 @@ export default function PublicProductDetailClient({ productId }) {
             </details>
           )}
           <details open={specRows.length > 0}>
-            <summary>Specifications</summary>
+            <summary>{storeTypeTpl.terminology.specsTitle || "Specifications"}</summary>
             <dl className="specTable">
               {specRows.map(([k, v]) => (
                 <div key={k} className="contents">
@@ -307,6 +390,18 @@ export default function PublicProductDetailClient({ productId }) {
           </details>
         </div>
       </article>
+      {Array.isArray(shop.branches) && shop.branches.length > 0 && (
+        <BranchAvailabilitySection
+          title={storeTypeTpl.terminology.availabilityTitle || "Branch-Wise Availability & Map"}
+          branches={shop.branches}
+          product={p}
+          activeBranchId={currentBranch?.id || shop.activeBranch?.id || null}
+          mainBranchId={shop.mainBranchId || shop.fulfillmentBranchId || null}
+          stockVisibility={Boolean(shop.operations?.stockVisibility)}
+          allowManualBranchSwitch={shop.specs?.location?.allowManualBranchSwitch !== false}
+          onSelectBranch={(branch) => switchBranch?.(branch, { isManual: true })}
+        />
+      )}
       <Trust />
       {related.length > 0 && (
         <section>

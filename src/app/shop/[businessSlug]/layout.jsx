@@ -1,9 +1,10 @@
-import { PublicCartProvider } from "@/components/shop/PublicCartContext";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
+
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }) {
   const { businessSlug } = await params;
-  const res = await getPublicShopBySlug(businessSlug);
+  const res = await getPublicShopBySlug(businessSlug, null, true);
   const faviconUrl = res.ok ? res.data?.shop?.faviconUrl : "";
   if (!faviconUrl) return {};
   return {
@@ -14,6 +15,5 @@ export async function generateMetadata({ params }) {
 }
 
 export default async function PublicShopLayout({ children, params }) {
-  const { businessSlug } = await params;
-  return <PublicCartProvider key={businessSlug} businessSlug={businessSlug}>{children}</PublicCartProvider>;
+  return children;
 }

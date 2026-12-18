@@ -109,15 +109,18 @@ export function resolveAutoBranchSelection({
   explicitUrlBranch = "",
   rememberedBranchId = null,
   isManualSelection = false,
+  explicitRefresh = false,
   userCoords = null,
   mainBranchId = null,
 }) {
-  const list = Array.isArray(activeBranches) ? activeBranches : [];
+  const list = (Array.isArray(activeBranches) ? activeBranches : []).filter(
+    (b) => b && b.isActive !== false
+  );
   if (!list.length) {
     return { branchId: null, reason: "no_branches", isManual: false };
   }
 
-  if (explicitUrlBranch) {
+  if (explicitUrlBranch && !explicitRefresh) {
     const norm = String(explicitUrlBranch).trim().toLowerCase();
     const matched = list.find(
       (b) =>
@@ -129,7 +132,7 @@ export function resolveAutoBranchSelection({
     }
   }
 
-  if (isManualSelection && rememberedBranchId) {
+  if (isManualSelection && !explicitRefresh && rememberedBranchId) {
     const manualMatch = list.find((b) => b.id === rememberedBranchId);
     if (manualMatch) {
       return { branchId: manualMatch.id, reason: "manual_selection", isManual: true };
@@ -139,14 +142,18 @@ export function resolveAutoBranchSelection({
   if (userCoords && isValidCoordinates(userCoords.lat, userCoords.lng)) {
     const { nearestBranchId } = sortBranchesWithDistance(list, userCoords, mainBranchId);
     if (nearestBranchId) {
-      return { branchId: nearestBranchId, reason: "nearest_gps", isManual: false };
+      return {
+        branchId: nearestBranchId,
+        reason: explicitRefresh ? "explicit_location_refresh" : "nearest_gps",
+        isManual: false,
+      };
     }
   }
 
   if (rememberedBranchId) {
     const rememberedMatch = list.find((b) => b.id === rememberedBranchId);
     if (rememberedMatch) {
-      return { branchId: rememberedMatch.id, reason: "remembered", isManual: false };
+      return { branchId: rememberedMatch.id, reason: "remembered", isManual: isManualSelection };
     }
   }
 
@@ -158,6 +165,35 @@ export function resolveAutoBranchSelection({
   return { branchId: mainMatch?.id || null, reason: "fallback_main", isManual: false };
 }
 
+export function revalidateCartForBranch(cartItems = [], branchProducts = []) {
+  const current = new Map((Array.isArray(branchProducts) ? branchProducts : []).map((p) => [p.id, p]));
+  const items = (Array.isArray(cartItems) ? cartItems : []).map((item) => {
+    const product = current.get(item.productId);
+    const isBackorder = product?.availabilityMode === "ALLOW_BACKORDER";
+    const stockCap = isBackorder ? 999 : Math.max(0, Number(product?.availableStock ?? 0));
+    const maxOrderCap =
+      Number(product?.maxOrderQuantity || 0) > 0 ? Number(product.maxOrderQuantity) : 999;
+    const maxAllowed = Math.min(stockCap, maxOrderCap);
+    const invalid = !product || !product.inStock || (!isBackorder && item.quantity > maxAllowed);
+
+    return {
+      ...item,
+      invalid,
+      inStock: Boolean(product?.inStock),
+      availableStock: product ? Number(product.availableStock ?? 0) : 0,
+      availabilityMode: product?.availabilityMode || item.availabilityMode || "TRACK_INVENTORY",
+      maxOrderQuantity: product?.maxOrderQuantity ?? item.maxOrderQuantity ?? null,
+      sellingPrice: product?.sellingPrice ?? item.sellingPrice,
+    };
+  });
+  return {
+    items,
+    blocked: items.some((i) => i.invalid),
+    invalidCount: items.filter((i) => i.invalid).length,
+    subtotal: items.reduce((sum, i) => sum + Number(i.sellingPrice || 0) * Number(i.quantity || 0), 0),
+  };
+}
+
 export function normalizeBranchCoordinates(raw) {
   if (!raw || typeof raw !== "object") return null;
   const lat = Number(raw.lat ?? raw.latitude);
@@ -167,11 +203,14 @@ export function normalizeBranchCoordinates(raw) {
 }
 
 export function sortBranchesWithDistance(branches = [], userCoords = null, mainBranchId = null) {
+  const activeOnly = (Array.isArray(branches) ? branches : []).filter(
+    (b) => b && b.isActive !== false
+  );
   const hasUser = userCoords && isValidCoordinates(userCoords.lat, userCoords.lng);
   let minDistance = Infinity;
   let nearestId = null;
 
-  const enriched = branches.map((branch) => {
+  const enriched = activeOnly.map((branch) => {
     const coords = normalizeBranchCoordinates(branch.coordinates);
     const distanceKm =
       hasUser && coords

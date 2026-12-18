@@ -2,12 +2,10 @@ import StoreFrame from "@/components/shop/StoreFrame";
 import { notFound } from "next/navigation";
 import { getPublicProductById } from "@/lib/shop/public-service";
 import { buildCanonicalUrl, buildProductJsonLd } from "@/lib/shop/seo";
-import PublicProductDetailClient from "@/components/shop/PublicProductDetailClient";
 
-export async function generateMetadata({ params, searchParams }) {
+export async function generateMetadata({ params }) {
   const { businessSlug, productId } = await params;
-  const branch = (await searchParams)?.branch;
-  const res = await getPublicProductById(businessSlug, productId, branch);
+  const res = await getPublicProductById(businessSlug, productId, null, true);
   if (!res.ok) {
     return {
       title: "Product Not Found | Vaniga Valagam",
@@ -21,7 +19,7 @@ export async function generateMetadata({ params, searchParams }) {
   const description =
     product.seoDescription ||
     product.description ||
-    `Buy ${product.name} online from ${shop.shopName}.`;
+    `Find ${product.name} and nearby branch availability at ${shop.shopName}.`;
   const canonical = buildCanonicalUrl(
     seo.canonicalBaseUrl,
     `/shop/${shop.slug}/product/${product.id}`
@@ -48,8 +46,7 @@ export async function generateMetadata({ params, searchParams }) {
 
 export default async function PublicProductPage({ params, searchParams }) {
   const { businessSlug, productId } = await params;
-  const branch = (await searchParams)?.branch;
-  const res = await getPublicProductById(businessSlug, productId, branch);
+  const res = await getPublicProductById(businessSlug, productId, null, true);
   if (!res.ok) {
     notFound();
   }
@@ -69,7 +66,7 @@ export default async function PublicProductPage({ params, searchParams }) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
         />
       ) : null}
-      <StoreFrame detail={productId} slug={businessSlug} searchParams={searchParams}><PublicProductDetailClient productId={productId} /></StoreFrame>
+      <StoreFrame detail={productId} slug={businessSlug} searchParams={searchParams} />
     </>
   );
 }

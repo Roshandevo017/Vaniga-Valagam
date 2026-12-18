@@ -25,32 +25,47 @@ export function isValidSafeBannerUrl(value) {
   }
 }
 
+function normalizeAssociatedProductIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const list = [];
+  for (const item of raw) {
+    const id = String(item || "").trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    list.push(id.slice(0, 64));
+    if (list.length >= 6) break;
+  }
+  return list;
+}
+
 export function normalizeStoreBanners(rawBanners) {
   if (!Array.isArray(rawBanners)) return [];
   return rawBanners
     .filter((b) => b && typeof b === "object" && b.id && b.desktopImageUrl)
     .map((b, index) => ({
-      id: String(b.id),
-      title: cleanText(b.title || "Promotional Banner", 120),
-      subtitle: cleanText(b.subtitle || "", 160),
-      description: cleanText(b.description || "", 300),
-      desktopImageUrl: cleanText(b.desktopImageUrl, 500),
-      mobileImageUrl: cleanText(b.mobileImageUrl || "", 500),
-      ctaText: cleanText(b.ctaText || "", 40),
-      destinationUrl: cleanText(b.destinationUrl || "", 500),
-      placement: PLACEMENT_IDS.has(b.placement) ? b.placement : "HERO_CAROUSEL",
-      isActive: b.isActive !== false,
-      startDate: ISO_DATE_REGEX.test(String(b.startDate || "")) ? String(b.startDate) : "",
-      expiryDate: ISO_DATE_REGEX.test(String(b.expiryDate || "")) ? String(b.expiryDate) : "",
-      sortOrder: Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : index,
-      createdAt: b.createdAt || null,
-      updatedAt: b.updatedAt || null,
+      index,
+      banner: {
+        id: String(b.id),
+        title: cleanText(b.title || "Promotional Banner", 120),
+        subtitle: cleanText(b.subtitle || "", 160),
+        description: cleanText(b.description || "", 300),
+        desktopImageUrl: cleanText(b.desktopImageUrl, 500),
+        mobileImageUrl: cleanText(b.mobileImageUrl || "", 500),
+        ctaText: cleanText(b.ctaText || "", 40),
+        destinationUrl: cleanText(b.destinationUrl || "", 500),
+        associatedProductIds: normalizeAssociatedProductIds(b.associatedProductIds),
+        placement: PLACEMENT_IDS.has(b.placement) ? b.placement : "HERO_CAROUSEL",
+        isActive: b.isActive !== false,
+        startDate: ISO_DATE_REGEX.test(String(b.startDate || "")) ? String(b.startDate) : "",
+        expiryDate: ISO_DATE_REGEX.test(String(b.expiryDate || "")) ? String(b.expiryDate) : "",
+        sortOrder: Number.isFinite(Number(b.sortOrder)) ? Number(b.sortOrder) : index,
+        createdAt: b.createdAt || null,
+        updatedAt: b.updatedAt || null,
+      },
     }))
-    .sort(
-      (a, b) =>
-        a.sortOrder - b.sortOrder ||
-        String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))
-    );
+    .sort((a, b) => a.banner.sortOrder - b.banner.sortOrder || a.index - b.index)
+    .map((entry) => entry.banner);
 }
 
 export function isBannerCurrentlyLive(banner, todayIsoDate) {
@@ -69,6 +84,7 @@ export function validateBannerPayload(input, existingBanners = []) {
   const mobileImageUrl = cleanText(input?.mobileImageUrl || "", 500);
   const ctaText = cleanText(input?.ctaText || "", 40);
   const destinationUrl = cleanText(input?.destinationUrl || "", 500);
+  const associatedProductIds = normalizeAssociatedProductIds(input?.associatedProductIds);
   const placement = String(input?.placement || "HERO_CAROUSEL")
     .trim()
     .toUpperCase();
@@ -136,6 +152,7 @@ export function validateBannerPayload(input, existingBanners = []) {
       mobileImageUrl,
       ctaText,
       destinationUrl,
+      associatedProductIds,
       placement,
       isActive,
       startDate,
@@ -143,4 +160,47 @@ export function validateBannerPayload(input, existingBanners = []) {
       sortOrder,
     },
   };
+}
+
+export const MIN_CAROUSEL_INTERVAL_MS = 2000;
+export const MAX_CAROUSEL_INTERVAL_MS = 15000;
+export const DEFAULT_CAROUSEL_SETTINGS = {
+  autoplay: true,
+  intervalMs: 4000,
+  transitionStyle: "slide",
+};
+
+export function normalizeCarouselSettings(raw = {}) {
+  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const numericInterval = Number(src.intervalMs);
+  const clampedInterval = Number.isFinite(numericInterval)
+    ? Math.min(MAX_CAROUSEL_INTERVAL_MS, Math.max(MIN_CAROUSEL_INTERVAL_MS, Math.round(numericInterval)))
+    : DEFAULT_CAROUSEL_SETTINGS.intervalMs;
+  const style = String(src.transitionStyle || "").trim().toLowerCase();
+  return {
+    autoplay: src.autoplay !== false,
+    intervalMs: clampedInterval,
+    transitionStyle: style === "fade" ? "fade" : "slide",
+  };
+}
+
+export function getNextCarouselIndex(currentIndex = 0, step = 1, total = 0) {
+  if (!Number.isFinite(total) || total <= 1) return 0;
+  const safeCurrent = Number.isFinite(currentIndex) ? currentIndex : 0;
+  const safeStep = Number.isFinite(step) ? step : 1;
+  return (((safeCurrent + safeStep) % total) + total) % total;
+}
+
+export function shouldAutoAdvanceCarousel({
+  bannerCount = 0,
+  autoplay = true,
+  isHovered = false,
+  isFocused = false,
+  isTabHidden = false,
+  prefersReducedMotion = false,
+} = {}) {
+  if (Number(bannerCount) <= 1) return false;
+  if (!autoplay) return false;
+  if (isHovered || isFocused || isTabHidden || prefersReducedMotion) return false;
+  return true;
 }

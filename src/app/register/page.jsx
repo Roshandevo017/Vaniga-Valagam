@@ -5,6 +5,7 @@ import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell, PasswordToggle } from "@/components/auth/AuthShell";
+import { EmailVerificationPendingPanel } from "@/components/auth/SocialAndVerification";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -50,7 +51,44 @@ function RegisterForm() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmation, setConfirmation] = useState(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyStatusMessage, setVerifyStatusMessage] = useState("");
+  const [verifyErrorMessage, setVerifyErrorMessage] = useState("");
   useSyncedFlash(errorMessage, confirmation ? t("landing.intro.ready") : "");
+
+  const handleVerificationAction = async (action) => {
+    const email = confirmation?.user?.email || form.ownerEmail;
+    if (!email) return;
+    setVerifyBusy(true);
+    setVerifyStatusMessage("");
+    setVerifyErrorMessage("");
+    try {
+      const response = await fetch("/api/v1/auth/verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          email,
+          password: form.password,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        setVerifyErrorMessage(result?.error?.message || "Verification check failed.");
+        return;
+      }
+      if (result.data?.redirectTo) {
+        router.push(result.data.redirectTo || "/dashboard");
+        router.refresh();
+        return;
+      }
+      setVerifyStatusMessage(result.data?.message || "Verification status updated.");
+    } catch {
+      setVerifyErrorMessage(t("landing.feedback.network"));
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
 
   const [form, setForm] = useState({
     ownerFullName: "",
@@ -256,25 +294,44 @@ function RegisterForm() {
                 {confirmation.user?.email}
               </p>
               <p className="mt-0.5 text-xs text-ink-muted">
-                {confirmation.verificationEmailQueued
-                  ? "Verification email link generated"
-                  : "Authenticated via Firebase Auth"}
+                {confirmation.requiresEmailVerification
+                  ? "Email verification required before accessing dashboard"
+                  : confirmation.verificationEmailQueued
+                    ? "Verification email link generated"
+                    : "Authenticated via Firebase Auth"}
               </p>
             </div>
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="lg"
-            className="w-full"
-            onClick={() => {
-              router.push(confirmation.redirectTo || "/dashboard");
-              router.refresh();
-            }}
-          >
-            Continue to Business Dashboard &rarr;
-          </Button>
+          {confirmation.requiresEmailVerification ? (
+            <EmailVerificationPendingPanel
+              email={confirmation.user?.email || form.ownerEmail}
+              title="Check your inbox to verify your email"
+              subtitle="Click the verification link sent to your email address, then click Refresh Verification Status to enter your Business Dashboard."
+              busy={verifyBusy}
+              statusMessage={verifyStatusMessage}
+              errorMessage={verifyErrorMessage}
+              onResend={() => handleVerificationAction("resend")}
+              onRefresh={() => handleVerificationAction("refresh")}
+              onBack={() => {
+                router.push("/login");
+              }}
+              backLabel="Go to Sign In"
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                router.push(confirmation.redirectTo || "/dashboard");
+                router.refresh();
+              }}
+            >
+              Continue to Business Dashboard &rarr;
+            </Button>
+          )}
         </div>
       ) : (
         <>

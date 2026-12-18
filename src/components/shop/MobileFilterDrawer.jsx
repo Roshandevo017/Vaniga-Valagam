@@ -16,6 +16,8 @@ export function MobileFilterDrawer({
   onApply,
   facets,
   categories = [],
+  branches = [],
+  brandLabel = "Brand",
   allProducts = [],
   ratingsMap = null,
   query = "",
@@ -81,6 +83,8 @@ export function MobileFilterDrawer({
         onChange={setDraft}
         facets={facets}
         categories={categories}
+        branches={branches}
+        brandLabel={brandLabel}
         currency={currency}
       />
     </Drawer>

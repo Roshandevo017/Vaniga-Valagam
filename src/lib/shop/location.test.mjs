@@ -8,6 +8,7 @@ import {
   isLocationCacheStale,
   isValidCoordinates,
   resolveAutoBranchSelection,
+  revalidateCartForBranch,
   sortBranchesWithDistance,
 } from "./location.js";
 
@@ -134,4 +135,62 @@ test("resolveAutoBranchSelection falls back to main branch when GPS is unavailab
   assert.equal(res.branchId, "b2");
   assert.equal(res.reason, "fallback_main");
   assert.notEqual(getBranchManualKey("store-a"), getBranchManualKey("store-b"));
+});
+
+test("resolveAutoBranchSelection overrides manual selection when explicitRefresh is true", () => {
+  const branches = [
+    { id: "b-theni", code: "THN", name: "Theni", coordinates: { lat: 10.0104, lng: 77.4768 }, isMainBranch: true, isActive: true },
+    { id: "b-madurai", code: "MDU", name: "Madurai", coordinates: { lat: 9.9252, lng: 78.1198 }, isMainBranch: false, isActive: true },
+  ];
+  const res = resolveAutoBranchSelection({
+    activeBranches: branches,
+    rememberedBranchId: "b-theni",
+    isManualSelection: true,
+    explicitRefresh: true,
+    userCoords: { lat: 9.926, lng: 78.12 },
+    mainBranchId: "b-theni",
+  });
+  assert.equal(res.branchId, "b-madurai");
+  assert.equal(res.reason, "explicit_location_refresh");
+  assert.equal(res.isManual, false);
+});
+
+test("sortBranchesWithDistance and resolveAutoBranchSelection exclude inactive branches", () => {
+  const branches = [
+    { id: "b-closed", code: "CLS", name: "Closed Nearest", coordinates: { lat: 9.9255, lng: 78.12 }, isMainBranch: false, isActive: false },
+    { id: "b-open", code: "OPN", name: "Open Farther", coordinates: { lat: 10.0104, lng: 77.4768 }, isMainBranch: true, isActive: true },
+  ];
+  const sorted = sortBranchesWithDistance(branches, { lat: 9.9252, lng: 78.1198 });
+  assert.equal(sorted.branches.length, 1);
+  assert.equal(sorted.branches[0].id, "b-open");
+
+  const res = resolveAutoBranchSelection({
+    activeBranches: branches,
+    userCoords: { lat: 9.9252, lng: 78.1198 },
+    mainBranchId: "b-open",
+  });
+  assert.equal(res.branchId, "b-open");
+});
+
+test("revalidateCartForBranch updates stock, prices, and marks invalid items after branch switch", () => {
+  const cartItems = [
+    { productId: "p1", name: "Phone A", quantity: 2, sellingPrice: 10000 },
+    { productId: "p2", name: "Charger B", quantity: 3, sellingPrice: 500 },
+    { productId: "p3", name: "Case C", quantity: 1, sellingPrice: 300 },
+  ];
+  const branchProducts = [
+    { id: "p1", sellingPrice: 9500, availableStock: 5, inStock: true, availabilityMode: "IN_STOCK", maxOrderQuantity: 4 },
+    { id: "p2", sellingPrice: 500, availableStock: 1, inStock: true, availabilityMode: "IN_STOCK", maxOrderQuantity: 1 },
+  ];
+  const revalidated = revalidateCartForBranch(cartItems, branchProducts);
+  assert.equal(revalidated.items.length, 3);
+  assert.equal(revalidated.blocked, true);
+  assert.equal(revalidated.invalidCount, 2);
+  assert.equal(revalidated.items[0].invalid, false);
+  assert.equal(revalidated.items[0].sellingPrice, 9500);
+  assert.equal(revalidated.items[1].invalid, true);
+  assert.equal(revalidated.items[1].availableStock, 1);
+  assert.equal(revalidated.items[2].invalid, true);
+  assert.equal(revalidated.items[2].inStock, false);
+  assert.equal(revalidated.subtotal, 9500 * 2 + 500 * 3 + 300 * 1);
 });

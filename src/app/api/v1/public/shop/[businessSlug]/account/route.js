@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { getCustomerServerSession } from "@/lib/auth/session";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
-import { resolveStoreCustomer } from "@/lib/shop/customer-identity";
+import {
+  buildPendingCustomerPhone,
+  resolveStoreCustomer,
+  sanitizeCustomerPhone,
+} from "@/lib/shop/customer-identity";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
 
 export async function GET(_request, { params }) {
@@ -44,17 +48,19 @@ export async function GET(_request, { params }) {
 
   const c = data.customers?.[0];
   return NextResponse.json({
-    customer: c || {
-      fullName: session.user.fullName || "",
-      email: session.user.email || "",
-      phone: "",
-      addressLine1: "",
-      addressLine2: "",
-      city: "",
-      state: "",
-      postalCode: "",
-      country: "India",
-    },
+    customer: c
+      ? { ...c, phone: sanitizeCustomerPhone(c.phone) }
+      : {
+          fullName: session.user.fullName || "",
+          email: session.user.email || "",
+          phone: sanitizeCustomerPhone(session.user.phone),
+          addressLine1: "",
+          addressLine2: "",
+          city: "",
+          state: "",
+          postalCode: "",
+          country: "India",
+        },
   });
 }
 
@@ -71,7 +77,7 @@ export async function PATCH(request, { params }) {
 
   const body = await request.json().catch(() => ({}));
   const fullName = String(body.fullName || "").trim().slice(0, 120);
-  const phone = String(body.phone || "").trim().slice(0, 30);
+  const rawPhone = sanitizeCustomerPhone(body.phone).slice(0, 30);
   const addressLine1 = String(body.addressLine1 || "").trim().slice(0, 200);
   const addressLine2 = String(body.addressLine2 || "").trim().slice(0, 200);
   const city = String(body.city || "").trim().slice(0, 80);
@@ -85,6 +91,7 @@ export async function PATCH(request, { params }) {
 
   const businessId = shopRes.data.shop.businessId;
   const matched = await resolveStoreCustomer(session, businessId);
+  const phoneToPersist = rawPhone || matched?.phone || buildPendingCustomerPhone(session.user.id);
 
   if (matched) {
     await query(
@@ -115,7 +122,7 @@ export async function PATCH(request, { params }) {
         id: matched.id,
         businessId,
         fullName,
-        phone,
+        phone: phoneToPersist,
         addressLine1,
         city,
         state,
@@ -153,7 +160,7 @@ export async function PATCH(request, { params }) {
         authUserId: session.user.id,
         fullName,
         email: session.user.email || "",
-        phone,
+        phone: phoneToPersist,
         addressLine1,
         city,
         state,
@@ -167,7 +174,7 @@ export async function PATCH(request, { params }) {
     customer: {
       fullName,
       email: session.user.email || "",
-      phone,
+      phone: rawPhone,
       addressLine1,
       addressLine2,
       city,

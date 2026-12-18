@@ -21,7 +21,7 @@ export async function POST(request) {
     return apiError("INVALID_JSON", "Request body must be valid JSON.", 400);
   }
 
-  const rawIdentifier = String(body?.identifier || "").trim();
+  const rawIdentifier = String(body?.identifier || body?.email || "").trim();
   const isEmail = isValidEmail(normalizeEmail(rawIdentifier));
   const isPhone = isValidPhone(normalizePhone(rawIdentifier));
 

@@ -13,6 +13,7 @@ import { isValidUuid } from "@/lib/branch/service";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { calculateBillingSummary } from "@/lib/admin/billing";
+import { sanitizeCustomerPhone } from "@/lib/shop/customer-identity";
 
 export const BUSINESS_STATUSES = ["ACTIVE", "SUSPENDED", "BLOCKED", "ARCHIVED"];
 export const SUBSCRIPTION_STATUSES = [
@@ -103,8 +104,24 @@ const Q_PLATFORM_ALL = `
     }
     customers {
       id
+      authUserId
       businessId
+      fullName
+      phone
+      email
+      segment
+      loyaltyTier
+      loyaltyPoints
+      totalOrders
+      totalSpent
+      lastPurchaseAt
       isActive
+      createdAt
+      business {
+        id
+        name
+        slug
+      }
     }
     businessSubscriptions {
       id
@@ -1647,6 +1664,7 @@ export async function listPlatformUsers({
   businessId = "ALL",
   roleCode = "ALL",
   status = "ALL",
+  accountType = "ALL",
   page = 1,
   pageSize = 20,
 } = {}) {
@@ -1654,6 +1672,7 @@ export async function listPlatformUsers({
   const users = data?.userProfiles || [];
   const memberships = data?.businessMemberships || [];
   const userRoles = data?.userRoles || [];
+  const customerRecords = data?.customers || [];
   const businesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
 
   const rolesByMembership = new Map();
@@ -1673,37 +1692,111 @@ export async function listPlatformUsers({
     });
   }
 
+  const customersByUser = new Map();
+  for (const c of customerRecords) {
+    if (!c.authUserId) continue;
+    if (!customersByUser.has(c.authUserId)) customersByUser.set(c.authUserId, []);
+    customersByUser.get(c.authUserId).push({
+      id: c.id,
+      businessId: c.businessId,
+      businessName: c.business?.name || "Unknown",
+      businessSlug: c.business?.slug || "",
+      phone: sanitizeCustomerPhone(c.phone),
+      segment: c.segment || "NEW",
+      loyaltyTier: c.loyaltyTier || "BRONZE",
+      loyaltyPoints: Number(c.loyaltyPoints) || 0,
+      totalOrders: Number(c.totalOrders) || 0,
+      totalSpent: Number(c.totalSpent) || 0,
+      lastPurchaseAt: c.lastPurchaseAt || null,
+      isActive: Boolean(c.isActive),
+      createdAt: c.createdAt,
+    });
+  }
+
   let rows = users.map((u) => {
     const bizList = memByUser.get(u.id) || [];
+    const custList = customersByUser.get(u.id) || [];
     const isSuper = Boolean(u.isSuperAdmin || u.isPlatformAdmin);
     const primaryRole = isSuper
       ? "SUPER_ADMIN"
-      : bizList[0]?.roles?.[0] || "BUSINESS_USER";
+      : bizList[0]?.roles?.[0] || (custList.length > 0 ? "CUSTOMER" : "BUSINESS_USER");
+    const cleanPhone =
+      sanitizeCustomerPhone(u.phone) ||
+      custList.map((c) => c.phone).find(Boolean) ||
+      "";
+    const associatedBusinessMap = new Map();
+    for (const b of bizList) {
+      associatedBusinessMap.set(b.businessId, {
+        businessId: b.businessId,
+        businessName: b.businessName,
+        relation: b.roles?.[0] || "STAFF",
+      });
+    }
+    for (const c of custList) {
+      if (!associatedBusinessMap.has(c.businessId)) {
+        associatedBusinessMap.set(c.businessId, {
+          businessId: c.businessId,
+          businessName: c.businessName,
+          relation: "CUSTOMER",
+        });
+      }
+    }
+    const totalOrders = custList.reduce((sum, c) => sum + c.totalOrders, 0);
+    const totalSpent = custList.reduce((sum, c) => sum + c.totalSpent, 0);
+    const lastPurchaseAt = custList
+      .map((c) => c.lastPurchaseAt)
+      .filter(Boolean)
+      .sort()
+      .pop() || null;
+
     return {
       id: u.id,
       authUid: u.authUid,
       fullName: u.fullName,
       email: u.email,
-      phone: u.phone,
+      phone: cleanPhone,
       isSuperAdmin: isSuper,
       isActive: Boolean(u.isActive),
       primaryRole,
       businesses: bizList,
+      customerProfiles: custList,
+      associatedBusinesses: [...associatedBusinessMap.values()],
+      totalOrders,
+      totalSpent,
+      lastPurchaseAt,
       createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt,
     };
   });
 
+  const summary = {
+    totalUsers: rows.length,
+    customerCount: rows.filter((u) => u.primaryRole === "CUSTOMER" || u.customerProfiles.length > 0).length,
+    staffCount: rows.filter((u) => u.isSuperAdmin || u.businesses.length > 0).length,
+    activeCount: rows.filter((u) => u.isActive).length,
+  };
+
+  if (accountType === "CUSTOMERS") {
+    rows = rows.filter((u) => u.primaryRole === "CUSTOMER" || u.customerProfiles.length > 0);
+  } else if (accountType === "STAFF") {
+    rows = rows.filter((u) => u.isSuperAdmin || u.businesses.length > 0);
+  }
+
   const q = String(search || "").trim().toLowerCase();
   if (q) {
     rows = rows.filter((u) =>
-      [u.fullName, u.email, u.phone, ...u.businesses.map((b) => b.businessName)]
+      [
+        u.fullName,
+        u.email,
+        u.phone,
+        ...u.associatedBusinesses.map((b) => b.businessName),
+      ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
   }
   if (businessId !== "ALL") {
-    rows = rows.filter((u) => u.businesses.some((b) => b.businessId === businessId));
+    rows = rows.filter((u) => u.associatedBusinesses.some((b) => b.businessId === businessId));
   }
   if (roleCode !== "ALL") {
     rows = rows.filter((u) => u.primaryRole === roleCode || u.businesses.some((b) => b.roles.includes(roleCode)));
@@ -1715,11 +1808,38 @@ export async function listPlatformUsers({
   const total = rows.length;
   const pNum = Math.max(1, Number(page) || 1);
   const pSize = Math.max(1, Math.min(100, Number(pageSize) || 20));
+  const pagedUsers = rows.slice((pNum - 1) * pSize, pNum * pSize);
+
+  const authMap = new Map();
+  const uids = pagedUsers.map((u) => u.authUid).filter(Boolean);
+  if (uids.length > 0) {
+    try {
+      const fbRes = await getAdminAuth().getUsers(uids.map((uid) => ({ uid })));
+      for (const fbUser of fbRes.users || []) {
+        authMap.set(fbUser.uid, {
+          emailVerified: Boolean(fbUser.emailVerified),
+          providers: (fbUser.providerData || []).map((p) => p.providerId).filter(Boolean),
+        });
+      }
+    } catch {
+      // Fallback gracefully when Firebase Admin Auth batch lookup is unavailable
+    }
+  }
+
+  const enrichedPage = pagedUsers.map((u) => {
+    const authInfo = u.authUid ? authMap.get(u.authUid) : null;
+    return {
+      ...u,
+      emailVerified: authInfo ? authInfo.emailVerified : null,
+      authProviders: authInfo ? authInfo.providers : [],
+    };
+  });
 
   return {
-    users: rows.slice((pNum - 1) * pSize, pNum * pSize),
+    users: enrichedPage,
     allMatching: rows,
     total,
+    summary,
     page: pNum,
     pageSize: pSize,
     businesses: businesses.map((b) => ({ id: b.id, name: b.name })),

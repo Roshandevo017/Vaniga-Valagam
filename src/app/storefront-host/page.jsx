@@ -1,4 +1,3 @@
-import { PublicCartProvider } from "@/components/shop/PublicCartContext";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -6,6 +5,8 @@ import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { resolveStorefrontHost } from "@/lib/shop/domain";
 import ShopPage, { generateMetadata as shopMetadata } from "../shop/[businessSlug]/page";
 import HomePage, { metadata as landingMetadata } from "../page";
+
+export const dynamic = "force-dynamic";
 
 const resolveShop = cache(async () => {
   const request = await headers();
@@ -34,5 +35,5 @@ export async function generateMetadata() {
 
 export default async function StorefrontHost({ searchParams }) {
   const params = await resolveShop();
-  return params ? <PublicCartProvider key={params.businessSlug} businessSlug={params.businessSlug}><ShopPage params={params} searchParams={searchParams} /></PublicCartProvider> : <HomePage />;
+  return params ? <ShopPage params={params} searchParams={searchParams} /> : <HomePage />;
 }

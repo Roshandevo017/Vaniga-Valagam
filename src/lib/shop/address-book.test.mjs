@@ -105,3 +105,32 @@ test("validateAddressInput rejects incomplete addresses and round-trips through 
   assert.equal(parsed.addresses[0].city, "Coimbatore");
   assert.equal(parsed.preferences.email, true);
 });
+
+test("upsertAddressInList preserves structured fields and addressType HOME/WORK/OTHER", () => {
+  const input = {
+    addressType: "WORK",
+    fullName: "Karthik",
+    phone: "9876543210",
+    alternatePhone: "9123456780",
+    houseNumber: "Flat 4B",
+    street: "MG Road",
+    area: "Anna Nagar",
+    landmark: "Near Metro",
+    city: "Chennai",
+    district: "Chennai",
+    state: "Tamil Nadu",
+    postalCode: "600040",
+  };
+  assert.equal(validateAddressInput(input).ok, true);
+  const { ok, addresses } = upsertAddressInList([], input);
+  assert.equal(ok, true);
+  assert.equal(addresses[0].addressType, "WORK");
+  assert.equal(addresses[0].label, "Work");
+  assert.equal(addresses[0].alternatePhone, "9123456780");
+  assert.equal(addresses[0].houseNumber, "Flat 4B");
+  assert.equal(addresses[0].street, "MG Road");
+  assert.equal(addresses[0].area, "Anna Nagar");
+  assert.equal(addresses[0].landmark, "Near Metro");
+  assert.equal(addresses[0].district, "Chennai");
+  assert.equal(addresses[0].line1, "Flat 4B, MG Road, Anna Nagar");
+});

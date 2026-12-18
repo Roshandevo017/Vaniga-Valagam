@@ -12,7 +12,7 @@ import {
   resolveStorefrontCssVars,
 } from "./resolve.js";
 
-const THEME_IDS = ["minimal", "classic", "boutique", "modern", "vibrant"];
+const THEME_IDS = ["aurelia", "nexora", "velora", "techvant", "popmart"];
 
 test("all five storefront theme presets exist and pass validation", () => {
   assert.deepEqual(Object.keys(STORE_THEME_PRESETS).sort(), [...THEME_IDS].sort());
@@ -60,22 +60,26 @@ test("each of the five themes produces distinct structural layout profiles and C
 
 test("business branding colors override theme defaults without mutating theme layout profile", () => {
   const customVars = resolveStorefrontCssVars({
-    themeId: "minimal",
+    themeId: "aurelia",
     primaryColor: "#8b2635",
     secondaryColor: "#2e3532",
   });
   assert.equal(customVars["--color-primary"], "#8b2635");
   assert.equal(customVars["--vv-store-secondary"], "#2e3532");
-  assert.equal(customVars["--vv-store-bg"], "#faf8f3");
-  assert.equal(getThemeLayoutProfile("minimal").isEditorial, true);
+  assert.equal(customVars["--vv-store-bg"], "#faf7f0");
+  assert.equal(getThemeLayoutProfile("aurelia").isEditorial, true);
 });
 
-test("mergeStoreDesign and getStorefrontComponentClasses preserve backward compatibility", () => {
+test("legacy theme IDs migrate safely to the five original themes", () => {
   const merged = mergeStoreDesign(DEFAULT_STORE_DESIGN, {
     themeId: "vibrant",
     components: { buttonRadius: "pill", cardRadius: "soft" },
   });
-  assert.equal(merged.themeId, "vibrant");
+  assert.equal(merged.themeId, "popmart");
+  assert.equal(getThemeLayoutProfile("minimal").id, "aurelia");
+  assert.equal(getThemeLayoutProfile("classic").id, "nexora");
+  assert.equal(getThemeLayoutProfile("boutique").id, "velora");
+  assert.equal(getThemeLayoutProfile("modern").id, "techvant");
   const classes = getStorefrontComponentClasses(merged);
   assert.equal(classes.buttonRadiusClass, "rounded-full");
   assert.equal(classes.cardRadiusClass, "rounded-3xl");

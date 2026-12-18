@@ -35,6 +35,21 @@ export async function POST(request) {
     return apiError(result.code, result.message, result.status);
   }
 
+  if (result.requiresEmailVerification) {
+    return apiSuccess(
+      {
+        requiresEmailVerification: true,
+        redirectTo: "/login",
+        user: result.user,
+        business: result.business,
+        activeBranch: result.activeBranch,
+        subscription: result.subscription,
+        verificationEmailQueued: result.verificationEmailQueued,
+      },
+      201
+    );
+  }
+
   const { context, branchId, subscription, verificationEmailQueued } = result;
   const payload = buildSessionPayload(context, branchId);
   const token = signSessionToken(payload);

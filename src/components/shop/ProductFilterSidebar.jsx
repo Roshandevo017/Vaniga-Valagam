@@ -10,6 +10,8 @@ export function FilterPanelContent({
   onChange,
   facets,
   categories = [],
+  branches = [],
+  brandLabel = "Brand",
   currency = "INR",
 }) {
   const [minDraft, setMinDraft] = useState(filterState.minPrice ?? "");
@@ -95,9 +97,36 @@ export function FilterPanelContent({
         </div>
       ) : null}
 
+      {/* Branch Availability */}
+      {branches.length > 1 ? (
+        <div className="py-3.5 first:pt-0">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-ink">
+            Available at Branch
+          </p>
+          <select
+            aria-label="Available at Branch"
+            value={filterState.branchId || ""}
+            onChange={(e) =>
+              onChange({
+                ...filterState,
+                branchId: e.target.value,
+              })
+            }
+            className="h-9 w-full rounded-control border border-border bg-surface px-2.5 text-xs font-medium text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="">All branches</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}{b.city ? ` (${b.city})` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+
       {/* Brand */}
       <FilterGroup
-        title="Brand"
+        title={brandLabel}
         options={facets.brands || []}
         selectedValues={filterState.brands || []}
         onToggle={handleToggleBrand}
@@ -447,6 +476,8 @@ export function ProductFilterSidebar({
   onClearAll,
   facets,
   categories = [],
+  branches = [],
+  brandLabel = "Brand",
   currency = "INR",
 }) {
   const activeCount = countActiveFilters(filterState);
@@ -482,6 +513,8 @@ export function ProductFilterSidebar({
           onChange={onChange}
           facets={facets}
           categories={categories}
+          branches={branches}
+          brandLabel={brandLabel}
           currency={currency}
         />
       </div>

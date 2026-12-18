@@ -16,11 +16,18 @@ export function CustomerAccountView({ section = "overview" }) {
   const [editingAddress, setEditingAddress] = useState(null);
   const [addressForm, setAddressForm] = useState({
     label: "Home",
+    addressType: "HOME",
     fullName: "",
     phone: "",
+    alternatePhone: "",
+    houseNumber: "",
+    street: "",
+    area: "",
+    landmark: "",
     line1: "",
     line2: "",
     city: "",
+    district: "",
     state: "",
     postalCode: "",
     country: "India",
@@ -40,6 +47,22 @@ export function CustomerAccountView({ section = "overview" }) {
       router.replace("/customer/login?next=" + encodeURIComponent(url("/account")));
       return;
     }
+
+    // Re-validate session when restored via browser Back button (bfcache)
+    const verifySession = () => {
+      fetch("/api/v1/customer-auth/session", { cache: "no-store" })
+        .then((r) => {
+          if (!r.ok) {
+            router.replace("/customer/login?next=" + encodeURIComponent(url("/account")));
+          }
+        })
+        .catch(() => null);
+    };
+    const handlePageShow = (event) => {
+      if (event.persisted) verifySession();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+
     if (section === "overview") {
       setBusy(true);
       fetch(`/api/v1/public/shop/${shop.slug}/account`)
@@ -79,6 +102,7 @@ export function CustomerAccountView({ section = "overview" }) {
         })
         .finally(() => setBusy(false));
     }
+    return () => window.removeEventListener("pageshow", handlePageShow);
   }, [account.signedIn, section, shop.slug, router, url]);
 
   async function submitReturn(e) {
@@ -128,11 +152,18 @@ export function CustomerAccountView({ section = "overview" }) {
     setEditingAddress({ isNew: true });
     setAddressForm({
       label: "Home",
+      addressType: "HOME",
       fullName: profile?.fullName || "",
       phone: profile?.phone || "",
+      alternatePhone: "",
+      houseNumber: "",
+      street: "",
+      area: "",
+      landmark: "",
       line1: "",
       line2: "",
       city: "",
+      district: "",
       state: "",
       postalCode: "",
       country: "India",
@@ -147,11 +178,18 @@ export function CustomerAccountView({ section = "overview" }) {
     setAddressForm({
       id: addr.id,
       label: addr.label || "Home",
+      addressType: addr.addressType || "HOME",
       fullName: addr.fullName || "",
       phone: addr.phone || "",
+      alternatePhone: addr.alternatePhone || "",
+      houseNumber: addr.houseNumber || "",
+      street: addr.street || "",
+      area: addr.area || "",
+      landmark: addr.landmark || "",
       line1: addr.line1 || "",
       line2: addr.line2 || "",
       city: addr.city || "",
+      district: addr.district || "",
       state: addr.state || "",
       postalCode: addr.postalCode || "",
       country: addr.country || "India",
@@ -262,11 +300,18 @@ export function CustomerAccountView({ section = "overview" }) {
     setEditingAddress({ isNew: true });
     setAddressForm({
       label: "Home",
+      addressType: "HOME",
       fullName: profile?.fullName || "",
       phone: profile?.phone || "",
+      alternatePhone: "",
+      houseNumber: "",
+      street: "",
+      area: "",
+      landmark: "",
       line1: "",
       line2: "",
       city: "",
+      district: "",
       state: "",
       postalCode: "",
       country: "India",
@@ -281,11 +326,18 @@ export function CustomerAccountView({ section = "overview" }) {
     setAddressForm({
       id: addr.id,
       label: addr.label || "Home",
+      addressType: addr.addressType || "HOME",
       fullName: addr.fullName || "",
       phone: addr.phone || "",
+      alternatePhone: addr.alternatePhone || "",
+      houseNumber: addr.houseNumber || "",
+      street: addr.street || "",
+      area: addr.area || "",
+      landmark: addr.landmark || "",
       line1: addr.line1 || "",
       line2: addr.line2 || "",
       city: addr.city || "",
+      district: addr.district || "",
       state: addr.state || "",
       postalCode: addr.postalCode || "",
       country: addr.country || "India",
@@ -367,7 +419,7 @@ export function CustomerAccountView({ section = "overview" }) {
         return { ok: false, error: "Unable to sign out right now. Please try again." };
       }
       setLogoutOpen(false);
-      window.location.assign(url());
+      window.location.replace(url());
       return { ok: true };
     } catch {
       return { ok: false, error: "Network error while signing out. Please try again." };
@@ -396,6 +448,7 @@ export function CustomerAccountView({ section = "overview" }) {
         </button>
         <LogoutConfirmationDialog
           open={logoutOpen}
+          confirmLabel="Yes, Logout"
           onCancel={() => setLogoutOpen(false)}
           onConfirm={handleLogout}
         />
@@ -651,6 +704,26 @@ export function CustomerAccountView({ section = "overview" }) {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Address Type
+                    <select
+                      value={addressForm.addressType || "HOME"}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        const labelMap = { HOME: "Home", WORK: "Work", OTHER: "Other" };
+                        setAddressForm((p) => ({
+                          ...p,
+                          addressType: nextType,
+                          label: labelMap[nextType] || p.label,
+                        }));
+                      }}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    >
+                      <option value="HOME">Home</option>
+                      <option value="WORK">Work</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
                     Address Label
                     <input
                       value={addressForm.label}
@@ -678,10 +751,50 @@ export function CustomerAccountView({ section = "overview" }) {
                     />
                   </label>
                   <label className="block text-xs font-semibold text-[var(--ink)]">
-                    Postal Code
+                    Alternate Mobile (Optional)
+                    <input
+                      value={addressForm.alternatePhone || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, alternatePhone: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    PIN / Postal Code
                     <input
                       value={addressForm.postalCode}
                       onChange={(e) => setAddressForm((p) => ({ ...p, postalCode: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    House / Flat Number
+                    <input
+                      value={addressForm.houseNumber || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, houseNumber: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Street / Road
+                    <input
+                      value={addressForm.street || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, street: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Area / Locality
+                    <input
+                      value={addressForm.area || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, area: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Landmark (Optional)
+                    <input
+                      value={addressForm.landmark || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, landmark: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
                     />
                   </label>
@@ -708,6 +821,14 @@ export function CustomerAccountView({ section = "overview" }) {
                       required
                       value={addressForm.city}
                       onChange={(e) => setAddressForm((p) => ({ ...p, city: e.target.value }))}
+                      className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    District
+                    <input
+                      value={addressForm.district || ""}
+                      onChange={(e) => setAddressForm((p) => ({ ...p, district: e.target.value }))}
                       className="mt-1 w-full rounded-lg border border-[var(--color-control-border)] bg-[var(--surface)] px-3 py-2 text-sm"
                     />
                   </label>

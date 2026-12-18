@@ -34,6 +34,8 @@ export function AdminUsersClient() {
   const [feedback, setFeedback] = useState("");
 
   const [search, setSearch] = useState("");
+  const [accountTypeFilter, setAccountTypeFilter] = useState("ALL");
+  const [summary, setSummary] = useState(null);
   const [businessFilter, setBusinessFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -41,6 +43,7 @@ export function AdminUsersClient() {
   const [formModal, setFormModal] = useState(null);
   const [formState, setFormState] = useState({ fullName: "", email: "", phone: "", businessId: "", roleCode: "EMPLOYEE" });
   const [confirmModal, setConfirmModal] = useState(null);
+  const [detailUser, setDetailUser] = useState(null);
   const [saving, setSaving] = useState(false);
   const { beginRequest, isCurrent } = useLatestRequest();
 
@@ -51,6 +54,7 @@ export function AdminUsersClient() {
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (search.trim()) params.set("q", search.trim());
+      if (accountTypeFilter !== "ALL") params.set("accountType", accountTypeFilter);
       if (businessFilter !== "ALL") params.set("businessId", businessFilter);
       if (roleFilter !== "ALL") params.set("roleCode", roleFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
@@ -66,6 +70,7 @@ export function AdminUsersClient() {
       setUsers(json.data.users || []);
       setAllMatching(json.data.allMatching || []);
       setTotal(json.data.total || 0);
+      setSummary(json.data.summary || null);
       setBusinesses(json.data.businesses || []);
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
@@ -80,7 +85,7 @@ export function AdminUsersClient() {
         setLoading(false);
       }
     }
-  }, [page, search, businessFilter, roleFilter, statusFilter, beginRequest, isCurrent, flash]);
+  }, [page, search, accountTypeFilter, businessFilter, roleFilter, statusFilter, beginRequest, isCurrent, flash]);
 
   useEffect(() => {
     loadUsers();
@@ -170,6 +175,35 @@ export function AdminUsersClient() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
+        {[
+          { key: "ALL", label: "All Platform Accounts", count: summary?.totalUsers },
+          { key: "CUSTOMERS", label: "Centralized Customers", count: summary?.customerCount },
+          { key: "STAFF", label: "Business Owners & Staff", count: summary?.staffCount },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => {
+              setPage(1);
+              setAccountTypeFilter(tab.key);
+            }}
+            className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              accountTypeFilter === tab.key
+                ? "bg-primary text-on-primary shadow-card"
+                : "border border-border bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink"
+            }`}
+          >
+            <span>{tab.label}</span>
+            {typeof tab.count === "number" ? (
+              <span className="rounded-full bg-black/10 px-2 py-0.5 font-mono text-[10px]">
+                {tab.count}
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="Search name, email, phone..."
@@ -184,6 +218,7 @@ export function AdminUsersClient() {
           </select>
           <select aria-label={ui("operations.allRoles")} value={roleFilter} onChange={(e) => { setPage(1); setRoleFilter(e.target.value); }} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs">
             <option value="ALL">{ui("operations.allRoles")}</option>
+            <option value="CUSTOMER">CUSTOMER</option>
             <option value="SUPER_ADMIN">SUPER_ADMIN</option>
             <option value="BUSINESS_OWNER">BUSINESS_OWNER</option>
             <option value="BUSINESS_ADMIN">BUSINESS_ADMIN</option>
@@ -205,14 +240,15 @@ export function AdminUsersClient() {
             onClick={() =>
               downloadCsv(
                 "users.csv",
-                ["Name", "Email", "Phone", "Business", "Role", "Status", "Registered"],
+                ["Name", "Email", "Phone", "Associated Businesses", "Role", "Status", "Orders", "Registered"],
                 allMatching.map((u) => [
                   u.fullName,
                   u.email || "",
                   u.phone || "",
-                  u.businesses.map((b) => b.businessName).join("; "),
+                  (u.associatedBusinesses || u.businesses).map((b) => b.businessName).join("; "),
                   u.primaryRole,
                   u.isActive ? "ACTIVE" : "DEACTIVATED",
+                  u.totalOrders || 0,
                   new Date(u.createdAt).toLocaleDateString(),
                 ])
               )
@@ -261,21 +297,72 @@ export function AdminUsersClient() {
               users.map((u) => (
                 <tr key={u.id} className="hover:bg-surface-muted">
                   <td className="px-4 py-3">
-                    <div className="font-bold text-ink">{u.fullName}</div>
-                    <div className="text-ink-subtle">{u.email || "-"} &bull; {u.phone || "-"}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-ink">{u.fullName}</span>
+                      {u.emailVerified === true ? (
+                        <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success">
+                          Verified
+                        </span>
+                      ) : u.emailVerified === false ? (
+                        <span className="rounded-full bg-warning-50 px-2 py-0.5 text-[10px] font-semibold text-warning">
+                          Unverified
+                        </span>
+                      ) : null}
+                      {u.authProviders?.includes("google.com") ? (
+                        <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                          Google
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-ink-subtle">{u.email || "—"} &bull; {u.phone || "—"}</div>
                   </td>
                   <td className="px-4 py-3 text-ink-muted">
-                    {u.businesses.length === 0 ? "Platform" : u.businesses.map((b) => b.businessName).join(", ")}
+                    {(u.associatedBusinesses || []).length === 0 ? (
+                      "Platform"
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {u.associatedBusinesses.map((b) => (
+                          <span
+                            key={`${b.businessId}-${b.relation}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2 py-0.5 text-[11px] text-ink"
+                          >
+                            {b.businessName}
+                            <span className="text-[10px] text-ink-subtle">({b.relation})</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </td>
-                  <td className="px-4 py-3 font-mono font-semibold text-brand-700">{u.primaryRole}</td>
+                  <td className="px-4 py-3">
+                    <span className="font-mono font-semibold text-brand-700">{u.primaryRole}</span>
+                    {u.customerProfiles?.length > 0 ? (
+                      <div className="mt-0.5 text-[11px] text-ink-subtle">
+                        {u.totalOrders || 0} orders &bull; {Number(u.totalSpent || 0).toLocaleString()}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2.5 py-0.5 font-semibold ${u.isActive ? "bg-success-50 text-success" : "bg-danger-50 text-danger"}`}>
                       {u.isActive ? ui("statuses.ACTIVE") : "DEACTIVATED"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-ink-subtle">{new Date(u.createdAt).toLocaleDateString(uiLanguage.locale)}</td>
+                  <td className="px-4 py-3 text-ink-subtle">
+                    <div>{new Date(u.createdAt).toLocaleDateString(uiLanguage.locale)}</div>
+                    {u.lastLoginAt ? (
+                      <div className="text-[10px] text-ink-subtle">
+                        Last login: {new Date(u.lastLoginAt).toLocaleDateString(uiLanguage.locale)}
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDetailUser(u)}
+                        className="rounded-lg border border-border px-2 py-1 font-semibold hover:bg-surface-subtle"
+                      >
+                        Activity
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -324,6 +411,81 @@ export function AdminUsersClient() {
           <button type="button" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)} className="rounded-lg border border-border px-3 py-1 disabled:opacity-50">{ui("common.next")}</button>
         </div>
       </div>
+
+      {detailUser ? (
+        <ModalDialog labelledBy="AdminUsersClient-detail-title" onDismiss={() => setDetailUser(null)} className="vv-dialog w-full max-w-lg rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
+          <h3 className="text-lg font-bold text-ink" id="AdminUsersClient-detail-title">
+            {detailUser.fullName}
+          </h3>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            {detailUser.email || "No email"} &bull; {detailUser.phone || "No phone"}
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface-subtle p-3 text-xs">
+            <div>
+              <span className="block text-[10px] font-semibold uppercase text-ink-subtle">Role</span>
+              <span className="font-mono font-semibold text-ink">{detailUser.primaryRole}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-semibold uppercase text-ink-subtle">Email Verification</span>
+              <span className="font-semibold text-ink">
+                {detailUser.emailVerified === true ? "Verified" : detailUser.emailVerified === false ? "Unverified" : "Unknown"}
+              </span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-semibold uppercase text-ink-subtle">Registered</span>
+              <span className="text-ink">{new Date(detailUser.createdAt).toLocaleString()}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] font-semibold uppercase text-ink-subtle">Last Activity</span>
+              <span className="text-ink">
+                {detailUser.lastPurchaseAt
+                  ? `Order ${new Date(detailUser.lastPurchaseAt).toLocaleDateString()}`
+                  : detailUser.lastLoginAt
+                    ? `Login ${new Date(detailUser.lastLoginAt).toLocaleDateString()}`
+                    : "—"}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">
+              Associated Businesses ({detailUser.associatedBusinesses?.length || 0})
+            </h4>
+            {(detailUser.customerProfiles || []).length > 0 ? (
+              <div className="space-y-2">
+                {detailUser.customerProfiles.map((cp) => (
+                  <div key={cp.id} className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-xs">
+                    <div>
+                      <div className="font-semibold text-ink">{cp.businessName}</div>
+                      <div className="text-[11px] text-ink-subtle">
+                        {cp.segment} &bull; {cp.loyaltyTier} ({cp.loyaltyPoints} pts)
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-mono font-semibold text-ink">{cp.totalOrders} orders</div>
+                      <div className="text-[11px] text-ink-subtle">
+                        Spent: {Number(cp.totalSpent || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">
+                {detailUser.businesses?.length
+                  ? detailUser.businesses.map((b) => b.businessName).join(", ")
+                  : "Platform-level account with no storefront purchases yet."}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-5 flex justify-end">
+            <button type="button" onClick={() => setDetailUser(null)} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">
+              Close
+            </button>
+          </div>
+        </ModalDialog>
+      ) : null}
 
       {formModal ? (
         <ModalDialog labelledBy="AdminUsersClient-title-1" onDismiss={() => setFormModal(null)} className="vv-dialog w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">

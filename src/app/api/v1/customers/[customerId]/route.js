@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { isValidUuid } from "@/lib/branch/service";
 import { getCustomerPurchaseHistory } from "@/lib/crm/online-history";
+import { parseCustomerPreferencesAndAddresses } from "@/lib/shop/address-book";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
   canAccessCustomerForSession,
@@ -40,9 +41,23 @@ export async function GET(_request, context) {
       return apiError("FORBIDDEN", "You do not have access to this customer.", 403);
     }
 
+    const purchaseHistory = await getCustomerPurchaseHistory(session, customerId);
+    const { addresses: savedAddresses } = parseCustomerPreferencesAndAddresses(
+      customer.communicationPreferencesJson,
+      customer
+    );
+    const defaultAddress = savedAddresses.find((a) => a.isDefault) || savedAddresses[0] || null;
+    const firstPurchaseAt =
+      purchaseHistory.length > 0
+        ? purchaseHistory[purchaseHistory.length - 1]?.soldAt || null
+        : null;
+
     return apiSuccess({
       customer,
-      purchaseHistory: await getCustomerPurchaseHistory(session, customerId),
+      savedAddresses,
+      defaultAddress,
+      firstPurchaseAt,
+      purchaseHistory,
       activityHistory: [
         {
           id: `created-${customer.id}`,

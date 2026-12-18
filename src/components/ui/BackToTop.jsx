@@ -18,7 +18,10 @@ export function BackToTop() {
   return (
     <button
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={() => {
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+        window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+      }}
       aria-label="Back to top"
       title="Back to top"
       className="print:hidden vv-glass-porcelain fixed right-5 bottom-5 z-40 grid size-10 place-items-center rounded-full text-ink transition-all duration-200 hover:-translate-y-0.5 hover:border-primary hover:text-primary active:scale-95"

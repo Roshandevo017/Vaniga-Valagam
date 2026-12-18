@@ -10,6 +10,11 @@ import {
   updateBranchById,
   validateBranchUpdatePayload,
 } from "@/lib/branch/service";
+import {
+  extractBranchCoordinateInput,
+  getBranchCoordinatesMapForBusiness,
+  syncBranchCoordinatesOnSave,
+} from "@/lib/shop/branch-coordinates";
 
 export async function GET(_request, context) {
   const session = await getServerSession();
@@ -39,7 +44,11 @@ export async function GET(_request, context) {
       return apiError("FORBIDDEN", "You do not have access to this branch.", 403);
     }
 
-    return apiSuccess({ branch, permissions: perms });
+    const coordData = await getBranchCoordinatesMapForBusiness(session.business.id);
+    return apiSuccess({
+      branch: { ...branch, coordinates: coordData.map[branch.id] || null },
+      permissions: perms,
+    });
   } catch {
     return apiError("DATA_CONNECT_ERROR", "Unable to load branch details.", 503);
   }
@@ -92,7 +101,12 @@ export async function PATCH(request, context) {
       );
     }
 
-    const validation = validateBranchUpdatePayload(body, existing);
+    const coordParse = extractBranchCoordinateInput(body);
+    if (!coordParse.valid) {
+      return apiError("VALIDATION_ERROR", coordParse.message, 422);
+    }
+
+    const validation = validateBranchUpdatePayload(coordParse.cleanBody, existing);
     if (!validation.valid) {
       return apiError("VALIDATION_ERROR", validation.message, 422);
     }
@@ -135,7 +149,23 @@ export async function PATCH(request, context) {
       ...validation.data,
       gstRegistrationId: gstCheck.gstRegistrationId,
     });
-    return apiSuccess({ branch: updated, permissions: perms });
+
+    const addressChanged =
+      validation.data.addressLine1 !== existing.addressLine1 ||
+      validation.data.city !== existing.city ||
+      validation.data.state !== existing.state ||
+      validation.data.postalCode !== existing.postalCode ||
+      validation.data.country !== existing.country;
+
+    const coords = await syncBranchCoordinatesOnSave({
+      businessId: session.business.id,
+      branch: updated,
+      explicitCoordinates: coordParse.explicitCoordinates,
+      hasExplicitField: coordParse.hasExplicitField,
+      addressChanged,
+    }).catch(() => null);
+
+    return apiSuccess({ branch: { ...updated, coordinates: coords }, permissions: perms });
   } catch {
     return apiError("DATA_CONNECT_ERROR", "Unable to update branch.", 503);
   }

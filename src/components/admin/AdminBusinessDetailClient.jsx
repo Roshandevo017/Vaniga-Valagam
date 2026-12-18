@@ -210,6 +210,8 @@ export function AdminBusinessDetailClient({ businessId }) {
                     ["autoDetectNearest", "Auto-detect nearest branch"],
                     ["allowManualBranchSwitch", "Allow manual branch switching"],
                     ["showBranchMap", "Show interactive branch map"],
+                    ["allowBranchSpecificCatalog", "Branch-specific catalog"],
+                    ["allowBranchInventory", "Branch-level inventory"],
                   ].map(([key, label]) => (
                     <label key={key} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
                       <input
@@ -237,11 +239,11 @@ export function AdminBusinessDetailClient({ businessId }) {
                 <h3 className="text-sm font-bold text-ink">Themes &amp; Branding</h3>
                 <div className="flex flex-wrap gap-2">
                   {[
-                    ["minimal", "Luxury Minimal"],
-                    ["classic", "Modern Marketplace"],
-                    ["boutique", "Fashion & Lifestyle"],
-                    ["modern", "Tech & Electronics"],
-                    ["vibrant", "Vibrant Contemporary"],
+                    ["aurelia", "AURELIA (Luxury Editorial)"],
+                    ["nexora", "NEXORA (Modern Marketplace)"],
+                    ["velora", "VELORA (Fashion & Lifestyle)"],
+                    ["techvant", "TECHVANT (Technology Store)"],
+                    ["popmart", "POPMART (Contemporary Retail)"],
                   ].map(([id, label]) => {
                     const checked = shopSpecsState.specs.themes.allowedThemes.includes(id);
                     return (
@@ -312,6 +314,20 @@ export function AdminBusinessDetailClient({ businessId }) {
                     />
                     <span>Allow promotional banners</span>
                   </label>
+                  <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={shopSpecsState.specs.themes.allowPublishing !== false}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: { ...p.specs, themes: { ...p.specs.themes, allowPublishing: e.target.checked } },
+                        }))
+                      }
+                      className="h-4 w-4 accent-brand-600"
+                    />
+                    <span>Allow storefront publishing</span>
+                  </label>
                 </div>
               </section>
 
@@ -324,9 +340,12 @@ export function AdminBusinessDetailClient({ businessId }) {
                     ["shopping", "allowComparison", "Product Comparison"],
                     ["shopping", "allowWishlist", "Customer Wishlist"],
                     ["shopping", "allowReviews", "Product Reviews"],
+                    ["shopping", "allowCoupons", "Coupons & Promo Codes"],
+                    ["customerFeatures", "allowCustomerLogin", "Customer Login"],
                     ["customerFeatures", "addressBook", "Multi-Address Book"],
                     ["customerFeatures", "giftDelivery", "Gift Delivery"],
                     ["customerFeatures", "giftPackaging", "Gift Packaging Option"],
+                    ["customerFeatures", "allowOrderHistory", "Customer Order History"],
                   ].map(([group, key, label]) => (
                     <label key={`${group}.${key}`} className="flex cursor-pointer items-center gap-2 rounded-xl border border-border bg-porcelain px-3 py-2.5 font-medium text-ink">
                       <input
@@ -356,6 +375,7 @@ export function AdminBusinessDetailClient({ businessId }) {
                   {[
                     ["delivery", "allowHomeDelivery", "Home Delivery"],
                     ["delivery", "allowStorePickup", "Store Pickup"],
+                    ["delivery", "allowDeliveryCharges", "Delivery Charges"],
                     ["payments", "allowCod", "Cash on Delivery (COD)"],
                     ["payments", "allowMockOnline", "Dev Sandbox Payments"],
                   ].map(([group, key, label]) => (
@@ -379,7 +399,7 @@ export function AdminBusinessDetailClient({ businessId }) {
                   ))}
                 </div>
 
-                <div className="grid gap-4 pt-2 sm:grid-cols-2">
+                <div className="grid gap-4 pt-2 sm:grid-cols-3">
                   <label className="block">
                     <span className="block font-semibold text-ink-muted">Max Promotional Banners</span>
                     <input
@@ -412,6 +432,63 @@ export function AdminBusinessDetailClient({ businessId }) {
                           specs: {
                             ...p.specs,
                             limits: { ...p.specs.limits, maxCustomPages: Number(e.target.value || 1) },
+                          },
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-semibold text-ink-muted">Max Branches</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={shopSpecsState.specs.limits.maxBranches ?? 10}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: {
+                            ...p.specs,
+                            limits: { ...p.specs.limits, maxBranches: Number(e.target.value || 1) },
+                          },
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-semibold text-ink-muted">Max Online Products</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={shopSpecsState.specs.limits.maxProducts ?? 2000}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: {
+                            ...p.specs,
+                            limits: { ...p.specs.limits, maxProducts: Number(e.target.value || 1) },
+                          },
+                        }))
+                      }
+                      className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-ink"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block font-semibold text-ink-muted">Storage Limit (MB)</span>
+                    <input
+                      type="number"
+                      min={50}
+                      max={51200}
+                      value={shopSpecsState.specs.limits.maxStorageMb ?? 1024}
+                      onChange={(e) =>
+                        setShopSpecsState((p) => ({
+                          ...p,
+                          specs: {
+                            ...p.specs,
+                            limits: { ...p.specs.limits, maxStorageMb: Number(e.target.value || 50) },
                           },
                         }))
                       }

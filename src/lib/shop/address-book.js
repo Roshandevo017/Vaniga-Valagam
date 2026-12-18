@@ -2,16 +2,41 @@ import crypto from "node:crypto";
 
 const MAX_SAVED_ADDRESSES = 15;
 
+const VALID_ADDRESS_TYPES = new Set(["HOME", "WORK", "OTHER"]);
+
+export function normalizeAddressType(rawType, label) {
+  const upper = String(rawType || label || "").trim().toUpperCase();
+  if (VALID_ADDRESS_TYPES.has(upper)) return upper;
+  if (upper.includes("WORK") || upper.includes("OFFICE")) return "WORK";
+  if (upper.includes("HOME")) return "HOME";
+  return "OTHER";
+}
+
 export function normalizeAddressRecord(raw = {}, fallback = {}) {
   const id = String(raw.id || "").trim() || crypto.randomUUID();
+  const houseNumber = String(raw.houseNumber ?? raw.flatNumber ?? "").trim().slice(0, 80);
+  const street = String(raw.street ?? "").trim().slice(0, 120);
+  const area = String(raw.area ?? "").trim().slice(0, 120);
+  const landmark = String(raw.landmark ?? "").trim().slice(0, 120);
+  const composedLine1 = [houseNumber, street, area].filter(Boolean).join(", ");
+  const line1 = String(raw.line1 ?? raw.addressLine1 ?? composedLine1).trim().slice(0, 255);
+  const addressType = normalizeAddressType(raw.addressType, raw.label || fallback.label);
+  const defaultLabel = addressType === "WORK" ? "Work" : addressType === "HOME" ? "Home" : "Other";
   return {
     id,
-    label: String(raw.label || fallback.label || "Home").trim().slice(0, 40) || "Home",
+    label: String(raw.label || fallback.label || defaultLabel).trim().slice(0, 40) || defaultLabel,
+    addressType,
     fullName: String(raw.fullName ?? fallback.fullName ?? "").trim().slice(0, 120),
     phone: String(raw.phone ?? fallback.phone ?? "").trim().slice(0, 30),
-    line1: String(raw.line1 ?? raw.addressLine1 ?? "").trim().slice(0, 255),
-    line2: String(raw.line2 ?? raw.addressLine2 ?? "").trim().slice(0, 200),
+    alternatePhone: String(raw.alternatePhone ?? "").trim().slice(0, 30),
+    houseNumber,
+    street,
+    area,
+    landmark,
+    line1,
+    line2: String(raw.line2 ?? raw.addressLine2 ?? landmark).trim().slice(0, 200),
     city: String(raw.city ?? "").trim().slice(0, 100),
+    district: String(raw.district ?? "").trim().slice(0, 100),
     state: String(raw.state ?? "").trim().slice(0, 100),
     postalCode: String(raw.postalCode ?? raw.pincode ?? "").trim().slice(0, 20),
     country: String(raw.country || "India").trim().slice(0, 60) || "India",
@@ -108,7 +133,8 @@ export function serializeCustomerPreferencesAndAddresses(existingRaw = {}, prefe
 export function validateAddressInput(input = {}) {
   const fullName = String(input.fullName || "").trim();
   const phone = String(input.phone || "").trim();
-  const line1 = String(input.line1 ?? input.addressLine1 ?? "").trim();
+  const composedLine1 = [input.houseNumber, input.street, input.area].filter(Boolean).join(", ");
+  const line1 = String(input.line1 ?? input.addressLine1 ?? composedLine1).trim();
   const city = String(input.city || "").trim();
   const state = String(input.state || "").trim();
   const postalCode = String(input.postalCode ?? input.pincode ?? "").trim();

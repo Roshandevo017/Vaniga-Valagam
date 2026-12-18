@@ -1,5 +1,7 @@
 import { normalizeBranchCoordinates } from "@/lib/shop/location";
+import { resolveMissingBranchCoordinates } from "@/lib/shop/branch-coordinates";
 import { normalizeOnlineShopSpecs } from "@/lib/shop/specs";
+import { resolveStoreTypeId } from "@/lib/shop/store-types";
 import { commitOnlineCheckout } from "./checkout-commit";
 import crypto from "crypto";
 import { calculateServerBilling } from "@/lib/billing/billingService";
@@ -10,7 +12,11 @@ import { cache } from "react";
 import { DEFAULT_STORE_DESIGN, mergeStoreDesign } from "@/lib/business-theme/config";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { getOnlineShopEntitlement } from "@/lib/shop/entitlement";
-import { isBannerCurrentlyLive, normalizeStoreBanners } from "@/lib/shop/banners";
+import {
+  isBannerCurrentlyLive,
+  normalizeCarouselSettings,
+  normalizeStoreBanners,
+} from "@/lib/shop/banners";
 import { mergeCategoriesWithStorefrontMeta } from "@/lib/shop/categories";
 import { normalizeStorePages } from "@/lib/shop/pages";
 import { normalizeStoreSeo } from "@/lib/shop/seo";
@@ -57,7 +63,8 @@ function generateOrderNumber() {
 
 export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
   businessSlug,
-  branchSlug = null
+  branchSlug = null,
+  discovery = false
 ) {
   const slug = String(businessSlug || "").trim().toLowerCase();
   if (!slug) {
@@ -82,6 +89,7 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
           business {
             id
             name
+            businessType
             isActive
             logoUrl
             phone
@@ -118,10 +126,53 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
     return { ok: false, status: 403, error: "Online shop is currently unavailable." };
   }
 
+  // Read in batches for the cross-store catalogue.
+  async function loadPageSet(document, field, size) {
+    const rows = [];
+    let first;
+    for (;;) {
+      const page = await executeAdminGraphql(document, { businessId: shop.businessId, offset: rows.length });
+      first ||= page;
+      const batch = page[field] || [];
+      rows.push(...batch);
+      if (batch.length < size) return { ...first, [field]: rows };
+    }
+  }
   let productsRes, inventoryRes, categoriesRes;
   try {
     [productsRes, inventoryRes, categoriesRes] = await Promise.all([
-      executeAdminGraphql(
+      discovery ? loadPageSet(
+        `query PublicShopProducts($businessId: UUID!, $offset: Int!) {
+          products(
+            where: {
+              businessId: { eq: $businessId }
+              isActive: { eq: true }
+              isPublished: { eq: true }
+            }
+            orderBy: [{id: ASC}], offset: $offset, limit: 500
+          ) {
+            id
+            name
+            sku
+            brand
+            createdAt
+            categoryId
+            category { id name }
+            description
+            sellingPrice
+            taxRate
+            taxInclusive
+            hsnCode
+            unit
+            productType
+            variantsJson
+            imageUrl
+            isActive
+            publishedAt
+          }
+        }`,
+        "products", 500
+      ) : executeAdminGraphql(
         `query PublicShopProducts($businessId: UUID!) {
           products(
             where: {
@@ -153,16 +204,16 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         }`,
         { businessId: shop.businessId }
       ),
-      executeAdminGraphql(
-        `query PublicShopInventory($businessId: UUID!) {
-          inventoryItems(where: { businessId: { eq: $businessId } }, limit: 1000) {
+      discovery ? loadPageSet(
+        `query PublicShopInventory($businessId: UUID!, $offset: Int!) {
+          inventoryItems(where: { businessId: { eq: $businessId } }, orderBy: [{id: ASC}], offset: $offset, limit: 1000) {
             productId
             branchId
             quantityOnHand
             reservedQuantity
             reorderLevel
           }
-          branches(where: { businessId: { eq: $businessId }, isActive: { eq: true } }) {
+          branches(where: { businessId: { eq: $businessId }, isActive: { eq: true } }, limit: 500) {
             id
             name
             code
@@ -171,6 +222,30 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
             city
             state
             postalCode
+            country
+            operatingHours
+          }
+        }`,
+        "inventoryItems", 1000
+      ) : executeAdminGraphql(
+        `query PublicShopInventory($businessId: UUID!) {
+          inventoryItems(where: { businessId: { eq: $businessId } }, limit: 1000) {
+            productId
+            branchId
+            quantityOnHand
+            reservedQuantity
+            reorderLevel
+          }
+          branches(where: { businessId: { eq: $businessId }, isActive: { eq: true } }, limit: 500) {
+            id
+            name
+            code
+            phone
+            addressLine1
+            city
+            state
+            postalCode
+            country
             operatingHours
           }
         }`,
@@ -222,7 +297,12 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         );
       }) || null;
     if (!selectedBranch) {
-      return { ok: false, status: 404, error: "Branch storefront not found." };
+      // Gracefully fall back to the default active branch if the requested branch is inactive/unavailable
+      selectedBranch =
+        (shop.fulfillmentBranchId &&
+          activeBranches.find((b) => b.id === shop.fulfillmentBranchId)) ||
+        activeBranches[0] ||
+        null;
     }
   } else if (shop.fulfillmentBranchId) {
     selectedBranch = activeBranches.find((b) => b.id === shop.fulfillmentBranchId) || null;
@@ -230,27 +310,47 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
 
   const effectiveBranchId = selectedBranch?.id || shop.fulfillmentBranchId || null;
 
-  const branchNameMap = new Map(activeBranches.map((b) => [b.id, b.name]));
+  const parsedConfig = parseJsonSafe(shop.deliveryConfigJson, {});
+  const operations = normalizeOperationalSettings(parsedConfig.operations);
+  if (operations.maintenanceMode) return { ok: false, status: 503, error: "This store is temporarily under maintenance." };
+  const storeProductMetaMap = normalizeStoreProductMetaMap(parsedConfig?.storeProducts);
+  const storeType = resolveStoreTypeId(shop.business?.businessType);
+
+  const branchCoordinatesMap = await resolveMissingBranchCoordinates({
+    shopId: shop.id,
+    shopSlug: shop.slug,
+    existingConfig: parsedConfig,
+    branches: activeBranches,
+  });
+  const publicBranches = activeBranches.map((b) => ({
+    id: b.id,
+    name: b.name,
+    code: b.code || "",
+    phone: b.phone || "",
+    addressLine1: b.addressLine1 || "",
+    city: b.city || "",
+    state: b.state || "",
+    postalCode: b.postalCode || "",
+    country: b.country || shop.business?.country || "IN",
+    operatingHours: b.operatingHours || "",
+    isMainBranch: b.id === shop.fulfillmentBranchId,
+    coordinates: normalizeBranchCoordinates(branchCoordinatesMap[b.id]),
+    hasCoordinates: Boolean(normalizeBranchCoordinates(branchCoordinatesMap[b.id])),
+  }));
+
   const stockByProduct = new Map();
   const reorderByProduct = new Map();
-  const branchAvailabilityByProduct = new Map();
+  const inventoryByProductAndBranch = new Map();
 
   for (const inv of inventoryRes?.inventoryItems || []) {
     const available = Math.max(0, Number(inv.quantityOnHand || 0) - Number(inv.reservedQuantity || 0));
     const reorderLevel = Number(inv.reorderLevel || 0);
     const threshold = reorderLevel > 0 ? reorderLevel : 5;
 
-    if (branchNameMap.has(inv.branchId)) {
-      const list = branchAvailabilityByProduct.get(inv.productId) || [];
-      list.push({
-        branchId: inv.branchId,
-        branchName: branchNameMap.get(inv.branchId),
-        availableStock: available,
-        inStock: available > 0,
-        isLowStock: available > 0 && available <= threshold,
-      });
-      branchAvailabilityByProduct.set(inv.productId, list);
-    }
+    inventoryByProductAndBranch.set(`${inv.productId}:${inv.branchId}`, {
+      available,
+      threshold,
+    });
 
     if (effectiveBranchId && inv.branchId !== effectiveBranchId) {
       continue;
@@ -258,11 +358,6 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
     stockByProduct.set(inv.productId, (stockByProduct.get(inv.productId) || 0) + available);
     reorderByProduct.set(inv.productId, threshold);
   }
-
-  const parsedConfig = parseJsonSafe(shop.deliveryConfigJson, {});
-  const operations = normalizeOperationalSettings(parsedConfig.operations);
-  if (operations.maintenanceMode) return { ok: false, status: 503, error: "This store is temporarily under maintenance." };
-  const storeProductMetaMap = normalizeStoreProductMetaMap(parsedConfig?.storeProducts);
 
   const products = (productsRes?.products || [])
     .map((p) => {
@@ -277,15 +372,62 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         meta?.onlineSellingPrice !== null && meta?.onlineSellingPrice !== undefined
           ? meta.onlineSellingPrice
           : baseSellingPrice;
-      const allowBackorder = meta?.availabilityMode === "ALLOW_BACKORDER";
+      const allowBackorder = !discovery && meta?.availabilityMode === "ALLOW_BACKORDER";
       const inStock = allowBackorder ? true : availableStock > 0;
       const isLowStock = !allowBackorder && availableStock > 0 && availableStock <= reorderLevel;
+
+      const branchAvailability = publicBranches.map((b) => {
+        const record = inventoryByProductAndBranch.get(`${p.id}:${b.id}`);
+        const branchAvail = record ? record.available : 0;
+        const branchThreshold = record ? record.threshold : 5;
+        const branchInStock = allowBackorder ? true : branchAvail > 0;
+        const branchLowStock = !allowBackorder && branchAvail > 0 && branchAvail <= branchThreshold;
+        const status = !record
+          ? allowBackorder
+            ? "IN_STOCK"
+            : "NOT_STOCKED"
+          : branchInStock
+            ? branchLowStock
+              ? "LOW_STOCK"
+              : "IN_STOCK"
+            : "OUT_OF_STOCK";
+
+        return {
+          branchId: b.id,
+          branchName: b.name,
+          branchCode: b.code,
+          addressLine1: b.addressLine1,
+          city: b.city,
+          state: b.state,
+          postalCode: b.postalCode,
+          phone: b.phone,
+          operatingHours: b.operatingHours,
+          isMainBranch: b.isMainBranch,
+          coordinates: b.coordinates,
+          availableStock: operations.stockVisibility ? branchAvail : null,
+          inStock: branchInStock,
+          isLowStock: branchLowStock,
+          status,
+        };
+      });
+
+      const availableAtOtherBranchesCount = branchAvailability.filter(
+        (b) => b.branchId !== effectiveBranchId && b.inStock
+      ).length;
+      const availableAnywhere = allowBackorder || branchAvailability.some((b) => b.inStock);
+      const availabilityStatus = inStock
+        ? isLowStock
+          ? "LOW_STOCK"
+          : "IN_STOCK"
+        : availableAtOtherBranchesCount > 0
+          ? "AVAILABLE_AT_OTHER_BRANCHES"
+          : "OUT_OF_STOCK";
 
       return {
         id: p.id,
         isActive: Boolean(p.isActive),
         name: p.name,
-        brand: p.brand || '',
+        brand: p.brand || "",
         createdAt: p.createdAt,
         sku: p.sku || "",
         categoryId: p.categoryId || p.category?.id || null,
@@ -309,11 +451,15 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         seoKeywords: meta?.seoKeywords || "",
         availabilityMode: meta?.availabilityMode || "TRACK_INVENTORY",
         maxOrderQuantity: meta?.maxOrderQuantity || null,
-        inStock,
+        inStock: discovery ? availableAnywhere : inStock,
         isLowStock,
         reorderLevel,
-        availableStock,
-        branchAvailability: branchAvailabilityByProduct.get(p.id) || [],
+        availableStock: operations.stockVisibility ? availableStock : inStock ? 1 : 0,
+        publicStockCount: operations.stockVisibility ? availableStock : null,
+        availableAtOtherBranchesCount,
+        availableAnywhere,
+        availabilityStatus,
+        branchAvailability,
       };
     })
     .filter(Boolean);
@@ -350,9 +496,29 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
     }));
 
   const todayKey = new Date().toISOString().slice(0, 10);
-  const liveBanners = normalizeStoreBanners(parsedConfig?.storeBanners).filter((b) =>
-    isBannerCurrentlyLive(b, todayKey)
+  const productSummaryById = new Map(
+    products.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        name: p.name,
+        brand: p.brand || "",
+        category: p.category || "",
+        sellingPrice: p.sellingPrice,
+        baseSellingPrice: p.baseSellingPrice,
+        imageUrl: p.imageUrl || "",
+        inStock: p.inStock,
+      },
+    ])
   );
+  const liveBanners = normalizeStoreBanners(parsedConfig?.storeBanners)
+    .filter((b) => isBannerCurrentlyLive(b, todayKey))
+    .map((b) => ({
+      ...b,
+      associatedProducts: (b.associatedProductIds || [])
+        .map((pid) => productSummaryById.get(pid))
+        .filter(Boolean),
+    }));
   const publicCategories = mergeCategoriesWithStorefrontMeta(
     categoriesRes?.productCategories || [],
     (productsRes?.products || []).map((p) => ({
@@ -372,24 +538,6 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         : new Set(activeBranches.map((b) => b.id));
   const pickupBranches = activeBranches.filter((b) => pickupBranchIds.has(b.id));
 
-  const branchCoordinatesMap =
-    parsedConfig?.branchCoordinates && typeof parsedConfig.branchCoordinates === "object"
-      ? parsedConfig.branchCoordinates
-      : {};
-  const publicBranches = activeBranches.map((b) => ({
-    id: b.id,
-    name: b.name,
-    code: b.code || "",
-    phone: b.phone || "",
-    addressLine1: b.addressLine1 || "",
-    city: b.city || "",
-    state: b.state || "",
-    postalCode: b.postalCode || "",
-    operatingHours: b.operatingHours || "",
-    isMainBranch: b.id === shop.fulfillmentBranchId,
-    coordinates: normalizeBranchCoordinates(branchCoordinatesMap[b.id]),
-  }));
-
   return {
     ok: true,
     status: 200,
@@ -397,6 +545,8 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
       shop: {
         id: shop.id,
         businessId: shop.businessId,
+        businessType: shop.business?.businessType || "",
+        storeType,
         shopName: shop.shopName || shop.business?.name,
         slug: shop.slug,
         tagline: parsedConfig?.tagline || "",
@@ -441,16 +591,22 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         navPages,
         pages: publishedPages,
         banners: liveBanners,
+        carouselSettings: normalizeCarouselSettings(parsedConfig?.bannerCarousel),
         categories: publicCategories,
         contact: {
           phone: parsedConfig?.contactPhone || shop.business?.phone || "",
           email: parsedConfig?.contactEmail || shop.business?.email || "",
+          whatsapp: parsedConfig?.contactWhatsapp || parsedConfig?.whatsapp || "",
           address: selectedBranch?.addressLine1 || shop.business?.addressLine1 || "",
           postalCode: selectedBranch?.postalCode || shop.business?.postalCode || "",
           hours: selectedBranch?.operatingHours || shop.business?.operatingHours || "",
           city: selectedBranch?.city || shop.business?.city || "",
           state: selectedBranch?.state || shop.business?.state || "",
         },
+        socialLinks:
+          parsedConfig?.socialLinks && typeof parsedConfig.socialLinks === "object"
+            ? parsedConfig.socialLinks
+            : {},
       },
       products,
     },
@@ -575,8 +731,8 @@ export async function getAllPublishedShopsForSitemap() {
   return entries;
 }
 
-export async function getPublicProductById(businessSlug, productId, branch = null) {
-  const result = await (branch ? getPublicShopBySlug(businessSlug, branch) : getPublicShopBySlug(businessSlug));
+export async function getPublicProductById(businessSlug, productId, branch = null, discovery = false) {
+  const result = discovery ? await getPublicShopBySlug(businessSlug, null, true) : await (branch ? getPublicShopBySlug(businessSlug, branch) : getPublicShopBySlug(businessSlug));
   if (!result.ok) return result;
   const product = result.data.products.find((p) => p.id === productId);
   if (!product) {

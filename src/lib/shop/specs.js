@@ -7,17 +7,35 @@ function hasOnlineShopFeature(features = []) {
   });
 }
 
-export const ALL_THEME_IDS = ["minimal", "classic", "boutique", "modern", "vibrant"];
+export const ALL_THEME_IDS = ["aurelia", "nexora", "velora", "techvant", "popmart"];
+
+export const LEGACY_THEME_TO_CANONICAL = {
+  minimal: "aurelia",
+  classic: "nexora",
+  boutique: "velora",
+  modern: "techvant",
+  vibrant: "popmart",
+};
+
+export function normalizeThemeId(id) {
+  const key = String(id || "").trim().toLowerCase();
+  if (ALL_THEME_IDS.includes(key)) return key;
+  if (LEGACY_THEME_TO_CANONICAL[key]) return LEGACY_THEME_TO_CANONICAL[key];
+  return null;
+}
 
 export const DEFAULT_ONLINE_SHOP_SPECS = {
   location: {
     autoDetectNearest: true,
     allowManualBranchSwitch: true,
     showBranchMap: true,
+    allowBranchSpecificCatalog: true,
+    allowBranchInventory: true,
   },
   themes: {
     allowedThemes: [...ALL_THEME_IDS],
     allowCustomColors: true,
+    allowPublishing: true,
   },
   branding: {
     allowCustomLogo: true,
@@ -28,15 +46,19 @@ export const DEFAULT_ONLINE_SHOP_SPECS = {
     allowComparison: true,
     allowWishlist: true,
     allowReviews: true,
+    allowCoupons: true,
   },
   customerFeatures: {
+    allowCustomerLogin: true,
     addressBook: true,
     giftDelivery: true,
     giftPackaging: false,
+    allowOrderHistory: true,
   },
   delivery: {
     allowHomeDelivery: true,
     allowStorePickup: true,
+    allowDeliveryCharges: true,
   },
   payments: {
     allowCod: true,
@@ -45,13 +67,16 @@ export const DEFAULT_ONLINE_SHOP_SPECS = {
   limits: {
     maxBanners: 12,
     maxCustomPages: 10,
+    maxBranches: 10,
+    maxProducts: 2000,
+    maxStorageMb: 1024,
   },
 };
 
 export function normalizeOnlineShopSpecs(raw = {}, planFeatures = null) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const allowedThemesRaw = Array.isArray(src.themes?.allowedThemes)
-    ? src.themes.allowedThemes.filter((id) => ALL_THEME_IDS.includes(id))
+    ? [...new Set(src.themes.allowedThemes.map(normalizeThemeId).filter(Boolean))]
     : ALL_THEME_IDS;
 
   const specs = {
@@ -59,10 +84,13 @@ export function normalizeOnlineShopSpecs(raw = {}, planFeatures = null) {
       autoDetectNearest: src.location?.autoDetectNearest !== false,
       allowManualBranchSwitch: src.location?.allowManualBranchSwitch !== false,
       showBranchMap: src.location?.showBranchMap !== false,
+      allowBranchSpecificCatalog: src.location?.allowBranchSpecificCatalog !== false,
+      allowBranchInventory: src.location?.allowBranchInventory !== false,
     },
     themes: {
       allowedThemes: allowedThemesRaw.length ? allowedThemesRaw : [...ALL_THEME_IDS],
       allowCustomColors: src.themes?.allowCustomColors !== false,
+      allowPublishing: src.themes?.allowPublishing !== false,
     },
     branding: {
       allowCustomLogo: src.branding?.allowCustomLogo !== false,
@@ -73,15 +101,19 @@ export function normalizeOnlineShopSpecs(raw = {}, planFeatures = null) {
       allowComparison: src.shopping?.allowComparison !== false,
       allowWishlist: src.shopping?.allowWishlist !== false,
       allowReviews: src.shopping?.allowReviews !== false,
+      allowCoupons: src.shopping?.allowCoupons !== false,
     },
     customerFeatures: {
+      allowCustomerLogin: src.customerFeatures?.allowCustomerLogin !== false,
       addressBook: src.customerFeatures?.addressBook !== false,
       giftDelivery: src.customerFeatures?.giftDelivery !== false,
       giftPackaging: Boolean(src.customerFeatures?.giftPackaging),
+      allowOrderHistory: src.customerFeatures?.allowOrderHistory !== false,
     },
     delivery: {
       allowHomeDelivery: src.delivery?.allowHomeDelivery !== false,
       allowStorePickup: src.delivery?.allowStorePickup !== false,
+      allowDeliveryCharges: src.delivery?.allowDeliveryCharges !== false,
     },
     payments: {
       allowCod: src.payments?.allowCod !== false,
@@ -90,6 +122,9 @@ export function normalizeOnlineShopSpecs(raw = {}, planFeatures = null) {
     limits: {
       maxBanners: Math.min(50, Math.max(1, Number(src.limits?.maxBanners ?? 12) || 12)),
       maxCustomPages: Math.min(50, Math.max(1, Number(src.limits?.maxCustomPages ?? 10) || 10)),
+      maxBranches: Math.min(200, Math.max(1, Number(src.limits?.maxBranches ?? 10) || 10)),
+      maxProducts: Math.min(100000, Math.max(1, Number(src.limits?.maxProducts ?? 2000) || 2000)),
+      maxStorageMb: Math.min(51200, Math.max(50, Number(src.limits?.maxStorageMb ?? 1024) || 1024)),
     },
   };
 
@@ -97,8 +132,10 @@ export function normalizeOnlineShopSpecs(raw = {}, planFeatures = null) {
     const planHasOnlineShop = hasOnlineShopFeature(planFeatures);
     if (!planHasOnlineShop) {
       specs.shopping.allowCart = false;
+      specs.shopping.allowCoupons = false;
       specs.customerFeatures.giftDelivery = false;
       specs.customerFeatures.addressBook = false;
+      specs.themes.allowPublishing = false;
     }
   }
 

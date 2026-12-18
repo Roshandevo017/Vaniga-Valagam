@@ -370,6 +370,18 @@ export function BranchManagementClient() {
                     &middot; {branch.timezone}
                   </p>
                   <p>
+                    Map Coordinates:{" "}
+                    {branch.coordinates ? (
+                      <span className="font-mono font-medium text-emerald-700">
+                        {branch.coordinates.lat}, {branch.coordinates.lng}
+                      </span>
+                    ) : (
+                      <span className="font-medium text-amber-700">
+                        Not set (edit branch to lookup or enter lat/lng)
+                      </span>
+                    )}
+                  </p>
+                  <p>
                     GSTIN:{" "}
                     <span className="font-mono font-medium text-ink">
                       {branch.gstRegistration

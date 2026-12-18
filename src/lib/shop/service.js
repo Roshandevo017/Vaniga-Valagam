@@ -21,6 +21,7 @@ import {
   validateStorePagePayload,
 } from "@/lib/shop/pages";
 import {
+  normalizeCarouselSettings,
   normalizeStoreBanners,
   validateBannerPayload,
 } from "@/lib/shop/banners";
@@ -80,6 +81,7 @@ import {
   validateEnquiryCreatePayload,
 } from "@/lib/shop/enquiries";
 import { normalizeOnlineShopSpecs } from "@/lib/shop/specs";
+import { revalidateStorefrontSlug } from "@/lib/shop/branch-coordinates";
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -314,6 +316,7 @@ function normalizeShopRecord(rawShop, business) {
     },
     pages: normalizeStorePages(parsed?.storePages, rawShop.slug),
     banners: normalizeStoreBanners(parsed?.storeBanners),
+    carouselSettings: normalizeCarouselSettings(parsed?.bannerCarousel),
     seoConfig: normalizeStoreSeo(parsed?.seoConfig),
     shippingConfig: normalizeShippingConfig(parsed, rawShop.fulfillmentBranchId),
     paymentConfig: normalizePaymentConfig(parsed?.paymentConfig),
@@ -744,11 +747,13 @@ export async function upsertOnlineShopSettings(session, body) {
     businessId,
     type: "BUSINESS",
     title: existingShop ? "Store configuration updated" : "Online store created",
-    message: `Store "${shopName}" (/shop/${slug}) is ${isEnabled ? "Active" : "Inactive"} Ãƒâ€šÃ‚Â· ${publicationStatus}.`,
+    message: `Store "${shopName}" (/shop/${slug}) is ${isEnabled ? "Active" : "Inactive"} · ${publicationStatus}.`,
     referenceType: "ONLINE_SHOP",
     referenceId: businessId,
     actionUrl: "/dashboard/shop",
   }).catch(() => null);
+
+  revalidateStorefrontSlug(slug);
 
   return {
     ok: true,
@@ -1419,6 +1424,16 @@ export async function updateStoreDesign(session, body) {
 
   const existingConfig = parseJsonSafe(existingShop.deliveryConfigJson, {});
   const existingDesignState = existingConfig?.designConfig || {};
+  const specs = normalizeOnlineShopSpecs(existingConfig?.superAdminSpecs, entitlement?.subscription?.features);
+
+  if (action === "PUBLISH" && specs.themes.allowPublishing === false) {
+    return {
+      ok: false,
+      status: 403,
+      code: "PUBLISHING_DISABLED",
+      message: "Storefront publishing is disabled by Super Admin specifications for this business.",
+    };
+  }
 
   let nextDesign;
   if (action === "RESET") {
@@ -1439,7 +1454,6 @@ export async function updateStoreDesign(session, body) {
       };
     }
     nextDesign = validated.data;
-    const specs = normalizeOnlineShopSpecs(existingConfig?.superAdminSpecs, entitlement?.subscription?.features);
     if (!specs.themes.allowedThemes.includes(nextDesign.themeId)) {
       return {
         ok: false,
@@ -1508,6 +1522,7 @@ export async function updateStoreDesign(session, body) {
       referenceId: businessId,
       actionUrl: "/dashboard/shop",
     }).catch(() => null);
+    revalidateStorefrontSlug(existingShop.slug);
   }
 
   return {
@@ -1559,6 +1574,7 @@ async function persistStorePages(shop, existingConfig, nextPages) {
       updatedAt: nowIso,
     }
   );
+  revalidateStorefrontSlug(shop.slug);
 }
 
 export async function upsertStorePage(session, body, pageId = null) {
@@ -1799,6 +1815,7 @@ async function persistStoreBanners(shop, existingConfig, nextBanners) {
       updatedAt: nowIso,
     }
   );
+  revalidateStorefrontSlug(shop.slug);
 }
 
 export async function upsertStoreBanner(session, body, bannerId = null) {
@@ -2021,6 +2038,55 @@ export async function reorderStoreBanners(session, orderedIds = []) {
     data: {
       banners: normalizeStoreBanners(nextBanners),
     },
+  };
+}
+
+export async function updateBannerCarouselSettings(session, input = {}) {
+  const businessId = session.business.id;
+  const entitlement = await getOnlineShopEntitlement(businessId);
+  if (!entitlement.hasAccess) {
+    return {
+      ok: false,
+      status: 403,
+      code: "FEATURE_NOT_ENTITLED",
+      message: "Your subscription does not include Online Shop.",
+    };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetShopForCarousel($businessId: UUID!) {
+      onlineShops(where: { businessId: { eq: $businessId } }, limit: 1) {
+        id businessId slug deliveryConfigJson
+      }
+    }`,
+    { businessId }
+  );
+  const existingShop = existingData?.onlineShops?.[0];
+  if (!existingShop) {
+    return { ok: false, status: 404, code: "STORE_NOT_FOUND", message: "Online shop not found." };
+  }
+  const existingConfig = parseJsonSafe(existingShop.deliveryConfigJson, {});
+  const carouselSettings = normalizeCarouselSettings(input);
+  await executeAdminGraphql(
+    `mutation UpdateBannerCarouselSettings($id: UUID!, $businessId: UUID!, $deliveryConfigJson: String!) {
+      onlineShop_updateMany(
+        where: { id: { eq: $id }, businessId: { eq: $businessId } },
+        data: { deliveryConfigJson: $deliveryConfigJson, updatedAt_expr: "request.time" }
+      )
+    }`,
+    {
+      id: existingShop.id,
+      businessId,
+      deliveryConfigJson: JSON.stringify({
+        ...existingConfig,
+        bannerCarousel: carouselSettings,
+      }),
+    }
+  );
+  revalidateStorefrontSlug(existingShop.slug);
+  return {
+    ok: true,
+    status: 200,
+    data: { carouselSettings },
   };
 }
 

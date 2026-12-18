@@ -5,6 +5,7 @@ import {
   ROLE_PRIORITY,
   USER_ROLES,
 } from "./rbac";
+import { getAdminAuth } from "@/lib/firebase/admin";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 
 const AUTH_CONTEXT_CACHE_TTL_MS = 30 * 1000;
@@ -66,6 +67,22 @@ function setCachedAuthContext(cacheKey, value) {
 const Q_USER_BY_UID = `
   query GetUserProfileByAuthUid($authUid: String!) {
     userProfiles(where: { authUid: { eq: $authUid } }, limit: 1) {
+      id
+      authUid
+      email
+      phone
+      fullName
+      isSuperAdmin
+      isPlatformAdmin
+      isActive
+      lastLoginAt
+    }
+  }
+`;
+
+const Q_USER_BY_EMAIL = `
+  query GetUserProfileByEmail($email: String!) {
+    userProfiles(where: { email: { eq: $email } }, limit: 1) {
       id
       authUid
       email
@@ -193,10 +210,68 @@ const M_UPDATE_LAST_LOGIN = `
   }
 `;
 
+const M_LINK_USER_AUTH_UID = `
+  mutation LinkUserAuthUid($id: UUID!, $authUid: String!, $fullName: String!) {
+    userProfile_update(
+      id: $id
+      data: { authUid: $authUid, fullName: $fullName, updatedAt_expr: "request.time" }
+    )
+  }
+`;
+
 export async function findUserProfileByAuthUid(authUid) {
   if (!authUid) return null;
   const data = await executeAdminGraphql(Q_USER_BY_UID, { authUid });
   return data?.userProfiles?.[0] || null;
+}
+
+export async function findUserProfileByEmail(email) {
+  const normalized = String(email || "").trim().toLowerCase();
+  if (!normalized) return null;
+  const data = await executeAdminGraphql(Q_USER_BY_EMAIL, { email: normalized });
+  return data?.userProfiles?.[0] || null;
+}
+
+export async function linkUserProfileAuthUid(userId, authUid, fullName) {
+  if (!userId || !authUid) return false;
+  await executeAdminGraphql(M_LINK_USER_AUTH_UID, {
+    id: userId,
+    authUid,
+    fullName: String(fullName || "User").trim().slice(0, 120),
+  });
+  invalidateAuthContextCache(authUid);
+  return true;
+}
+
+export async function getFirebaseEmailVerificationStatus(authUid) {
+  if (!authUid) return { exists: false, emailVerified: false, email: null, disabled: false };
+  const cacheKey = `fb_verify:${authUid}`;
+  const cached = getCachedAuthContext(cacheKey);
+  if (cached) return cached.status;
+
+  try {
+    const fbUser = await getAdminAuth().getUser(authUid);
+    const status = {
+      exists: true,
+      emailVerified: Boolean(fbUser.emailVerified),
+      email: fbUser.email || null,
+      disabled: Boolean(fbUser.disabled),
+      providers: (fbUser.providerData || []).map((p) => p.providerId),
+    };
+    setCachedAuthContext(cacheKey, { ok: true, status });
+    return status;
+  } catch (err) {
+    if (err?.code === "auth/user-not-found") {
+      return { exists: false, emailVerified: false, email: null, disabled: false };
+    }
+    throw err;
+  }
+}
+
+export function invalidateEmailVerificationCache(authUid) {
+  if (!authUid) return;
+  runtimeStore.authContextCache.delete(`fb_verify:${authUid}`);
+  invalidateAuthContextCache(authUid);
 }
 
 export async function findUserProfileByPhone(phone) {
@@ -267,6 +342,26 @@ async function fetchAuthContextByUid(authUid, preferredBusinessId = null) {
       },
       business: null,
       authorizedBranches: [],
+    };
+  }
+
+  // Enforce Firebase email verification on the server for business dashboard users.
+  const fbStatus = await getFirebaseEmailVerificationStatus(authUid).catch(() => null);
+  if (fbStatus?.exists && fbStatus.disabled) {
+    return {
+      ok: false,
+      code: "ACCOUNT_DISABLED",
+      status: 403,
+      message: "This account is disabled or suspended. Contact your administrator.",
+    };
+  }
+  if (fbStatus?.exists && fbStatus.email && !fbStatus.emailVerified) {
+    return {
+      ok: false,
+      code: "EMAIL_NOT_VERIFIED",
+      status: 403,
+      email: fbStatus.email,
+      message: "Please verify your email address before accessing your business dashboard.",
     };
   }
 

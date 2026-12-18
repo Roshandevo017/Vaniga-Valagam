@@ -6,6 +6,7 @@ import { signSessionToken, verifySessionToken } from "./crypto";
 import { getDefaultRouteForRole, USER_ROLES } from "./rbac";
 import {
   findUserProfileByAuthUid,
+  getFirebaseEmailVerificationStatus,
   isSessionRevoked,
   resolveAuthContextByUid,
   resolveImpersonationContext,
@@ -330,6 +331,14 @@ export async function getCustomerServerSession() {
   }
   if (!profile.isActive) {
     return { authenticated: false, reason: "ACCOUNT_DISABLED" };
+  }
+
+  const fbStatus = await getFirebaseEmailVerificationStatus(payload.authUid).catch(() => null);
+  if (fbStatus?.exists && fbStatus.disabled) {
+    return { authenticated: false, reason: "ACCOUNT_DISABLED" };
+  }
+  if (fbStatus?.exists && fbStatus.email && !fbStatus.emailVerified) {
+    return { authenticated: false, reason: "EMAIL_NOT_VERIFIED" };
   }
 
   return {

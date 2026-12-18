@@ -1,5 +1,8 @@
 "use client";
 
+import { useState } from "react";
+import { useTranslation } from "@/components/providers/LanguageProvider";
+
 export function emptyBranchForm() {
   return {
     name: "",
@@ -14,11 +17,15 @@ export function emptyBranchForm() {
     timezone: "Asia/Kolkata",
     operatingHours: "",
     gstRegistrationId: "",
+    latitude: "",
+    longitude: "",
     isActive: true,
   };
 }
 
 export function branchToForm(branch) {
+  const lat = branch?.coordinates?.lat;
+  const lng = branch?.coordinates?.lng;
   return {
     name: branch?.name || "",
     code: branch?.code || "",
@@ -32,6 +39,8 @@ export function branchToForm(branch) {
     timezone: branch?.timezone || "Asia/Kolkata",
     operatingHours: branch?.operatingHours || "",
     gstRegistrationId: branch?.gstRegistrationId || "",
+    latitude: lat !== undefined && lat !== null ? String(lat) : "",
+    longitude: lng !== undefined && lng !== null ? String(lng) : "",
     isActive: branch?.isActive !== false,
   };
 }
@@ -47,8 +56,51 @@ export function BranchFormFields({
   gstRegistrations = [],
 }) {
   const { t: ui } = useTranslation();
+  const [lookingUpCoords, setLookingUpCoords] = useState(false);
+  const [coordFeedback, setCoordFeedback] = useState("");
+
   function setField(key, value) {
     onChange({ ...form, [key]: value });
+  }
+
+  async function handleLookupCoordinates() {
+    if (disabled || lookingUpCoords) return;
+    setLookingUpCoords(true);
+    setCoordFeedback("");
+    try {
+      const res = await fetch("/api/v1/branches/geocode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          addressLine1: form.addressLine1,
+          city: form.city,
+          state: form.state,
+          postalCode: form.postalCode,
+          country: form.country,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      const coords = json?.data?.coordinates;
+      if (res.ok && coords) {
+        onChange({
+          ...form,
+          latitude: String(coords.lat),
+          longitude: String(coords.lng),
+        });
+        setCoordFeedback(
+          `Located: ${coords.lat}, ${coords.lng}${json.data.displayName ? ` (${json.data.displayName})` : ""}`
+        );
+      } else {
+        setCoordFeedback(
+          json?.data?.message ||
+            "Could not locate coordinates from address. You can enter latitude and longitude manually."
+        );
+      }
+    } catch {
+      setCoordFeedback("Unable to contact geocoding service right now.");
+    } finally {
+      setLookingUpCoords(false);
+    }
   }
 
   return (
@@ -279,6 +331,62 @@ export function BranchFormFields({
         </p>
       </div>
 
+      <div className="sm:col-span-2 rounded-xl border border-border bg-background p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="block text-xs font-semibold text-ink">
+              Store Map Coordinates (Optional)
+            </span>
+            <p className="text-[11px] text-ink-muted">
+              Used for the public storefront map and nearest-branch distance. Leave blank to auto-locate from the branch address when saved.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={disabled || lookingUpCoords || (!form.city && !form.addressLine1 && !form.postalCode)}
+            onClick={handleLookupCoordinates}
+            className="rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-muted disabled:opacity-50"
+          >
+            {lookingUpCoords ? "Locating..." : "Lookup from Address"}
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-muted">Latitude</span>
+            <input
+              type="number"
+              step="any"
+              min="-90"
+              max="90"
+              disabled={disabled}
+              value={form.latitude ?? ""}
+              onChange={(e) => setField("latitude", e.target.value)}
+              placeholder="e.g., 13.0418"
+              className={INPUT_CLASS}
+            />
+          </label>
+          <label className="block min-w-0">
+            <span className="block text-[11px] font-semibold text-ink-muted">Longitude</span>
+            <input
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              disabled={disabled}
+              value={form.longitude ?? ""}
+              onChange={(e) => setField("longitude", e.target.value)}
+              placeholder="e.g., 80.2341"
+              className={INPUT_CLASS}
+            />
+          </label>
+        </div>
+
+        {coordFeedback ? (
+          <p className="text-[11px] text-ink-muted">{coordFeedback}</p>
+        ) : null}
+      </div>
+
       {canToggleStatus ? (
         <div className="sm:col-span-2">
           <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-ink">
@@ -295,5 +403,5 @@ export function BranchFormFields({
       ) : null}
     </div>
   );
-}import { useTranslation } from "@/components/providers/LanguageProvider";
+}
 

@@ -3,7 +3,15 @@
  * filtering (OR within group, AND across groups), sorting, and URL sync.
  */
 
+import {
+  getStoreTypeTemplate,
+  STORE_TYPE_ATTRIBUTE_DEFINITIONS,
+} from "./store-types.js";
+
 export const ATTRIBUTE_LABELS = {
+  ...Object.fromEntries(
+    Object.entries(STORE_TYPE_ATTRIBUTE_DEFINITIONS).map(([k, def]) => [k, def.label])
+  ),
   ram: "RAM",
   storage: "Internal Storage",
   processorBrand: "Processor Manufacturer",
@@ -104,6 +112,7 @@ const VARIANT_LEVEL_KEYS = new Set(["color", "ram", "storage"]);
 
 export const EMPTY_FILTER_STATE = {
   categoryId: "",
+  branchId: "",
   brands: [],
   minPrice: "",
   maxPrice: "",
@@ -118,16 +127,24 @@ export const EMPTY_FILTER_STATE = {
   sort: "",
 };
 
-export function getAllowedAttributeKeysForCategory(categoryName = "") {
+export function getAllowedAttributeKeysForCategory(categoryName = "", storeTypeId = null) {
   const name = String(categoryName || "").trim();
-  if (!name) return null; // null = allow any present attribute across all categories
-  for (const entry of CATEGORY_SPECS_MAP) {
-    if (entry.match.test(name)) {
-      return entry.keys;
+  if (name) {
+    for (const entry of CATEGORY_SPECS_MAP) {
+      if (entry.match.test(name)) {
+        return entry.keys;
+      }
     }
   }
+  if (storeTypeId) {
+    const tpl = getStoreTypeTemplate(storeTypeId);
+    if (tpl?.filterKeys?.length) {
+      return tpl.filterKeys;
+    }
+  }
+  if (!name) return null; // null = allow any present attribute across all categories
   // For other retail categories, allow generic non-phone-specific attributes if present
-  return ["color", "connectivity", "compatibility", "accessoryType", "os", "screenSize"];
+  return ["color", "size", "material", "connectivity", "compatibility", "accessoryType", "os", "screenSize"];
 }
 
 export function extractProductAttributes(product) {
@@ -276,6 +293,13 @@ export function filterProducts(products = [], filterState = EMPTY_FILTER_STATE, 
 
     if (brands.length > 0 && !brands.includes(p.brand)) return false;
 
+    if (filterState.branchId) {
+      const availAtBranch = Array.isArray(p.branchAvailability)
+        ? p.branchAvailability.some((b) => b.branchId === filterState.branchId && b.inStock)
+        : false;
+      if (!availAtBranch) return false;
+    }
+
     if (filterState.inStockOnly && !p.inStock) return false;
 
     if (filterState.onOfferOnly && !(Number(p.baseSellingPrice || 0) > Number(p.sellingPrice || 0))) {
@@ -336,7 +360,7 @@ export function sortProducts(products = [], sort = "", ratingsMap = null) {
   return list;
 }
 
-export function computeFilterFacets(products = [], categoryName = "") {
+export function computeFilterFacets(products = [], categoryName = "", storeTypeId = null) {
   const brandCounts = new Map();
   const attributeCounts = new Map();
   let minPrice = Infinity;
@@ -348,7 +372,7 @@ export function computeFilterFacets(products = [], categoryName = "") {
   let emiCount = 0;
   const discountCounts = { 10: 0, 20: 0, 30: 0, 50: 0 };
 
-  const allowedKeys = getAllowedAttributeKeysForCategory(categoryName);
+  const allowedKeys = getAllowedAttributeKeysForCategory(categoryName, storeTypeId);
 
   for (const p of products) {
     const price = Number(p.sellingPrice || 0);
@@ -433,6 +457,7 @@ export function computeFilterFacets(products = [], categoryName = "") {
 export function countActiveFilters(filterState = EMPTY_FILTER_STATE) {
   let count = 0;
   if (filterState.categoryId) count++;
+  if (filterState.branchId) count++;
   count += (filterState.brands || []).length;
   if (filterState.minPrice !== "" && filterState.minPrice !== null) count++;
   if (filterState.maxPrice !== "" && filterState.maxPrice !== null) count++;
@@ -455,6 +480,7 @@ export function serializeFiltersToSearchParams(filterState, existingParams = nul
   for (const key of Array.from(params.keys())) {
     if (
       key === "brand" ||
+      key === "branchFilter" ||
       key === "minPrice" ||
       key === "maxPrice" ||
       key === "minDiscount" ||
@@ -472,6 +498,7 @@ export function serializeFiltersToSearchParams(filterState, existingParams = nul
   }
 
   if (filterState.categoryId) params.set("category", filterState.categoryId);
+  if (filterState.branchId) params.set("branchFilter", filterState.branchId);
   if (filterState.brands?.length) params.set("brand", filterState.brands.join(","));
   if (filterState.minPrice !== "" && filterState.minPrice !== null) {
     params.set("minPrice", String(filterState.minPrice));
@@ -511,6 +538,7 @@ export function parseFiltersFromSearchParams(searchParams, defaultCategoryId = "
   const brandRaw = get("brand");
   return {
     categoryId: get("category") || defaultCategoryId || "",
+    branchId: get("branchFilter") || "",
     brands: brandRaw ? brandRaw.split(",").map((s) => s.trim()).filter(Boolean) : [],
     minPrice: get("minPrice"),
     maxPrice: get("maxPrice"),

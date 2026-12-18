@@ -25,6 +25,16 @@ export function isValidGstin(value) {
 }
 
 const BUSINESS_TYPES = [
+  "Mobile & Electronics",
+  "Pharmacy & Medical",
+  "Grocery & Supermarket",
+  "Fashion & Clothing",
+  "Footwear",
+  "Beauty & Cosmetics",
+  "Furniture & Home Appliances",
+  "Hardware & Electricals",
+  "Jewellery",
+  "General Retail",
   "Grocery Store",
   "Supermarket",
   "Clothing & Fashion",

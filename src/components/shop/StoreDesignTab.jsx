@@ -18,12 +18,14 @@ import {
   IMAGE_RATIO_OPTIONS,
   mergeStoreDesign,
   RADIUS_OPTIONS,
+  resolveCanonicalThemeId,
   STORE_THEME_PRESETS,
 } from "@/lib/business-theme/config";
 import {
   getStorefrontComponentClasses,
   resolveStorefrontCssVars,
 } from "@/lib/business-theme/resolve";
+import { getStoreTypeTemplate } from "@/lib/shop/store-types";
 
 const VIEWPORT_OPTIONS = [
   { id: "desktop", label: "Desktop", widthClass: "w-full" },
@@ -32,7 +34,7 @@ const VIEWPORT_OPTIONS = [
 ];
 
 const DESIGN_SECTIONS = [
-  { id: "theme", label: "Theme & Colors" },
+  { id: "theme", label: "Storefront Design" },
   { id: "typography", label: "Typography" },
   { id: "headerFooter", label: "Header & Footer" },
   { id: "sections", label: "Homepage Sections" },
@@ -349,6 +351,40 @@ export default function StoreDesignTab({
           <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
             {activeSection === "theme" ? (
               <div className="space-y-5">
+                {(() => {
+                  const storeTpl = getStoreTypeTemplate(business?.businessType);
+                  return (
+                    <div className="rounded-xl border border-border bg-surface-muted/70 p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold uppercase tracking-wider text-ink-muted">
+                            Active Industry Storefront
+                          </span>
+                          <div className="mt-0.5 flex items-center gap-2">
+                            <strong className="text-sm text-ink">{storeTpl.label}</strong>
+                            <Badge tone="neutral">All Branches</Badge>
+                          </div>
+                        </div>
+                        {canManage && design.themeId !== storeTpl.defaultThemeId ? (
+                          <button
+                            type="button"
+                            onClick={() => applyPreset(storeTpl.defaultThemeId)}
+                            className="rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand-600 hover:text-brand-600"
+                          >
+                            Apply Recommended Theme
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className="mt-1.5 text-ink-muted">
+                        {storeTpl.description} Configured at business level under{" "}
+                        <Link href="/dashboard/business" className="font-semibold text-brand-600 hover:underline">
+                          Business Profile
+                        </Link>
+                        —shared consistently across every branch.
+                      </p>
+                    </div>
+                  );
+                })()}
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -467,48 +503,40 @@ export default function StoreDesignTab({
                   </div>
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="block text-xs font-semibold text-ink-muted">Primary Colour</span>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <input
-                        type="color"
-                        disabled={!canManage}
-                        value={/^#[0-9a-fA-F]{6}$/.test(design.primaryColor) ? design.primaryColor : "#0b4fff"}
-                        onChange={(e) => setDesign((p) => ({ ...p, primaryColor: e.target.value }))}
-                        className="h-9 w-11 cursor-pointer rounded-lg border border-border bg-background p-0.5"
-                      />
-                      <input
-                        type="text"
-                        disabled={!canManage}
-                        value={design.primaryColor}
-                        onChange={(e) => setDesign((p) => ({ ...p, primaryColor: e.target.value }))}
-                        className={`w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.primaryColor))}`}
-                      />
+                <div className="rounded-xl border border-border bg-surface-muted/50 p-3.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-ink">Consistent 2027 Storefront Design System</span>
+                      <p className="mt-0.5 text-ink-muted">
+                        Storefronts follow your chosen industry architecture and curated palette tokens automatically for accessible contrast—no manual color pickers needed.
+                      </p>
                     </div>
-                    <InlineFieldError id="err-primaryColor" error={fieldErrors.primaryColor} />
-                  </label>
-
-                  <label className="block">
-                    <span className="block text-xs font-semibold text-ink-muted">Secondary Colour</span>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <input
-                        type="color"
-                        disabled={!canManage}
-                        value={/^#[0-9a-fA-F]{6}$/.test(design.secondaryColor) ? design.secondaryColor : "#232323"}
-                        onChange={(e) => setDesign((p) => ({ ...p, secondaryColor: e.target.value }))}
-                        className="h-9 w-11 cursor-pointer rounded-lg border border-border bg-background p-0.5"
-                      />
-                      <input
-                        type="text"
-                        disabled={!canManage}
-                        value={design.secondaryColor}
-                        onChange={(e) => setDesign((p) => ({ ...p, secondaryColor: e.target.value }))}
-                        className={`w-full rounded-xl border border-border bg-background px-3 py-2 font-mono text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.secondaryColor))}`}
-                      />
-                    </div>
-                    <InlineFieldError id="err-secondaryColor" error={fieldErrors.secondaryColor} />
-                  </label>
+                    {onNavigateTab ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab("banners")}
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand-600 hover:text-brand-600"
+                        >
+                          Manage Banners →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab("categories")}
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand-600 hover:text-brand-600"
+                        >
+                          Category Visibility →
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigateTab("settings")}
+                          className="rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-brand-600 hover:text-brand-600"
+                        >
+                          Store Info →
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             ) : null}
@@ -1347,7 +1375,7 @@ export default function StoreDesignTab({
 
           <div className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface-muted/50 p-4">
             <div
-              data-theme={design.themeId || "classic"}
+              data-theme={resolveCanonicalThemeId(design.themeId, "nexora")}
               style={{
                 ...previewVars,
                 backgroundColor: previewVars["--vv-store-bg"],

@@ -7,7 +7,7 @@ import { ATTRIBUTE_LABELS, extractProductAttributes } from "@/lib/shop/filters";
 import { Photo } from "./RetailContext";
 import { discount } from "./RetailProduct";
 
-export function ProductComparisonBar({ items = [], onOpenCompare, onRemove, onClear }) {
+export function ProductComparisonBar({ items = [], compareHref = "", onOpenCompare, onRemove, onClear }) {
   if (!items.length) return null;
 
   return (
@@ -47,14 +47,23 @@ export function ProductComparisonBar({ items = [], onOpenCompare, onRemove, onCl
           >
             Clear
           </button>
-          <button
-            type="button"
-            disabled={items.length < 2}
-            onClick={onOpenCompare}
-            className="rounded-control bg-primary px-4 py-1.5 text-xs font-semibold text-on-primary shadow-card transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Compare now
-          </button>
+          {compareHref ? (
+            <Link
+              href={compareHref}
+              className="rounded-control bg-primary px-4 py-1.5 text-xs font-semibold text-on-primary shadow-card transition hover:bg-primary-hover"
+            >
+              Compare ({items.length})
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled={items.length < 2}
+              onClick={onOpenCompare}
+              className="rounded-control bg-primary px-4 py-1.5 text-xs font-semibold text-on-primary shadow-card transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Compare now
+            </button>
+          )}
         </div>
       </div>
     </div>

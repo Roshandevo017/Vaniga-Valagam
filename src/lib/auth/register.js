@@ -7,11 +7,23 @@ import {
 } from "./config";
 import { resolveAuthContextByUid } from "./store";
 import { getAdminAuth } from "@/lib/firebase/admin";
+import { signInWithFirebasePassword } from "@/lib/firebase/authRest";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { getEmailConfig } from "@/lib/email/config";
 import { sendTransactionalEmail } from "@/lib/email/service";
+import { dispatchFirebaseVerificationEmail } from "@/lib/auth/verification";
 
 export const ALLOWED_BUSINESS_TYPES = [
+  "Mobile & Electronics",
+  "Pharmacy & Medical",
+  "Grocery & Supermarket",
+  "Fashion & Clothing",
+  "Footwear",
+  "Beauty & Cosmetics",
+  "Furniture & Home Appliances",
+  "Hardware & Electricals",
+  "Jewellery",
+  "General Retail",
   "Grocery Store",
   "Supermarket",
   "Clothing & Fashion",
@@ -482,11 +494,20 @@ export async function registerBusinessAndOwner(input) {
     };
   }
 
-  // 5. Generate email verification link when supported (non-blocking).
+  // 5. Dispatch Firebase email verification (non-blocking).
   let verificationEmailQueued = false;
   try {
-    await adminAuth.generateEmailVerificationLink(input.ownerEmail);
-    verificationEmailQueued = true;
+    const signInRes = await signInWithFirebasePassword(input.ownerEmail, input.password).catch(() => null);
+    const idToken = signInRes?.ok ? signInRes.data?.idToken : null;
+    const appUrl = String(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:8080").replace(/\/+$/, "");
+    const verifyRes = await dispatchFirebaseVerificationEmail({
+      email: input.ownerEmail,
+      idToken,
+      fullName: input.ownerFullName,
+      storeName: input.businessName,
+      continueUrl: `${appUrl}/login`,
+    });
+    verificationEmailQueued = Boolean(verifyRes?.sent);
   } catch {
     verificationEmailQueued = false;
   }
@@ -509,19 +530,27 @@ export async function registerBusinessAndOwner(input) {
     }).catch(() => null);
   }
 
-  const context = await resolveAuthContextByUid(createdAuthUser.uid, businessId);
-  if (!context.ok) {
-    return {
-      ok: false,
-      status: 500,
-      code: "CONTEXT_RESOLUTION_FAILED",
-      message: "Registered successfully, but failed to initialize session context.",
-    };
-  }
-
   return {
     ok: true,
-    context,
+    requiresEmailVerification: true,
+    business: {
+      id: businessId,
+      name: input.businessName,
+      slug: input.businessSlug,
+    },
+    activeBranch: {
+      id: branchId,
+      code: input.branchCode,
+      name: input.branchName,
+    },
+    user: {
+      id: userId,
+      authUid: createdAuthUser.uid,
+      fullName: input.ownerFullName,
+      email: input.ownerEmail,
+      phone: input.ownerPhone,
+      role: "BUSINESS_OWNER",
+    },
     branchId,
     subscription: {
       planCode: input.planCode,

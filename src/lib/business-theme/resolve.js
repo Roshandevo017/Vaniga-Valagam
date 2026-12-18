@@ -2,6 +2,7 @@ import {
   DEFAULT_STORE_DESIGN,
   FONT_FAMILY_OPTIONS,
   mergeStoreDesign,
+  resolveCanonicalThemeId,
   STORE_THEME_PRESETS,
 } from "./config.js";
 
@@ -18,59 +19,59 @@ const CARD_RADIUS_MAP = {
 };
 
 const THEME_PALETTES = {
-  minimal: {
-    bg: "#faf8f3",
+  aurelia: {
+    bg: "#faf7f0",
     surface: "#ffffff",
-    surfaceAlt: "#ede6db",
-    ink: "#242421",
-    inkMuted: "#6f685c",
-    border: "#e3dccf",
-    borderStrong: "#cfc5b4",
-    accentSoft: "#f3ece1",
+    surfaceAlt: "#efe9dc",
+    ink: "#1e1d1b",
+    inkMuted: "#787166",
+    border: "#e4ddd0",
+    borderStrong: "#cfc3ae",
+    accentSoft: "#f5efe3",
     displayFont: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
   },
-  classic: {
-    bg: "#f6f7f4",
+  nexora: {
+    bg: "#f5f7fa",
     surface: "#ffffff",
-    surfaceAlt: "#e4ede3",
-    ink: "#17241e",
-    inkMuted: "#5e6a63",
-    border: "#dfe5dd",
-    borderStrong: "#c5d0c4",
-    accentSoft: "#e4ede3",
+    surfaceAlt: "#e8eef7",
+    ink: "#121826",
+    inkMuted: "#5c667a",
+    border: "#dde3ed",
+    borderStrong: "#c2ccdc",
+    accentSoft: "#eaf0fb",
     displayFont: "var(--font-manrope), 'Plus Jakarta Sans Variable', system-ui, sans-serif",
   },
-  boutique: {
-    bg: "#faf8f5",
+  velora: {
+    bg: "#faf7f4",
     surface: "#ffffff",
-    surfaceAlt: "#e8d8d2",
-    ink: "#282526",
-    inkMuted: "#6f6566",
-    border: "#e4dcd6",
-    borderStrong: "#d0c4bc",
-    accentSoft: "#f4e9e5",
+    surfaceAlt: "#efe3dc",
+    ink: "#241f21",
+    inkMuted: "#736669",
+    border: "#e8ded8",
+    borderStrong: "#d4c3ba",
+    accentSoft: "#f5ebe5",
     displayFont: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
   },
-  modern: {
-    bg: "#f4f6f5",
+  techvant: {
+    bg: "#f3f6f8",
     surface: "#ffffff",
-    surfaceAlt: "#dce7e1",
-    ink: "#202925",
-    inkMuted: "#55625c",
-    border: "#d8e1dc",
-    borderStrong: "#bcc9c2",
-    accentSoft: "#e4eee9",
+    surfaceAlt: "#dff0ee",
+    ink: "#161e24",
+    inkMuted: "#54616b",
+    border: "#d8e2e6",
+    borderStrong: "#bccbd1",
+    accentSoft: "#e6f4f2",
     displayFont: "var(--font-manrope), var(--font-geist), system-ui, sans-serif",
   },
-  vibrant: {
-    bg: "#fff8ee",
+  popmart: {
+    bg: "#fff9f2",
     surface: "#ffffff",
-    surfaceAlt: "#f3d8c7",
-    ink: "#292923",
-    inkMuted: "#6b6558",
-    border: "#ecdcc8",
-    borderStrong: "#dcc2a6",
-    accentSoft: "#fbeee3",
+    surfaceAlt: "#fce5d8",
+    ink: "#1f1d2b",
+    inkMuted: "#66606d",
+    border: "#f0dfd2",
+    borderStrong: "#e0c4ae",
+    accentSoft: "#fdf0e7",
     displayFont: "var(--font-manrope), 'Plus Jakarta Sans Variable', system-ui, sans-serif",
   },
 };
@@ -87,14 +88,25 @@ const BODY_SIZE_PX = {
   lg: "15.5px",
 };
 
+function getReadableTextOnColor(hexColor) {
+  const hex = String(hexColor || "").trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return "#ffffff";
+  const r = parseInt(hex.slice(0, 2), 16) / 255;
+  const g = parseInt(hex.slice(2, 4), 16) / 255;
+  const b = parseInt(hex.slice(4, 6), 16) / 255;
+  const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance > 0.45 ? "#111827" : "#ffffff";
+}
+
 /**
- * Produces scoped CSS custom properties for a business storefront container (.vv-store).
+ * Produces scoped CSS custom properties for a business storefront container (.vv-store / .discover).
  * Never mutates :root or unrelated dashboard/admin themes.
  */
 export function resolveStorefrontCssVars(rawDesign) {
   const design = mergeStoreDesign(DEFAULT_STORE_DESIGN, rawDesign);
-  const preset = STORE_THEME_PRESETS[design.themeId] || STORE_THEME_PRESETS.classic;
-  const palette = THEME_PALETTES[design.themeId] || THEME_PALETTES.classic;
+  const preset = STORE_THEME_PRESETS[design.themeId] || STORE_THEME_PRESETS.nexora;
+  const palette = THEME_PALETTES[design.themeId] || THEME_PALETTES.nexora;
   const fontEntry =
     FONT_FAMILY_OPTIONS.find((f) => f.id === design.typography.fontFamily) ||
     FONT_FAMILY_OPTIONS[0];
@@ -110,16 +122,42 @@ export function resolveStorefrontCssVars(rawDesign) {
       ? FONT_FAMILY_OPTIONS.find((f) => f.id === "serif")?.css || palette.displayFont
       : design.typography.fontFamily === "mono"
         ? FONT_FAMILY_OPTIONS.find((f) => f.id === "mono")?.css || palette.displayFont
-        : palette.displayFont;
+        : design.typography.fontFamily === "sans" || design.typography.fontFamily === "inter"
+          ? fontEntry.css
+          : palette.displayFont;
+
+  const primaryContrastText = getReadableTextOnColor(primary);
+  const secondaryContrastText = getReadableTextOnColor(secondary);
+  const cardBg =
+    design.productCard.cardStyle === "flat"
+      ? palette.surfaceAlt
+      : palette.surface;
+  const buttonBg =
+    design.components.buttonStyle === "outline"
+      ? "transparent"
+      : design.components.buttonStyle === "soft"
+        ? `${primary}1c`
+        : primary;
+  const buttonText =
+    design.components.buttonStyle === "solid" ? primaryContrastText : primary;
 
   return {
     "--blue": primary,
     "--color-primary": primary,
+    "--color-on-primary": primaryContrastText,
     "--color-accent": primary,
     "--color-brand-500": primary,
     "--color-brand-600": primary,
     "--color-brand-700": secondary,
     "--color-primary-hover": secondary,
+    "--color-background": palette.bg,
+    "--color-surface": palette.surface,
+    "--color-surface-muted": palette.surfaceAlt,
+    "--color-ink": palette.ink,
+    "--color-ink-muted": palette.inkMuted,
+    "--color-border": palette.border,
+    "--color-border-strong": palette.borderStrong,
+    "--color-control-border": palette.borderStrong,
     "--vv-store-secondary": secondary,
     "--vv-store-bg": palette.bg,
     "--vv-store-surface": palette.surface,
@@ -131,6 +169,26 @@ export function resolveStorefrontCssVars(rawDesign) {
     "--vv-store-accent-soft": palette.accentSoft,
     "--vv-heading-scale": headingScale,
     "--vv-body-size": bodySize,
+    "--store-primary": primary,
+    "--store-primary-text": primaryContrastText,
+    "--store-secondary": secondary,
+    "--store-secondary-text": secondaryContrastText,
+    "--store-accent": primary,
+    "--store-background": palette.bg,
+    "--store-surface": palette.surface,
+    "--store-surface-alt": palette.surfaceAlt,
+    "--store-card": cardBg,
+    "--store-heading": palette.ink,
+    "--store-text": palette.ink,
+    "--store-muted": palette.inkMuted,
+    "--store-border": palette.border,
+    "--store-border-strong": palette.borderStrong,
+    "--store-button": buttonBg,
+    "--store-button-text": buttonText,
+    "--store-radius": cardRadius,
+    "--store-button-radius": btnRadius,
+    "--store-font-heading": displayFont,
+    "--store-font-body": fontEntry.css,
     "--sans": fontEntry.css,
     "--font-sans": fontEntry.css,
     "--font-display": displayFont,
@@ -142,8 +200,8 @@ export function resolveStorefrontCssVars(rawDesign) {
 }
 
 const THEME_LAYOUT_PROFILES = {
-  minimal: {
-    id: "minimal",
+  aurelia: {
+    id: "aurelia",
     headerVariant: "minimal",
     heroStyle: "editorial",
     categoryStyle: "strip",
@@ -156,8 +214,8 @@ const THEME_LAYOUT_PROFILES = {
     showSpecPills: false,
     showColorSwatches: true,
   },
-  classic: {
-    id: "classic",
+  nexora: {
+    id: "nexora",
     headerVariant: "marketplace",
     heroStyle: "promotional",
     categoryStyle: "discovery-grid",
@@ -170,8 +228,8 @@ const THEME_LAYOUT_PROFILES = {
     showSpecPills: true,
     showColorSwatches: false,
   },
-  boutique: {
-    id: "boutique",
+  velora: {
+    id: "velora",
     headerVariant: "centered-editorial",
     heroStyle: "magazine",
     categoryStyle: "lookbook-portrait",
@@ -184,8 +242,8 @@ const THEME_LAYOUT_PROFILES = {
     showSpecPills: false,
     showColorSwatches: true,
   },
-  modern: {
-    id: "modern",
+  techvant: {
+    id: "techvant",
     headerVariant: "structured-tech",
     heroStyle: "product-led",
     categoryStyle: "structured-tiles",
@@ -198,8 +256,8 @@ const THEME_LAYOUT_PROFILES = {
     showSpecPills: true,
     showColorSwatches: true,
   },
-  vibrant: {
-    id: "vibrant",
+  popmart: {
+    id: "popmart",
     headerVariant: "expressive",
     heroStyle: "bold-campaign",
     categoryStyle: "dynamic-blocks",
@@ -214,8 +272,9 @@ const THEME_LAYOUT_PROFILES = {
   },
 };
 
-export function getThemeLayoutProfile(themeId = "classic") {
-  return THEME_LAYOUT_PROFILES[themeId] || THEME_LAYOUT_PROFILES.classic;
+export function getThemeLayoutProfile(themeId = "nexora") {
+  const canonical = resolveCanonicalThemeId(themeId, "nexora");
+  return THEME_LAYOUT_PROFILES[canonical] || THEME_LAYOUT_PROFILES.nexora;
 }
 
 export function getStorefrontComponentClasses(rawDesign) {
