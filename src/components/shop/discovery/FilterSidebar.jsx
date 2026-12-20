@@ -43,9 +43,12 @@ export const INDUSTRY_FILTER_PRIORITY = {
     "weight",
     "quantity",
     "packSize",
+    "shelfLife",
+    "freshness",
     "dietaryType",
     "organic",
     "storageType",
+    "origin",
   ],
   fashion_clothing: [
     "size",
@@ -132,6 +135,9 @@ const LABEL_OVERRIDES = {
   dosageForm: "Product Form",
   dietaryType: "Dietary Type",
   organic: "Organic",
+  shelfLife: "Shelf Life",
+  freshness: "Freshness",
+  origin: "Farm Origin",
   footwearType: "Footwear Type",
   ingredients: "Key Ingredients",
   shoeSize: "Size",
@@ -217,7 +223,6 @@ function FilterControlsBody({
     return list;
   }, [priorityList, options]);
 
-  const stockCount = filters.stock ? 1 : 0;
   const priceCount = (filters.min ? 1 : 0) + (filters.max ? 1 : 0);
 
   return (
@@ -237,36 +242,6 @@ function FilterControlsBody({
           ) : null}
         </div>
       ) : null}
-
-      <FilterGroupAccordion
-        id="availability"
-        title="Availability"
-        count={stockCount}
-        defaultOpen
-      >
-        <div className="vv-fg-radios">
-          {[
-            { value: "", label: "All products" },
-            { value: "any", label: "In stock at a branch" },
-            ...(coords
-              ? [5, 10, 25, 50].map((km) => ({
-                  value: String(km),
-                  label: `Within ${km} km straight-line`,
-                }))
-              : []),
-          ].map((opt) => (
-            <label key={opt.value || "all"} className="vv-fg-check">
-              <input
-                type="radio"
-                name={`stock-${showClearTop ? "desktop" : "mobile"}`}
-                checked={(filters.stock || "") === opt.value}
-                onChange={() => onSetSingle("stock", opt.value)}
-              />
-              <span>{opt.label}</span>
-            </label>
-          ))}
-        </div>
-      </FilterGroupAccordion>
 
       <FilterGroupAccordion
         id="price"

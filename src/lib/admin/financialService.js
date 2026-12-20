@@ -1,0 +1,885 @@
+import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import { recordPlatformAudit } from "@/lib/admin/service";
+import {
+  calculateBillingSummary,
+  getPlatformGstConfig,
+  isSimulatedPaymentProvider,
+} from "@/lib/admin/billing";
+import {
+  getPlatformConfigRecord,
+  upsertPlatformConfigRecord,
+} from "@/lib/admin/platformConfigStore";
+import { formatPlanName } from "@/lib/subscription/formatPlanName";
+import { isValidUuid } from "@/lib/branch/service";
+
+const Q_FINANCIAL_BASE = `
+  query GetFinancialBaseData {
+    subscriptionPayments {
+      id
+      businessId
+      subscriptionId
+      actorUserId
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      business { id name email city state taxIdentifier }
+    }
+    businessSubscriptions {
+      id
+      businessId
+      planCode
+      billingCycle
+      status
+      startsAt
+      endsAt
+      trialEndsAt
+      cancelledAt
+      createdAt
+      business { id name }
+    }
+    billingInvoices {
+      id
+      paymentId
+      businessId
+      invoiceNumber
+      documentType
+      planCode
+      subtotalAmount
+      taxRate
+      taxAmount
+      totalAmount
+      currency
+      buyerName
+      buyerGstin
+      issuedAt
+    }
+    subscriptionRefunds {
+      id
+      paymentId
+      businessId
+      requestedByUserId
+      approvedByUserId
+      refundAmount
+      currency
+      reason
+      status
+      gatewayProvider
+      gatewayRefundId
+      gatewayResponseNote
+      processedAt
+      createdAt
+      updatedAt
+      business { id name email }
+      payment { id amount provider providerPaymentId providerOrderId planCode status currency }
+      requestedBy { id fullName email }
+      approvedBy { id fullName email }
+    }
+  }
+`;
+
+function filterByDate(rows, dateGetter, fromDate, toDate) {
+  const fromMs = fromDate ? new Date(`${fromDate}T00:00:00.000Z`).getTime() : null;
+  const toMs = toDate ? new Date(`${toDate}T23:59:59.999Z`).getTime() : null;
+  return (rows || []).filter((row) => {
+    const val = dateGetter(row);
+    if (!val) return fromMs === null && toMs === null;
+    const ms = new Date(val).getTime();
+    if (Number.isNaN(ms)) return false;
+    if (fromMs !== null && ms < fromMs) return false;
+    if (toMs !== null && ms > toMs) return false;
+    return true;
+  });
+}
+
+function getBucketKey(iso, granularity) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Unknown";
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  if (granularity === "yearly") return String(y);
+  if (granularity === "quarterly") return `${y}-Q${Math.floor(m / 3) + 1}`;
+  return `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+// ---------------------------------------------------------------------------
+// 1. Revenue Analytics
+// ---------------------------------------------------------------------------
+
+export async function getRevenueAnalytics({
+  fromDate = "",
+  toDate = "",
+  granularity = "monthly",
+} = {}) {
+  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const payments = data?.subscriptionPayments || [];
+  const subscriptions = data?.businessSubscriptions || [];
+  const refunds = data?.subscriptionRefunds || [];
+
+  const summary = calculateBillingSummary(payments, { fromDate, toDate });
+  const deduped = summary.deduplicatedPayments;
+  const gran = ["monthly", "quarterly", "yearly"].includes(granularity) ? granularity : "monthly";
+
+  const trendMap = new Map();
+  const planMap = new Map();
+
+  for (const p of deduped) {
+    const status = String(p.status || "").toUpperCase();
+    const isRealVerified = status === "VERIFIED" && !isSimulatedPaymentProvider(p.provider);
+    const amount = Number(p.amount || 0);
+    const dt = p.verifiedAt || p.createdAt;
+    const bucket = getBucketKey(dt, gran);
+
+    if (!trendMap.has(bucket)) {
+      trendMap.set(bucket, { period: bucket, collectedRevenue: 0, pendingAmount: 0, failedAmount: 0, transactions: 0 });
+    }
+    const tb = trendMap.get(bucket);
+    tb.transactions += 1;
+    if (isRealVerified) tb.collectedRevenue = Number((tb.collectedRevenue + amount).toFixed(2));
+    else if (status === "PENDING") tb.pendingAmount = Number((tb.pendingAmount + amount).toFixed(2));
+    else if (status === "FAILED") tb.failedAmount = Number((tb.failedAmount + amount).toFixed(2));
+
+    const planKey = String(p.planCode || "UNKNOWN").toUpperCase();
+    if (!planMap.has(planKey)) {
+      planMap.set(planKey, {
+        planCode: planKey,
+        planName: formatPlanName(planKey),
+        revenue: 0,
+        verifiedCount: 0,
+        pendingAmount: 0,
+        failedCount: 0,
+      });
+    }
+    const pb = planMap.get(planKey);
+    if (isRealVerified) {
+      pb.revenue = Number((pb.revenue + amount).toFixed(2));
+      pb.verifiedCount += 1;
+    } else if (status === "PENDING") {
+      pb.pendingAmount = Number((pb.pendingAmount + amount).toFixed(2));
+    } else if (status === "FAILED") {
+      pb.failedCount += 1;
+    }
+  }
+
+  const activeSubscriptions = subscriptions.filter(
+    (s) => String(s.status || "").toUpperCase() === "ACTIVE"
+  ).length;
+  const trialSubscriptions = subscriptions.filter(
+    (s) => String(s.status || "").toUpperCase() === "TRIAL"
+  ).length;
+
+  const processedRefunds = filterByDate(
+    refunds.filter((r) => String(r.status || "").toUpperCase() === "PROCESSED"),
+    (r) => r.processedAt || r.createdAt,
+    fromDate,
+    toDate
+  );
+  const refundedTotal = Number(
+    processedRefunds.reduce((acc, r) => acc + Number(r.refundAmount || 0), 0).toFixed(2)
+  );
+
+  return {
+    summary: {
+      totalSaasRevenue: summary.totalVerifiedRevenue,
+      collectedRevenue: Number(Math.max(0, summary.totalVerifiedRevenue - refundedTotal).toFixed(2)),
+      pendingPayments: summary.pendingAmount,
+      pendingCount: summary.pendingCount,
+      failedPaymentsAmount: summary.failedAmount,
+      failedCount: summary.failedCount,
+      simulatedAmount: summary.simulatedAmount,
+      simulatedCount: summary.simulatedCount,
+      refundedTotal,
+      activeSubscriptions,
+      trialSubscriptions,
+      currency: summary.currency,
+      totalTransactions: summary.totalTransactions,
+    },
+    granularity: gran,
+    trends: Array.from(trendMap.values()).sort((a, b) => a.period.localeCompare(b.period)),
+    revenueByPlan: Array.from(planMap.values()).sort((a, b) => b.revenue - a.revenue),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 2. Payment Transactions
+// ---------------------------------------------------------------------------
+
+export async function listPaymentTransactions({
+  search = "",
+  status = "ALL",
+  method = "ALL",
+  fromDate = "",
+  toDate = "",
+  page = 1,
+  pageSize = 20,
+} = {}) {
+  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const payments = data?.subscriptionPayments || [];
+  const invoices = data?.billingInvoices || [];
+  const refunds = data?.subscriptionRefunds || [];
+
+  const invByPayment = new Map(invoices.map((i) => [i.paymentId, i]));
+  const refundsByPayment = new Map();
+  for (const r of refunds) {
+    if (!refundsByPayment.has(r.paymentId)) refundsByPayment.set(r.paymentId, []);
+    refundsByPayment.get(r.paymentId).push(r);
+  }
+
+  const summary = calculateBillingSummary(payments, { fromDate, toDate });
+  const methods = new Set();
+
+  let rows = summary.deduplicatedPayments.map((p) => {
+    const provider = String(p.provider || "UNKNOWN").toUpperCase();
+    methods.add(provider);
+    const inv = invByPayment.get(p.id) || null;
+    const pRefunds = refundsByPayment.get(p.id) || [];
+    const refundedAmount = pRefunds
+      .filter((r) => String(r.status || "").toUpperCase() === "PROCESSED")
+      .reduce((acc, r) => acc + Number(r.refundAmount || 0), 0);
+
+    return {
+      id: p.id,
+      transactionId: p.providerPaymentId || p.providerOrderId || p.id,
+      providerOrderId: p.providerOrderId || null,
+      providerPaymentId: p.providerPaymentId || null,
+      businessId: p.businessId,
+      businessName: p.business?.name || "Unknown Business",
+      businessEmail: p.business?.email || "-",
+      planCode: p.planCode,
+      planLabel: formatPlanName(p.planCode),
+      billingCycle: p.billingCycle,
+      amount: Number(p.amount || 0),
+      currency: p.currency || summary.currency,
+      paymentMethod: provider,
+      isSimulated: isSimulatedPaymentProvider(provider),
+      status: String(p.status || "").toUpperCase(),
+      date: p.verifiedAt || p.createdAt,
+      createdAt: p.createdAt,
+      verifiedAt: p.verifiedAt,
+      invoiceNumber: inv?.invoiceNumber || null,
+      invoiceTaxAmount: inv?.taxAmount ?? null,
+      refundedAmount: Number(refundedAmount.toFixed(2)),
+      refundHistory: pRefunds,
+    };
+  });
+
+  if (status && status !== "ALL") {
+    const st = String(status).toUpperCase();
+    if (st === "SUCCESSFUL" || st === "VERIFIED") {
+      rows = rows.filter((r) => r.status === "VERIFIED");
+    } else {
+      rows = rows.filter((r) => r.status === st);
+    }
+  }
+  if (method && method !== "ALL") {
+    rows = rows.filter((r) => r.paymentMethod === String(method).toUpperCase());
+  }
+  if (search.trim()) {
+    const q = search.trim().toLowerCase();
+    rows = rows.filter((r) =>
+      [r.id, r.transactionId, r.businessName, r.businessEmail, r.invoiceNumber, r.planLabel]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+
+  rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeSize = Math.min(100, Math.max(1, Number(pageSize) || 20));
+  const start = (safePage - 1) * safeSize;
+
+  return {
+    transactions: rows.slice(start, start + safeSize),
+    total: rows.length,
+    page: safePage,
+    pageSize: safeSize,
+    methods: Array.from(methods).sort(),
+    summary: {
+      totalVerifiedRevenue: summary.totalVerifiedRevenue,
+      verifiedCount: summary.verifiedCount,
+      pendingCount: summary.pendingCount,
+      failedCount: summary.failedCount,
+      refundedCount: summary.refundedCount,
+      simulatedCount: summary.simulatedCount,
+      currency: summary.currency,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Payment Gateway Management (Never expose secrets!)
+// ---------------------------------------------------------------------------
+
+function getDetectedGatewayCatalog() {
+  const mockEnabledEnv = String(process.env.ENABLE_MOCK_PAYMENTS || "").toLowerCase() === "true";
+  const rzpConfigured = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
+
+  return [
+    {
+      id: "RAZORPAY",
+      name: "Razorpay",
+      mode: process.env.RAZORPAY_KEY_ID?.startsWith("rzp_live_") ? "LIVE" : "TEST",
+      envConfigured: rzpConfigured,
+      requiredEnvKeys: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
+      supportsRefunds: rzpConfigured,
+      description: "Indian UPI, cards, netbanking, and wallet gateway via server-side env keys.",
+    },
+    {
+      id: "STRIPE",
+      name: "Stripe",
+      mode: process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ? "LIVE" : "TEST",
+      envConfigured: stripeConfigured,
+      requiredEnvKeys: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
+      supportsRefunds: stripeConfigured,
+      description: "International card billing and recurring subscriptions via server-side env keys.",
+    },
+    {
+      id: "MOCK_SANDBOX",
+      name: "Development Mock Sandbox",
+      mode: "SANDBOX",
+      envConfigured: mockEnabledEnv,
+      requiredEnvKeys: ["ENABLE_MOCK_PAYMENTS"],
+      supportsRefunds: false,
+      description: "Development-only simulated gateway. Never counted as real SaaS revenue.",
+    },
+  ];
+}
+
+export async function listPaymentGateways() {
+  const cfg = await getPlatformConfigRecord("PAYMENT_GATEWAYS", { overrides: {} });
+  const overrides = cfg.value?.overrides || {};
+  const catalog = getDetectedGatewayCatalog();
+
+  const gateways = catalog.map((gw) => {
+    const ov = overrides[gw.id] || {};
+    const isActive = typeof ov.isActive === "boolean" ? ov.isActive : gw.envConfigured;
+    return {
+      ...gw,
+      isActive,
+      displayLabel: ov.displayLabel || gw.name,
+      webhookNote: ov.webhookNote || "",
+      connectionStatus: gw.envConfigured
+        ? isActive
+          ? "CONNECTED"
+          : "DISABLED_BY_ADMIN"
+        : "KEYS_NOT_CONFIGURED",
+      updatedAt: ov.updatedAt || cfg.updatedAt,
+    };
+  });
+
+  return {
+    gateways,
+    version: cfg.version || 0,
+    updatedAt: cfg.updatedAt,
+    securityNotice: "API secret keys are read exclusively from server environment variables and are never stored in the database or exposed to the browser.",
+  };
+}
+
+export async function updatePaymentGateway(session, body) {
+  const gatewayId = String(body?.gatewayId || "").trim().toUpperCase();
+  const catalog = getDetectedGatewayCatalog();
+  const match = catalog.find((g) => g.id === gatewayId);
+  if (!match) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Unsupported payment gateway." };
+  }
+
+  // Reject any attempt to pass secret keys through API payload
+  const forbiddenKeys = ["secret", "apiKey", "keySecret", "webhookSecret", "privateKey", "token"];
+  for (const k of Object.keys(body || {})) {
+    if (forbiddenKeys.some((fk) => k.toLowerCase().includes(fk.toLowerCase()))) {
+      return {
+        ok: false,
+        status: 422,
+        code: "SECRETS_FORBIDDEN",
+        message: "Secret keys must be configured in server environment variables, never submitted in API payloads.",
+      };
+    }
+  }
+
+  const nextActive = typeof body?.isActive === "boolean" ? body.isActive : true;
+  if (nextActive && !match.envConfigured) {
+    return {
+      ok: false,
+      status: 422,
+      code: "GATEWAY_NOT_CONFIGURED",
+      message: `${match.name} cannot be activated because required server environment keys (${match.requiredEnvKeys.join(", ")}) are missing.`,
+    };
+  }
+
+  const current = await getPlatformConfigRecord("PAYMENT_GATEWAYS", { overrides: {} });
+  const overrides = { ...(current.value?.overrides || {}) };
+  overrides[gatewayId] = {
+    isActive: nextActive,
+    displayLabel: body?.displayLabel ? String(body.displayLabel).trim().slice(0, 80) : match.name,
+    webhookNote: body?.webhookNote ? String(body.webhookNote).trim().slice(0, 200) : "",
+    updatedAt: new Date().toISOString(),
+  };
+
+  await upsertPlatformConfigRecord({
+    configKey: "PAYMENT_GATEWAYS",
+    category: "FINANCE",
+    value: { overrides },
+    updatedByUserId: session.user.id,
+  });
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: nextActive ? "PAYMENT_GATEWAY_ENABLED" : "PAYMENT_GATEWAY_DISABLED",
+    targetType: "PAYMENT_GATEWAY",
+    summary: `${nextActive ? "Enabled" : "Disabled"} payment gateway ${match.name}`,
+    metadata: { gatewayId, isActive: nextActive },
+  });
+
+  return { ok: true, ...(await listPaymentGateways()) };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Refund Management
+// ---------------------------------------------------------------------------
+
+export async function listRefundManagement({ search = "", status = "ALL" } = {}) {
+  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const refunds = data?.subscriptionRefunds || [];
+  const payments = data?.subscriptionPayments || [];
+
+  const eligiblePayments = payments
+    .filter((p) => String(p.status || "").toUpperCase() === "VERIFIED")
+    .map((p) => ({
+      id: p.id,
+      businessId: p.businessId,
+      businessName: p.business?.name || "Unknown",
+      amount: Number(p.amount || 0),
+      currency: p.currency || "INR",
+      provider: p.provider,
+      isSimulated: isSimulatedPaymentProvider(p.provider),
+      planCode: p.planCode,
+      createdAt: p.verifiedAt || p.createdAt,
+    }));
+
+  let rows = [...refunds].sort((a, b) =>
+    String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  );
+  const counts = {
+    total: rows.length,
+    pending: rows.filter((r) => r.status === "PENDING").length,
+    approved: rows.filter((r) => r.status === "APPROVED").length,
+    processed: rows.filter((r) => r.status === "PROCESSED").length,
+    rejected: rows.filter((r) => r.status === "REJECTED").length,
+    failed: rows.filter((r) => r.status === "FAILED").length,
+  };
+
+  if (status && status !== "ALL") {
+    rows = rows.filter((r) => String(r.status || "").toUpperCase() === String(status).toUpperCase());
+  }
+  if (search.trim()) {
+    const q = search.trim().toLowerCase();
+    rows = rows.filter((r) =>
+      [r.id, r.business?.name, r.reason, r.gatewayRefundId, r.paymentId]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q))
+    );
+  }
+
+  return { refunds: rows, counts, eligiblePayments };
+}
+
+export async function createRefundRequest(session, body) {
+  const paymentId = String(body?.paymentId || "").trim();
+  const refundAmount = Number(body?.refundAmount || 0);
+  const reason = String(body?.reason || "").trim().slice(0, 500);
+
+  if (!isValidUuid(paymentId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid paymentId is required." };
+  }
+  if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Refund amount must be greater than zero." };
+  }
+  if (!reason) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Refund reason is required." };
+  }
+
+  const pData = await executeAdminGraphql(
+    `query GetPaymentForRefund($id: UUID!) {
+      subscriptionPayment(id: $id) { id businessId amount currency provider status }
+      subscriptionRefunds(where: { paymentId: { eq: $id } }) { id refundAmount status }
+    }`,
+    { id: paymentId }
+  );
+  const payment = pData?.subscriptionPayment;
+  if (!payment) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Payment record not found." };
+  }
+  if (String(payment.status || "").toUpperCase() !== "VERIFIED") {
+    return {
+      ok: false,
+      status: 422,
+      code: "PAYMENT_NOT_ELIGIBLE",
+      message: "Only verified payments are eligible for refund requests.",
+    };
+  }
+
+  const existingRefunded = (pData?.subscriptionRefunds || [])
+    .filter((r) => ["PENDING", "APPROVED", "PROCESSED"].includes(String(r.status || "").toUpperCase()))
+    .reduce((acc, r) => acc + Number(r.refundAmount || 0), 0);
+
+  if (existingRefunded + refundAmount > Number(payment.amount || 0) + 0.001) {
+    return {
+      ok: false,
+      status: 422,
+      code: "REFUND_EXCEEDS_PAYMENT",
+      message: `Requested amount exceeds remaining refundable balance (${(Number(payment.amount || 0) - existingRefunded).toFixed(2)}).`,
+    };
+  }
+
+  await executeAdminGraphql(
+    `mutation InsertSubscriptionRefund(
+      $paymentId: UUID!
+      $businessId: UUID!
+      $requestedByUserId: UUID
+      $refundAmount: Float!
+      $currency: String!
+      $reason: String!
+      $status: String!
+      $gatewayProvider: String
+    ) {
+      subscriptionRefund_insert(
+        data: {
+          paymentId: $paymentId
+          businessId: $businessId
+          requestedByUserId: $requestedByUserId
+          refundAmount: $refundAmount
+          currency: $currency
+          reason: $reason
+          status: $status
+          gatewayProvider: $gatewayProvider
+        }
+      )
+    }`,
+    {
+      paymentId,
+      businessId: payment.businessId,
+      requestedByUserId: session.user.id,
+      refundAmount: Number(refundAmount.toFixed(2)),
+      currency: payment.currency || "INR",
+      reason,
+      status: "PENDING",
+      gatewayProvider: payment.provider || null,
+    }
+  );
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "REFUND_REQUEST_CREATED",
+    targetType: "REFUND",
+    targetId: paymentId,
+    reason,
+    summary: `Created refund request of ${payment.currency || "INR"} ${refundAmount.toFixed(2)}`,
+  });
+
+  return { ok: true, ...(await listRefundManagement()) };
+}
+
+export async function reviewRefundRequest(session, refundId, body) {
+  if (!isValidUuid(refundId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid refundId." };
+  }
+  const decision = String(body?.decision || "").trim().toUpperCase();
+  const note = body?.note ? String(body.note).trim().slice(0, 500) : "";
+
+  if (!["APPROVE", "REJECT", "PROCESS"].includes(decision)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Decision must be APPROVE, REJECT, or PROCESS.",
+    };
+  }
+
+  const data = await executeAdminGraphql(
+    `query GetRefundById($id: UUID!) {
+      subscriptionRefund(id: $id) {
+        id paymentId businessId refundAmount currency status gatewayProvider
+      }
+    }`,
+    { id: refundId }
+  );
+  const refund = data?.subscriptionRefund;
+  if (!refund) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Refund request not found." };
+  }
+
+  if (decision === "REJECT") {
+    if (!note) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "A reason is required to reject a refund." };
+    }
+    await executeAdminGraphql(
+      `mutation RejectRefund($id: UUID!, $approvedByUserId: UUID, $note: String, $updatedAt: Timestamp!) {
+        subscriptionRefund_update(
+          id: $id
+          data: { status: "REJECTED", approvedByUserId: $approvedByUserId, gatewayResponseNote: $note, updatedAt: $updatedAt }
+        )
+      }`,
+      { id: refundId, approvedByUserId: session.user.id, note, updatedAt: new Date().toISOString() }
+    );
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "REFUND_REJECTED",
+      targetType: "REFUND",
+      targetId: refundId,
+      reason: note,
+      summary: `Rejected refund request ${refundId.slice(0, 8)}`,
+    });
+    return { ok: true, ...(await listRefundManagement()) };
+  }
+
+  if (decision === "APPROVE") {
+    await executeAdminGraphql(
+      `mutation ApproveRefund($id: UUID!, $approvedByUserId: UUID, $note: String, $updatedAt: Timestamp!) {
+        subscriptionRefund_update(
+          id: $id
+          data: { status: "APPROVED", approvedByUserId: $approvedByUserId, gatewayResponseNote: $note, updatedAt: $updatedAt }
+        )
+      }`,
+      {
+        id: refundId,
+        approvedByUserId: session.user.id,
+        note: note || "Approved by Super Admin — awaiting live payment gateway refund execution.",
+        updatedAt: new Date().toISOString(),
+      }
+    );
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: "REFUND_APPROVED",
+      targetType: "REFUND",
+      targetId: refundId,
+      reason: note || null,
+      summary: `Approved refund request ${refundId.slice(0, 8)}`,
+    });
+    return { ok: true, ...(await listRefundManagement()) };
+  }
+
+  // decision === "PROCESS": Strictly refuse simulated/fake gateway execution!
+  const gwCatalog = getDetectedGatewayCatalog();
+  const matchedGw = gwCatalog.find((g) => g.id === String(refund.gatewayProvider || "").toUpperCase());
+  if (!matchedGw || !matchedGw.supportsRefunds) {
+    return {
+      ok: false,
+      status: 409,
+      code: "GATEWAY_REFUND_UNAVAILABLE",
+      message: `Live refund API is not configured for provider "${refund.gatewayProvider || "UNKNOWN"}". Refunds must only be processed through an active payment gateway integration.`,
+    };
+  }
+
+  return {
+    ok: false,
+    status: 501,
+    code: "GATEWAY_ADAPTER_REQUIRED",
+    message: "No automated refund dispatch adapter is enabled in this runtime. Execute the refund directly in your payment gateway dashboard and record the gateway refund reference.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Tax Management (Preserves historical invoice calculations!)
+// ---------------------------------------------------------------------------
+
+export async function getTaxManagement() {
+  const gstEnv = getPlatformGstConfig();
+  const stored = await getPlatformConfigRecord("TAX_SETTINGS", { rates: [] });
+  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const invoices = (data?.billingInvoices || []).sort((a, b) =>
+    String(b.issuedAt || "").localeCompare(String(a.issuedAt || ""))
+  );
+
+  const rates = Array.isArray(stored.value?.rates) ? stored.value.rates : [];
+  const totalTaxCollected = Number(
+    invoices.reduce((acc, inv) => acc + Number(inv.taxAmount || 0), 0).toFixed(2)
+  );
+
+  return {
+    envGstConfig: gstEnv,
+    rates,
+    invoices: invoices.map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoiceNumber,
+      buyerName: inv.buyerName,
+      buyerGstin: inv.buyerGstin || "-",
+      planCode: inv.planCode,
+      subtotalAmount: Number(inv.subtotalAmount || 0),
+      taxRate: inv.taxRate ?? null,
+      taxAmount: Number(inv.taxAmount || 0),
+      totalAmount: Number(inv.totalAmount || 0),
+      currency: inv.currency || "INR",
+      documentType: inv.documentType,
+      issuedAt: inv.issuedAt,
+    })),
+    summary: {
+      totalInvoices: invoices.length,
+      totalTaxCollected,
+      activeRate:
+        rates.find((r) => r.isActive)?.ratePercent ??
+        gstEnv.gstRate ??
+        null,
+    },
+    version: stored.version || 0,
+    note: "Changes to tax rules apply prospectively only. Existing issued invoices retain their original immutable tax calculations.",
+  };
+}
+
+export async function addTaxRateConfig(session, body) {
+  const label = String(body?.label || "").trim().slice(0, 80);
+  const taxCode = String(body?.taxCode || "GST").trim().toUpperCase().slice(0, 30);
+  const ratePercent = Number(body?.ratePercent);
+  const effectiveFrom = String(body?.effectiveFrom || "").trim();
+  const hsnSacCode = body?.hsnSacCode ? String(body.hsnSacCode).trim().slice(0, 20) : null;
+
+  if (!label || !Number.isFinite(ratePercent) || ratePercent < 0 || ratePercent > 100) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Valid tax label and rate percentage (0–100) are required.",
+    };
+  }
+  if (!effectiveFrom) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Effective date is required." };
+  }
+
+  const current = await getPlatformConfigRecord("TAX_SETTINGS", { rates: [] });
+  const existingRates = Array.isArray(current.value?.rates) ? current.value.rates : [];
+  const nextRates = [
+    {
+      id: `tax_${Date.now()}`,
+      label,
+      taxCode,
+      ratePercent: Number(ratePercent.toFixed(2)),
+      hsnSacCode,
+      effectiveFrom,
+      isActive: body?.isActive !== false,
+      createdAt: new Date().toISOString(),
+      createdByUserId: session.user.id,
+    },
+    ...existingRates.map((r) => (body?.isActive !== false ? { ...r, isActive: false } : r)),
+  ];
+
+  await upsertPlatformConfigRecord({
+    configKey: "TAX_SETTINGS",
+    category: "FINANCE",
+    value: { rates: nextRates },
+    updatedByUserId: session.user.id,
+  });
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: "TAX_CONFIG_UPDATED",
+    targetType: "TAX_CONFIG",
+    summary: `Added prospective tax rule "${label}" (${ratePercent}%) effective ${effectiveFrom}`,
+    metadata: { label, taxCode, ratePercent, effectiveFrom, hsnSacCode },
+  });
+
+  return { ok: true, ...(await getTaxManagement()) };
+}
+
+// ---------------------------------------------------------------------------
+// 6. Financial Reports
+// ---------------------------------------------------------------------------
+
+export async function generateFinancialReport({
+  reportType = "REVENUE",
+  fromDate = "",
+  toDate = "",
+} = {}) {
+  const type = String(reportType || "REVENUE").toUpperCase();
+  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const payments = data?.subscriptionPayments || [];
+  const invoices = data?.billingInvoices || [];
+  const refunds = data?.subscriptionRefunds || [];
+
+  if (type === "REFUND") {
+    const rows = filterByDate(refunds, (r) => r.createdAt, fromDate, toDate);
+    const totalAmount = rows.reduce((a, r) => a + Number(r.refundAmount || 0), 0);
+    return {
+      reportType: "REFUND",
+      fromDate,
+      toDate,
+      summary: { totalRecords: rows.length, totalAmount: Number(totalAmount.toFixed(2)), currency: "INR" },
+      rows: rows.map((r) => ({
+        id: r.id,
+        business: r.business?.name || "-",
+        amount: Number(r.refundAmount || 0),
+        status: r.status,
+        reason: r.reason,
+        date: r.createdAt,
+        provider: r.gatewayProvider || "-",
+      })),
+    };
+  }
+
+  if (type === "TAX") {
+    const rows = filterByDate(invoices, (i) => i.issuedAt, fromDate, toDate);
+    const totalTax = rows.reduce((a, i) => a + Number(i.taxAmount || 0), 0);
+    const totalSubtotal = rows.reduce((a, i) => a + Number(i.subtotalAmount || 0), 0);
+    return {
+      reportType: "TAX",
+      fromDate,
+      toDate,
+      summary: {
+        totalRecords: rows.length,
+        totalSubtotal: Number(totalSubtotal.toFixed(2)),
+        totalTax: Number(totalTax.toFixed(2)),
+        currency: "INR",
+      },
+      rows: rows.map((i) => ({
+        invoiceNumber: i.invoiceNumber,
+        business: i.buyerName,
+        gstin: i.buyerGstin || "-",
+        subtotal: Number(i.subtotalAmount || 0),
+        taxRate: i.taxRate ?? 0,
+        taxAmount: Number(i.taxAmount || 0),
+        totalAmount: Number(i.totalAmount || 0),
+        date: i.issuedAt,
+      })),
+    };
+  }
+
+  // REVENUE or PAYMENT report
+  const summary = calculateBillingSummary(payments, { fromDate, toDate });
+  const rows =
+    type === "REVENUE"
+      ? summary.deduplicatedPayments.filter(
+          (p) => String(p.status || "").toUpperCase() === "VERIFIED" && !isSimulatedPaymentProvider(p.provider)
+        )
+      : summary.deduplicatedPayments;
+
+  const totalAmount = rows.reduce((a, p) => a + Number(p.amount || 0), 0);
+  return {
+    reportType: type === "PAYMENT" ? "PAYMENT" : "REVENUE",
+    fromDate,
+    toDate,
+    summary: {
+      totalRecords: rows.length,
+      totalAmount: Number(totalAmount.toFixed(2)),
+      verifiedRevenue: summary.totalVerifiedRevenue,
+      pendingAmount: summary.pendingAmount,
+      failedAmount: summary.failedAmount,
+      currency: summary.currency,
+    },
+    rows: rows.map((p) => ({
+      id: p.id,
+      business: p.business?.name || "-",
+      plan: formatPlanName(p.planCode),
+      billingCycle: p.billingCycle,
+      amount: Number(p.amount || 0),
+      provider: p.provider || "-",
+      status: p.status,
+      date: p.verifiedAt || p.createdAt,
+    })),
+  };
+}

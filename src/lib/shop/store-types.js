@@ -124,6 +124,7 @@ export const STORE_TYPE_ATTRIBUTE_DEFINITIONS = {
   dietaryType: { label: "Dietary Preference", group: "Nutrition" },
   organic: { label: "Organic Certified", group: "Quality" },
   shelfLife: { label: "Shelf Life", group: "Storage" },
+  freshness: { label: "Freshness", group: "Quality" },
   storageType: { label: "Storage Type", group: "Storage" },
   origin: { label: "Country / Region of Origin", group: "Source" },
   allergens: { label: "Allergen Information", group: "Nutrition" },
@@ -354,7 +355,7 @@ export const STORE_TYPE_TEMPLATES = {
       { id: "categories", title: "Shop by Aisle", type: "category_spotlights" },
       { id: "new", title: "Fresh Arrivals", type: "collection", key: "new" },
     ],
-    filterKeys: ["packWeight", "dietaryType", "organic", "storageType", "origin"],
+    filterKeys: ["packWeight", "shelfLife", "freshness", "dietaryType", "organic", "storageType", "origin"],
     cardConfig: {
       mode: "grocery",
       specKeys: ["packWeight", "dietaryType", "organic"],

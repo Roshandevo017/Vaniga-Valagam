@@ -618,7 +618,7 @@ export default function Discovery({
   const accountLinks = (
     <div className="vv-customer-links">
       {account?.signedIn ? (
-        <><a href={base + "/account"}>My Account</a><a href={base + "/account/orders"}>Orders</a></>
+        <a href={base + "/account"}>My Account</a>
       ) : (
         <><a className="vv-auth-login" href={loginHref}>Login</a>
         <a className="vv-auth-signup" href={registerHref}>Sign Up</a></>
@@ -662,9 +662,6 @@ export default function Discovery({
               </div>
               <a role="menuitem" href={`${base}/account`}>
                 My Account
-              </a>
-              <a role="menuitem" href={`${base}/account/orders`}>
-                My Orders
               </a>
               <a role="menuitem" href={`${base}?saved=1#list`}>
                 Saved Products ({saved.length})

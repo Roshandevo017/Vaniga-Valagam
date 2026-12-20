@@ -441,7 +441,10 @@ export const getPublicShopBySlug = cache(async function getPublicShopBySlug(
         unit: p.unit || "pcs",
         productType: p.productType || "SIMPLE",
         variants: parseVariantsSafe(p.variantsJson),
-        attributes: meta?.attributes || {},
+        attributes: {
+          ...(parseVariantsSafe(p.variantsJson)?.[0]?.attributes || {}),
+          ...(meta?.attributes || {}),
+        },
         imageUrl: p.imageUrl || "",
         galleryImages: meta?.galleryImages || [],
         isFeatured: Boolean(meta?.isFeatured),

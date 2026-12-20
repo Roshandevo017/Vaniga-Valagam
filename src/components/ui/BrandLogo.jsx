@@ -62,15 +62,15 @@ export function BrandLogo({
         </svg>
       </span>
       {showText ? (
-        <span className="flex min-w-0 flex-col leading-none">
+        <span className="flex flex-col leading-[1.2]">
           <BrandWordmark
-            className={`font-display truncate font-bold tracking-[-0.025em] ${textSize} ${
+            className={`font-display font-bold tracking-[-0.025em] ${textSize} ${
               dark ? "text-[#FAF9F6]" : "text-ink"
             }`}
           />
           {subtitle ? (
             <span
-              className={`mt-0.5 truncate text-[11px] font-medium tracking-tight ${
+              className={`mt-0.5 text-[11px] font-medium leading-tight tracking-tight ${
                 dark ? "text-[#A7BDAA]" : "text-ink-muted"
               }`}
             >

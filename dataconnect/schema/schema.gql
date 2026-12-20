@@ -1125,3 +1125,230 @@ type GstComplianceRecord
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
 }
+
+# 47. BusinessCategory (Platform-Wide Business Category Catalog Managed by Super Admin)
+type BusinessCategory @table(name: "business_categories") {
+  id: UUID! @default(expr: "uuidV4()")
+  name: String! @unique @col(name: "name", dataType: "varchar(80)")
+  slug: String! @unique @col(name: "slug", dataType: "varchar(80)")
+  description: String @col(name: "description", dataType: "varchar(300)")
+  icon: String @col(name: "icon", dataType: "varchar(60)")
+  configJson: String @col(name: "config_json", dataType: "text")
+  isActive: Boolean! @default(value: true) @col(name: "is_active")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 48. PlatformConfig (Keyed Platform Configuration: Gateways, Taxes, Branding, Localization, Features, Limits)
+type PlatformConfig @table(name: "platform_configs") {
+  id: UUID! @default(expr: "uuidV4()")
+  configKey: String! @unique @col(name: "config_key", dataType: "varchar(80)")
+  category: String! @col(name: "category", dataType: "varchar(40)")
+  valueJson: String! @col(name: "value_json", dataType: "text")
+  version: Int! @default(value: 1) @col(name: "version")
+  updatedByUserId: UUID @col(name: "updated_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 49. SubscriptionRefund (SaaS Subscription Refund Requests & Processing History)
+type SubscriptionRefund
+  @table(name: "subscription_refunds")
+  @index(fields: ["businessId", "status"])
+  @index(fields: ["paymentId"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  payment: SubscriptionPayment! @ref(fields: "paymentId", references: "id")
+  paymentId: UUID! @col(name: "payment_id")
+  business: Business! @ref(fields: "businessId", references: "id")
+  businessId: UUID! @col(name: "business_id")
+  requestedBy: UserProfile @ref(fields: "requestedByUserId", references: "id")
+  requestedByUserId: UUID @col(name: "requested_by_user_id")
+  approvedBy: UserProfile @ref(fields: "approvedByUserId", references: "id")
+  approvedByUserId: UUID @col(name: "approved_by_user_id")
+  refundAmount: Float! @col(name: "refund_amount")
+  currency: String! @default(value: "INR") @col(name: "currency", dataType: "char(3)")
+  reason: String! @col(name: "reason", dataType: "varchar(500)")
+  status: String! @default(value: "PENDING") @col(name: "status", dataType: "varchar(30)")
+  gatewayProvider: String @col(name: "gateway_provider", dataType: "varchar(40)")
+  gatewayRefundId: String @col(name: "gateway_refund_id", dataType: "varchar(120)")
+  gatewayResponseNote: String @col(name: "gateway_response_note", dataType: "varchar(500)")
+  processedAt: Timestamp @col(name: "processed_at")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 50. PlatformErrorLog (Sanitized Centralized Application & Backend Exception Logs)
+type PlatformErrorLog
+  @table(name: "platform_error_logs")
+  @index(fields: ["severity", "createdAt"])
+  @index(fields: ["module", "errorType"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  source: String! @col(name: "source", dataType: "varchar(40)")
+  module: String! @col(name: "module", dataType: "varchar(60)")
+  errorType: String! @col(name: "error_type", dataType: "varchar(80)")
+  severity: String! @default(value: "ERROR") @col(name: "severity", dataType: "varchar(20)")
+  message: String! @col(name: "message", dataType: "varchar(500)")
+  stackTrace: String @col(name: "stack_trace", dataType: "text")
+  path: String @col(name: "path", dataType: "varchar(255)")
+  statusCode: Int @col(name: "status_code")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 51. PlatformSecurityEvent (Suspicious Auth Activity, Security Alerts & Incident Management)
+type PlatformSecurityEvent
+  @table(name: "platform_security_events")
+  @index(fields: ["status", "severity"])
+  @index(fields: ["eventType", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  eventType: String! @col(name: "event_type", dataType: "varchar(60)")
+  severity: String! @default(value: "MEDIUM") @col(name: "severity", dataType: "varchar(20)")
+  status: String! @default(value: "OPEN") @col(name: "status", dataType: "varchar(20)")
+  userId: UUID @col(name: "user_id")
+  businessId: UUID @col(name: "business_id")
+  identifierMasked: String @col(name: "identifier_masked", dataType: "varchar(120)")
+  summary: String! @col(name: "summary", dataType: "varchar(300)")
+  metadataJson: String @col(name: "metadata_json", dataType: "text")
+  resolutionNote: String @col(name: "resolution_note", dataType: "varchar(300)")
+  resolvedByUserId: UUID @col(name: "resolved_by_user_id")
+  resolvedAt: Timestamp @col(name: "resolved_at")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 52. PlatformApiMetric (Real API Request Volume, Latency & Failure Rate Telemetry)
+type PlatformApiMetric
+  @table(name: "platform_api_metrics")
+  @index(fields: ["endpoint", "createdAt"])
+  @index(fields: ["isError", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  method: String! @col(name: "method", dataType: "varchar(12)")
+  endpoint: String! @col(name: "endpoint", dataType: "varchar(180)")
+  statusCode: Int! @col(name: "status_code")
+  durationMs: Int! @col(name: "duration_ms")
+  isError: Boolean! @default(value: false) @col(name: "is_error")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 53. PlatformHealthSnapshot (Recorded System Health Check History)
+type PlatformHealthSnapshot
+  @table(name: "platform_health_snapshots")
+  @index(fields: ["overallStatus", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  overallStatus: String! @col(name: "overall_status", dataType: "varchar(20)")
+  dataConnectStatus: String! @col(name: "dataconnect_status", dataType: "varchar(20)")
+  dataConnectLatencyMs: Int @col(name: "dataconnect_latency_ms")
+  authStatus: String! @col(name: "auth_status", dataType: "varchar(20)")
+  emailStatus: String! @col(name: "email_status", dataType: "varchar(20)")
+  detailsJson: String @col(name: "details_json", dataType: "text")
+  checkedByUserId: UUID @col(name: "checked_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 54. PlatformBackupRecord (Backup Status, History & Approved Recovery Audit Records)
+type PlatformBackupRecord
+  @table(name: "platform_backup_records")
+  @index(fields: ["status", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  backupType: String! @col(name: "backup_type", dataType: "varchar(30)")
+  target: String! @col(name: "target", dataType: "varchar(80)")
+  status: String! @col(name: "status", dataType: "varchar(30)")
+  referenceId: String @col(name: "reference_id", dataType: "varchar(140)")
+  sizeBytes: Int @col(name: "size_bytes")
+  notes: String @col(name: "notes", dataType: "varchar(500)")
+  initiatedByUserId: UUID @col(name: "initiated_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 55. UserSessionRecord (Active Login Session Tracking & Revocation)
+type UserSessionRecord
+  @table(name: "user_session_records")
+  @index(fields: ["userId", "status"])
+  @index(fields: ["status", "loginAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  sessionJti: String! @unique @col(name: "session_jti", dataType: "varchar(128)")
+  user: UserProfile! @ref(fields: "userId", references: "id")
+  userId: UUID! @col(name: "user_id")
+  businessId: UUID @col(name: "business_id")
+  businessName: String @col(name: "business_name", dataType: "varchar(150)")
+  roleCode: String @col(name: "role_code", dataType: "varchar(40)")
+  userAgent: String @col(name: "user_agent", dataType: "varchar(255)")
+  status: String! @default(value: "ACTIVE") @col(name: "status", dataType: "varchar(20)")
+  loginAt: Timestamp! @default(expr: "request.time") @col(name: "login_at")
+  lastSeenAt: Timestamp! @default(expr: "request.time") @col(name: "last_seen_at")
+  revokedAt: Timestamp @col(name: "revoked_at")
+  revokedByUserId: UUID @col(name: "revoked_by_user_id")
+}
+
+# 56. NotificationTemplate (Editable Email & In-App Notification Templates)
+type NotificationTemplate @table(name: "notification_templates") {
+  id: UUID! @default(expr: "uuidV4()")
+  templateKey: String! @unique @col(name: "template_key", dataType: "varchar(80)")
+  channel: String! @default(value: "EMAIL") @col(name: "channel", dataType: "varchar(20)")
+  name: String! @col(name: "name", dataType: "varchar(120)")
+  subject: String! @col(name: "subject", dataType: "varchar(255)")
+  bodyHtml: String! @col(name: "body_html", dataType: "text")
+  bodyText: String! @col(name: "body_text", dataType: "text")
+  variablesJson: String @col(name: "variables_json", dataType: "text")
+  version: Int! @default(value: 1) @col(name: "version")
+  isActive: Boolean! @default(value: true) @col(name: "is_active")
+  updatedByUserId: UUID @col(name: "updated_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 57. NotificationTemplateVersion (Immutable Version History for Notification Templates)
+type NotificationTemplateVersion
+  @table(name: "notification_template_versions")
+  @index(fields: ["templateId", "version"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  template: NotificationTemplate! @ref(fields: "templateId", references: "id")
+  templateId: UUID! @col(name: "template_id")
+  version: Int! @col(name: "version")
+  subject: String! @col(name: "subject", dataType: "varchar(255)")
+  bodyHtml: String! @col(name: "body_html", dataType: "text")
+  bodyText: String! @col(name: "body_text", dataType: "text")
+  updatedByUserId: UUID @col(name: "updated_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}
+
+# 58. KnowledgeBaseArticle (Platform Help Center Articles)
+type KnowledgeBaseArticle
+  @table(name: "knowledge_base_articles")
+  @index(fields: ["status", "audience"])
+  @index(fields: ["category"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  slug: String! @unique @col(name: "slug", dataType: "varchar(140)")
+  title: String! @col(name: "title", dataType: "varchar(200)")
+  category: String! @col(name: "category", dataType: "varchar(80)")
+  audience: String! @default(value: "ALL") @col(name: "audience", dataType: "varchar(30)")
+  summary: String @col(name: "summary", dataType: "varchar(300)")
+  content: String! @col(name: "content", dataType: "text")
+  status: String! @default(value: "DRAFT") @col(name: "status", dataType: "varchar(20)")
+  isFeatured: Boolean! @default(value: false) @col(name: "is_featured")
+  viewCount: Int! @default(value: 0) @col(name: "view_count")
+  authorUserId: UUID @col(name: "author_user_id")
+  publishedAt: Timestamp @col(name: "published_at")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 59. PlatformPromotion (Platform-Level Promotional Campaigns — Isolated from Business Offers)
+type PlatformPromotion
+  @table(name: "platform_promotions")
+  @index(fields: ["isActive", "endsAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  name: String! @col(name: "name", dataType: "varchar(150)")
+  code: String! @unique @col(name: "code", dataType: "varchar(40)")
+  description: String @col(name: "description", dataType: "varchar(500)")
+  targetAudience: String! @default(value: "ALL_BUSINESSES") @col(name: "target_audience", dataType: "varchar(40)")
+  targetPlanCode: String @col(name: "target_plan_code", dataType: "varchar(40)")
+  discountType: String! @default(value: "PERCENTAGE") @col(name: "discount_type", dataType: "varchar(20)")
+  discountValue: Float! @default(value: 0) @col(name: "discount_value")
+  startsAt: Timestamp @col(name: "starts_at")
+  endsAt: Timestamp @col(name: "ends_at")
+  isActive: Boolean! @default(value: true) @col(name: "is_active")
+  usageCount: Int! @default(value: 0) @col(name: "usage_count")
+  createdByUserId: UUID @col(name: "created_by_user_id")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
