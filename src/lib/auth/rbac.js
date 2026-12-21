@@ -140,6 +140,27 @@ export const ROUTE_ACCESS_RULES = [
     requiredPermission: "employee:read",
   },
   {
+    prefix: "/dashboard/hr",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
+  },
+  {
+    prefix: "/dashboard/b2b",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: null,
+  },
+  {
     prefix: "/dashboard/customers",
     allowedRoles: [
       USER_ROLES.BUSINESS_OWNER,
@@ -150,6 +171,30 @@ export const ROUTE_ACCESS_RULES = [
       USER_ROLES.EMPLOYEE,
     ],
     requiredPermission: "crm:read",
+  },
+  {
+    prefix: "/dashboard/khata",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: "crm:read",
+  },
+  {
+    prefix: "/dashboard/pickup",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    requiredPermission: null,
   },
   {
     prefix: "/dashboard/products",
@@ -242,6 +287,33 @@ export const ROUTE_ACCESS_RULES = [
       USER_ROLES.BRANCH_MANAGER,
     ],
     requiredPermission: "reports:read",
+  },
+  {
+    prefix: "/dashboard/accounting",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "reports:read",
+  },
+  {
+    prefix: "/dashboard/ai-insights",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: "reports:read",
+  },
+  {
+    prefix: "/dashboard/ai-content",
+    allowedRoles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    requiredPermission: null,
   },
   {
     prefix: "/dashboard/offers",
@@ -377,6 +449,15 @@ export const NAVIGATION_ITEMS = [
   { label: "Usage & Limits", href: "/admin/usage-limits", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
   { label: "Global Platform Settings", href: "/admin/settings", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
   { label: "Notification Templates", href: "/admin/notification-templates", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "WhatsApp & SMS Engine", href: "/admin/messaging", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "Khata Usage Monitor", href: "/admin/khata", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "Store Pickup Monitor", href: "/admin/pickup", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "Loyalty & Rewards Monitor", href: "/admin/loyalty", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "Accounting Monitor", href: "/admin/accounting", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "AI Assistant Monitor", href: "/admin/ai-intelligence", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "HR Suite Monitor", href: "/admin/hr", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "B2B Wholesale Monitor", href: "/admin/b2b", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
+  { label: "Partners & Resellers", href: "/admin/partners", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
   { label: "Localization Management", href: "/admin/localization", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
   // Stage E – Support & Communication
   { label: "Customer Management", href: "/admin/customers", roles: [USER_ROLES.SUPER_ADMIN], permission: "platform:manage" },
@@ -460,6 +541,29 @@ export const NAVIGATION_ITEMS = [
     permission: "employee:read",
   },
   {
+    label: "HR, Attendance & Payroll",
+    href: "/dashboard/hr",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: null,
+  },
+  {
+    label: "B2B Wholesale",
+    href: "/dashboard/b2b",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: null,
+  },
+  {
     label: "Customer CRM",
     href: "/dashboard/customers",
     roles: [
@@ -471,6 +575,32 @@ export const NAVIGATION_ITEMS = [
       USER_ROLES.EMPLOYEE,
     ],
     permission: "crm:read",
+  },
+  {
+    label: "Digital Khata",
+    href: "/dashboard/khata",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: "crm:read",
+  },
+  {
+    label: "Store Pickup",
+    href: "/dashboard/pickup",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+      USER_ROLES.CASHIER,
+      USER_ROLES.SALES_STAFF,
+      USER_ROLES.EMPLOYEE,
+    ],
+    permission: null,
   },
   {
     label: "Product Management",
@@ -572,6 +702,36 @@ export const NAVIGATION_ITEMS = [
       USER_ROLES.BRANCH_MANAGER,
     ],
     permission: "reports:read",
+  },
+  {
+    label: "Accounting & ERP",
+    href: "/dashboard/accounting",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "reports:read",
+  },
+  {
+    label: "AI Intelligence",
+    href: "/dashboard/ai-insights",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: "reports:read",
+  },
+  {
+    label: "AI Content Studio",
+    href: "/dashboard/ai-content",
+    roles: [
+      USER_ROLES.BUSINESS_OWNER,
+      USER_ROLES.BUSINESS_ADMIN,
+      USER_ROLES.BRANCH_MANAGER,
+    ],
+    permission: null,
   },
   {
     label: "Offers & Loyalty",

@@ -1352,3 +1352,33 @@ type PlatformPromotion
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
   updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
 }
+
+# 60. AiConversation (Ownership-Isolated Persistent AI Chat Threads)
+type AiConversation
+  @table(name: "ai_conversations")
+  @index(fields: ["ownerUserId", "assistantType", "updatedAt"])
+  @index(fields: ["businessId", "ownerUserId"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  ownerUserId: UUID! @col(name: "owner_user_id")
+  assistantType: String! @col(name: "assistant_type", dataType: "varchar(30)")
+  businessId: UUID @col(name: "business_id")
+  customerId: UUID @col(name: "customer_id")
+  storefrontSlug: String @col(name: "storefront_slug", dataType: "varchar(140)")
+  title: String! @default(value: "New conversation") @col(name: "title", dataType: "varchar(160)")
+  isDeleted: Boolean! @default(value: false) @col(name: "is_deleted")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 61. AiMessage (Bounded Chronological Messages Within an AiConversation)
+type AiMessage
+  @table(name: "ai_messages")
+  @index(fields: ["conversationId", "createdAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  conversation: AiConversation! @ref(fields: "conversationId", references: "id")
+  conversationId: UUID! @col(name: "conversation_id")
+  role: String! @col(name: "role", dataType: "varchar(20)")
+  content: String! @col(name: "content", dataType: "text")
+  model: String @col(name: "model", dataType: "varchar(80)")
+  createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
+}

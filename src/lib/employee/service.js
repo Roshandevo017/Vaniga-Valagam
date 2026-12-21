@@ -685,6 +685,7 @@ export async function createEmployeeForBusiness(businessId, input) {
       ...(input.phone ? { phoneNumber: input.phone } : {}),
       password: initialPassword,
       displayName: input.fullName,
+      emailVerified: true,
       disabled: !input.isActive,
     });
   } catch (err) {
@@ -735,6 +736,32 @@ export async function createEmployeeForBusiness(businessId, input) {
       referenceId: membershipId,
       actionUrl: "/dashboard/employees",
     });
+    Promise.all([
+      import("@/lib/messaging/configStore"),
+      import("@/lib/messaging/engine"),
+    ])
+      .then(async ([{ getBusinessMessagingConfig }, { dispatchNotificationEvent }]) => {
+        const bundle = await getBusinessMessagingConfig(businessId, { includeSecrets: false });
+        const phones = bundle.config?.preferences?.alertPhones || [];
+        for (const phone of phones) {
+          await dispatchNotificationEvent({
+            businessId,
+            branchId: input.branchId || null,
+            eventKey: "EMPLOYEE_BRANCH_ALERT",
+            recipientPhone: phone,
+            recipientName: "Admin",
+            variables: {
+              branchName: input.branchId ? "Branch" : "All Branches",
+              title: `New employee added: ${input.fullName}`,
+              message: `Assigned role ${input.roleCode}.`,
+            },
+            referenceType: "EMPLOYEE",
+            referenceId: membershipId,
+            idempotencyKey: `emp-add:${membershipId}:${phone.slice(-6)}`,
+          });
+        }
+      })
+      .catch(() => null);
     return { ok: true, employee };
   } catch (err) {
     try {

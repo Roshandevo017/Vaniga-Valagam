@@ -9,6 +9,7 @@ import { Skeleton, TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 import StoreOffersTab from "@/components/shop/StoreOffersTab";
 import StoreCouponsTab from "@/components/shop/StoreCouponsTab";
+import RewardsHubTab from "@/components/offers/RewardsHubTab";
 
 function toDateInputValue(iso) {
   if (!iso) return "";
@@ -375,6 +376,17 @@ export function OffersLoyaltyClient() {
           >
             Storefront Coupons
           </button>
+          <button aria-pressed={activeTab === "REWARDS_HUB"}
+            type="button"
+            onClick={() => setActiveTab("REWARDS_HUB")}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "REWARDS_HUB"
+                ? "bg-brand-600 text-white"
+                : "text-ink-muted hover:bg-surface-subtle"
+            }`}
+          >
+            Wallet, Tiers &amp; Gift Cards
+          </button>
         </div>
 
         {activeTab === "OFFERS" && permissions.canManage ? (
@@ -388,7 +400,9 @@ export function OffersLoyaltyClient() {
         ) : null}
       </div>
 
-      {activeTab === "STORE_OFFERS" ? (
+      {activeTab === "REWARDS_HUB" ? (
+        <RewardsHubTab />
+      ) : activeTab === "STORE_OFFERS" ? (
         <StoreOffersTab permissions={{ canManageSettings: permissions.canManage, canRead: true }} />
       ) : activeTab === "STORE_COUPONS" ? (
         <StoreCouponsTab permissions={{ canManageSettings: permissions.canManage, canRead: true }} />

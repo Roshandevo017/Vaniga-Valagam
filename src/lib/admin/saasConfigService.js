@@ -15,6 +15,17 @@ const DEFAULT_FEATURE_CATALOG = [
   { key: "GST_COMPLIANCE", name: "Advanced GST Suite", description: "GSTR summaries, HSN/SAC, ITC & reconciliation.", plans: ["BASIC", "PREMIUM", "GOLD"] },
   { key: "LOYALTY_OFFERS", name: "Loyalty & Promotions", description: "Customer points, segments, and promotional offers.", plans: ["PREMIUM", "GOLD"] },
   { key: "CUSTOM_DOMAINS", name: "Custom Store Domains", description: "Attach verified custom hostnames to online shops.", plans: ["GOLD"] },
+  { key: "WHATSAPP_NOTIFICATIONS", name: "WhatsApp Business Notifications", description: "Cloud API templates, order/payment alerts, invoices, and delivery tracking.", plans: ["BASIC", "PREMIUM", "GOLD"] },
+  { key: "SMS_NOTIFICATIONS", name: "SMS Notification Engine", description: "Configurable SMS provider dispatch, reminders, and retry queues.", plans: ["BASIC", "PREMIUM", "GOLD"] },
+  { key: "MESSAGING_AUTOMATION", name: "Automated Messaging Workflows", description: "Daily sales summaries, reservation expiry alerts, and Khata reminders.", plans: ["PREMIUM", "GOLD"] },
+  { key: "KHATA_LEDGER", name: "Digital Khata & Credit Ledger", description: "Customer credit accounts, Pay Later POS sales, aging reports, and statements.", plans: ["BASIC", "PREMIUM", "GOLD"] },
+  { key: "STORE_PICKUP_RESERVATION", name: "Store Pickup & Reservations", description: "In-store product reservations, branch stock hold, OTP/QR pickup, and POS conversion (no home delivery).", plans: ["FREE", "BASIC", "PREMIUM", "GOLD"] },
+  { key: "LOYALTY_WALLET_SUITE", name: "Loyalty, Wallet, Gift Cards & Referrals", description: "Membership tiers, monetary/promo wallets, gift cards, and referral tracking.", plans: ["PREMIUM", "GOLD"] },
+  { key: "ADVANCED_ACCOUNTING_ERP", name: "Advanced Accounting & ERP", description: "Chart of Accounts, double-entry journals, P&L, Balance Sheet, Tally/Zoho exports.", plans: ["GOLD"] },
+  { key: "AI_INTELLIGENCE_ASSISTANT", name: "AI Inventory & Sales Assistant", description: "AI demand forecasting, smart reorder suggestions, and natural language Q&A.", plans: ["PREMIUM", "GOLD"] },
+  { key: "HR_PAYROLL_SUITE", name: "HR, Attendance, Shifts & Payroll", description: "Check-in/out, shifts, leaves, salaries, payslip PDFs, and POS cash drawers.", plans: ["PREMIUM", "GOLD"] },
+  { key: "B2B_WHOLESALE_PORTAL", name: "B2B Wholesale & Dealer Portal", description: "Wholesale pricing, MOQ, dealer accounts, quotations, and bulk pickup orders.", plans: ["GOLD"] },
+  { key: "AI_CONTENT_GENERATOR", name: "AI Multi-Language Content Studio", description: "Product/storefront copy, SEO, and translations in 6 project languages.", plans: ["PREMIUM", "GOLD"] },
 ];
 
 // ---------------------------------------------------------------------------

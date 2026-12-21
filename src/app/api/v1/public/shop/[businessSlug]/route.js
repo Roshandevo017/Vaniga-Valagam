@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { apiError, apiSuccess } from "@/lib/auth/session";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 
 export async function GET(_req, { params }) {
@@ -6,11 +6,15 @@ export async function GET(_req, { params }) {
     const { businessSlug } = await params;
     const result = await getPublicShopBySlug(businessSlug);
     if (!result.ok) {
-      return NextResponse.json({ ok: false, error: result.error }, { status: result.status });
+      return apiError(
+        result.status === 404 ? "SHOP_NOT_FOUND" : "SHOP_ERROR",
+        result.error || "Online shop is not available.",
+        result.status || 404
+      );
     }
-    return NextResponse.json({ ok: true, data: result.data });
+    return apiSuccess(result.data);
   } catch (error) {
     console.error("GET /api/v1/public/shop/[businessSlug] error:", error);
-    return NextResponse.json({ ok: false, error: "Failed to load online shop." }, { status: 500 });
+    return apiError("INTERNAL_ERROR", "Failed to load online shop.", 500);
   }
 }

@@ -230,7 +230,7 @@ export async function switchWorkspaceForSession(session, body, request = null) {
     };
   }
 
-  const businessId = String(body?.businessId || "").trim();
+  const businessId = String(body?.businessId || session?.business?.id || "").trim();
   if (!isValidUuid(businessId)) {
     return {
       ok: false,

@@ -717,4 +717,30 @@ export async function applySaleLoyaltyTransactions({
       updatedAt: now,
     });
   }
+
+  if (customer.phone && (earned > 0 || redeemPoints > 0)) {
+    const parts = [];
+    if (earned > 0) parts.push(`you earned ${earned} loyalty point(s)`);
+    if (redeemPoints > 0) parts.push(`you redeemed ${redeemPoints} point(s)`);
+    import("@/lib/messaging/engine")
+      .then(({ dispatchNotificationEvent }) =>
+        dispatchNotificationEvent({
+          businessId,
+          eventKey: "LOYALTY_REWARD",
+          recipientPhone: customer.phone,
+          recipientName: customer.fullName,
+          customerId: customer.id,
+          customerConsentJson: customer.communicationPreferencesJson ?? null,
+          variables: {
+            pointsText: parts.join(" and "),
+            balanceAfter: String(balance),
+          },
+          referenceType: "LOYALTY_TX",
+          referenceId: saleId,
+          idempotencyKey: `loyalty:${saleId}`,
+          actorUserId,
+        })
+      )
+      .catch(() => null);
+  }
 }

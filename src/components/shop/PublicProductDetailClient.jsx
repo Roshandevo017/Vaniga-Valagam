@@ -21,6 +21,7 @@ import {
   STORE_TYPE_ATTRIBUTE_DEFINITIONS,
 } from "@/lib/shop/store-types";
 import { BranchAvailabilitySection } from "./BranchAvailabilitySection";
+import { ReserveAtStorePanel } from "./ReserveAtStorePanel";
 
 function Delivery({ subtotal }) {
   const { shop, money } = useStore();
@@ -330,6 +331,18 @@ export default function PublicProductDetailClient({ productId }) {
             setQty={setQty}
             rxVerified={!requiresRx || rxConfirmed}
             variant={selected ? label(selected) || "Option " + (index + 1) : ""}
+          />
+          <ReserveAtStorePanel
+            businessSlug={shop.slug}
+            product={p}
+            branches={
+              Array.isArray(shop.branches) && shop.branches.length > 0
+                ? shop.branches
+                : (p.branchAvailability || []).map((b) => ({
+                    id: b.branchId,
+                    name: b.branchName || "Branch",
+                  }))
+            }
           />
           <WhatsApp p={p} label="Share on WhatsApp" />
           {shop.shipping.isShippingEnabled && (

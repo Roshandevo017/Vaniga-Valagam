@@ -645,6 +645,34 @@ export async function recordStockAdjustment(session, input) {
         referenceId: input.productId,
         actionUrl: "/dashboard/inventory",
       });
+      Promise.all([
+        import("@/lib/messaging/configStore"),
+        import("@/lib/messaging/engine"),
+      ])
+        .then(async ([{ getBusinessMessagingConfig }, { dispatchNotificationEvent }]) => {
+          const bundle = await getBusinessMessagingConfig(businessId, { includeSecrets: false });
+          const phones = bundle.config?.preferences?.alertPhones || [];
+          for (const phone of phones) {
+            await dispatchNotificationEvent({
+              businessId,
+              branchId: input.branchId,
+              eventKey: "LOW_STOCK_ALERT",
+              recipientPhone: phone,
+              recipientName: "Store Manager",
+              variables: {
+                branchName: updatedItem.branch?.name || "Branch",
+                productName: updatedItem.product?.name || "Product",
+                availableQuantity: String(updatedItem.availableQuantity),
+                reorderLevel: String(updatedItem.reorderLevel),
+              },
+              referenceType: "PRODUCT",
+              referenceId: input.productId,
+              idempotencyKey: `low-stock:${input.branchId}:${input.productId}:${new Date().toISOString().slice(0, 10)}:${phone.slice(-6)}`,
+              actorUserId: session.user?.id || null,
+            });
+          }
+        })
+        .catch(() => null);
     }
     return {
       ok: true,

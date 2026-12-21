@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { apiError } from "@/lib/auth/session";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
 
@@ -7,7 +8,7 @@ export async function GET(_req, { params }) {
     const { businessSlug } = await params;
     const shopRes = await getPublicShopBySlug(businessSlug);
     if (!shopRes.ok) {
-      return NextResponse.json({ error: "Storefront not found." }, { status: 404 });
+      return apiError("SHOP_NOT_FOUND", shopRes.error || "Storefront not found.", 404);
     }
     const businessId = shopRes.data.shop.businessId;
     const now = Date.now();

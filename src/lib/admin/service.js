@@ -1213,6 +1213,19 @@ export async function updatePlatformBusiness(session, businessId, body) {
     updatedAt: new Date().toISOString(),
   });
 
+  if (body?.planCode !== undefined || body?.subscriptionStatus !== undefined) {
+    const subResult = await assignOrUpdateSubscription(session, {
+      action: "ASSIGN_PLAN",
+      businessId,
+      planCode: body?.planCode || existing.subscription?.planCode || "FREE",
+      status: body?.subscriptionStatus || existing.subscription?.status || "ACTIVE",
+      billingCycle: body?.billingCycle || existing.subscription?.billingCycle || "MONTHLY",
+    });
+    if (!subResult.ok) {
+      return subResult;
+    }
+  }
+
   const action =
     nextStatus !== biz.status
       ? nextStatus === "ACTIVE"

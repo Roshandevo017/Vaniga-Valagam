@@ -12,12 +12,18 @@ import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider
 import { PhoneInput } from "@/components/common/PhoneInput";
 
 const BUSINESS_TYPES = [
+  { value: "Beauty & Cosmetics", label: "landing.registration.beauty" },
+  { value: "Beauty Parlours", label: "landing.registration.beautyParlours" },
   { value: "Grocery Store", label: "landing.registration.grocery" },
   { value: "Supermarket", label: "landing.registration.supermarket" },
   { value: "Clothing & Fashion", label: "landing.registration.clothing" },
   { value: "Electronics Shop", label: "landing.registration.electronics" },
   { value: "Mobile Shop", label: "landing.registration.mobile" },
   { value: "Pharmacy", label: "landing.registration.pharmacy" },
+  { value: "Footwear", label: "landing.registration.footwear" },
+  { value: "Jewellery", label: "landing.registration.jewellery" },
+  { value: "Furniture & Home Appliances", label: "landing.registration.furniture" },
+  { value: "Hardware & Electricals", label: "landing.registration.hardware" },
   { value: "General Retail Store", label: "landing.registration.retail" },
   { value: "Multi-Branch Business", label: "landing.registration.multi" },
 ];
@@ -466,7 +472,7 @@ function RegisterForm() {
                     >
                       {BUSINESS_TYPES.map(({ value, label }) => (
                         <option key={value} value={value}>
-                          {t(label)}
+                          {t(label, value)}
                         </option>
                       ))}
                     </select>

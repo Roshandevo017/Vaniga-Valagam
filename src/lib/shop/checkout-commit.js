@@ -31,6 +31,64 @@ export async function commitOnlineCheckout({ shop, branchId, customerId, custome
   fields.push(`platformAuditLog_insert(data: {action: "ONLINE_ORDER_CREATED", targetType: "SALE_ORDER", targetId: $id, summary: $number})`);
   try {
     await query(`mutation CommitOnlineCheckout(${Object.entries(types).map(([key,type]) => `$${key}: ${type}`).join(",")}) @transaction { ${fields.join("\n")} }`, variables);
+    if (customerPhone) {
+      import("@/lib/messaging/engine")
+        .then(async ({ dispatchNotificationEvent }) => {
+          await dispatchNotificationEvent({
+            businessId,
+            branchId,
+            businessName: shop.shopName || null,
+            eventKey: "ORDER_CONFIRMATION",
+            recipientPhone: customerPhone,
+            recipientName: customerName,
+            customerId,
+            variables: {
+              orderNumber: invoiceNumber,
+              amount: `₹${Number(grandTotal).toFixed(2)}`,
+            },
+            referenceType: "SALE_ORDER",
+            referenceId: id,
+            idempotencyKey: `online-order:${id}`,
+          });
+          await dispatchNotificationEvent({
+            businessId,
+            branchId,
+            businessName: shop.shopName || null,
+            eventKey: "RESERVATION_CONFIRMATION",
+            recipientPhone: customerPhone,
+            recipientName: customerName,
+            customerId,
+            variables: {
+              orderNumber: invoiceNumber,
+              itemSummary: `${normalizedItems.length} item(s)`,
+              expiresAt: "Per store policy",
+            },
+            referenceType: "INVENTORY_RESERVATION",
+            referenceId: id,
+            idempotencyKey: `online-resv:${id}`,
+          });
+          if (isMockPaid) {
+            await dispatchNotificationEvent({
+              businessId,
+              branchId,
+              businessName: shop.shopName || null,
+              eventKey: "PAYMENT_CONFIRMATION",
+              recipientPhone: customerPhone,
+              recipientName: customerName,
+              customerId,
+              variables: {
+                orderNumber: invoiceNumber,
+                amount: `₹${Number(grandTotal).toFixed(2)}`,
+                paymentMethod: "ONLINE_PAYMENT",
+              },
+              referenceType: "SALE_PAYMENT",
+              referenceId: id,
+              idempotencyKey: `online-pay:${id}`,
+            });
+          }
+        })
+        .catch(() => null);
+    }
     return { ok: true, status: 201, data: { orderId: id, orderNumber: invoiceNumber, grandTotal, paymentStatus: isMockPaid ? "PAID" : "PENDING", fulfillmentStatus: "PENDING" } };
   } catch { return { ok: false, status: 409, error: "Checkout could not commit. Refresh and retry with the same checkout key." }; }
 }

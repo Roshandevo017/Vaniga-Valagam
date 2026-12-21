@@ -7,6 +7,7 @@ import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 import StoreNotificationsTab from "@/components/shop/StoreNotificationsTab";
+import MessagingEngineTab from "@/components/notifications/MessagingEngineTab";
 
 const TYPE_LABELS = {
   LOW_STOCK: { label: "Low Stock", cls: "bg-danger-50 text-danger" },
@@ -218,6 +219,17 @@ export function NotificationsClient() {
           >
             Storefront Notifications
           </button>
+          <button aria-pressed={activeTab === "MESSAGING_ENGINE"}
+            type="button"
+            onClick={() => setActiveTab("MESSAGING_ENGINE")}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "MESSAGING_ENGINE"
+                ? "bg-brand-600 text-white"
+                : "text-ink-muted hover:bg-surface-subtle"
+            }`}
+          >
+            WhatsApp &amp; SMS Engine
+          </button>
         </div>
 
         {activeTab === "LIST" && unreadCount > 0 ? (
@@ -231,7 +243,9 @@ export function NotificationsClient() {
         ) : null}
       </div>
 
-      {activeTab === "STORE_NOTIFICATIONS" ? (
+      {activeTab === "MESSAGING_ENGINE" ? (
+        <MessagingEngineTab />
+      ) : activeTab === "STORE_NOTIFICATIONS" ? (
         <StoreNotificationsTab permissions={{ canManageSettings: true, canRead: true }} />
       ) : activeTab === "LIST" ? (
         <div className="space-y-4">

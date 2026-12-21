@@ -21,6 +21,7 @@ const AUTH_EXEMPT_API_PATHS = [
   "/api/v1/auth/logout",
   "/api/v1/customer-auth/",
   "/api/v1/public/",
+  "/api/v1/ai/chat",
 ];
 
 const AuthContext = createContext({

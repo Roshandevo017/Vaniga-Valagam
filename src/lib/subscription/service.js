@@ -314,6 +314,10 @@ export function getConfiguredPlans() {
   );
   return Object.entries(PLAN_QUOTAS).map(([code, quota]) => {
     const tier = tierMap.get(code) || {};
+    const baseFeatures = Array.isArray(tier.features) ? [...tier.features] : [];
+    if (["BASIC", "PREMIUM", "GOLD"].includes(code) && !baseFeatures.includes("ONLINE_SHOP")) {
+      baseFeatures.push("ONLINE_SHOP");
+    }
     return {
       code,
       name: tier.name || code,
@@ -326,18 +330,25 @@ export function getConfiguredPlans() {
       maxCustomers: 500,
       defaultStatus: quota.status,
       limits: tier.limits || `${quota.maxBranches} Branches · ${quota.maxUsers} Users`,
-      features: Array.isArray(tier.features) ? tier.features : [],
+      features: baseFeatures,
     };
   });
 }
 
+function mergePlansWithDefaults(rawDbPlans = []) {
+  const defaults = getConfiguredPlans();
+  if (rawDbPlans.length > 0) {
+    const normalizedDb = normalizeDbPlans(rawDbPlans);
+    const dbCodes = new Set(normalizedDb.map((p) => p.code));
+    const missingDefaults = defaults.filter((d) => !dbCodes.has(d.code));
+    return [...normalizedDb, ...missingDefaults].sort((a, b) => a.monthlyPrice - b.monthlyPrice);
+  }
+  return defaults;
+}
+
 export async function getConfiguredPlansFromDb() {
   const data = await executeAdminGraphql(Q_LIST_SUBSCRIPTION_PLANS, {});
-  const dbPlans = data?.subscriptionPlans || [];
-  if (dbPlans.length > 0) {
-    return normalizeDbPlans(dbPlans);
-  }
-  return getConfiguredPlans();
+  return mergePlansWithDefaults(data?.subscriptionPlans || []);
 }
 
 export function isMockPaymentsEnabled() {
@@ -461,10 +472,7 @@ export async function getActiveSubscriptionForBusiness(businessId) {
     subs.find((s) => s.effectiveStatus === "ACTIVE" || s.effectiveStatus === "TRIAL") || null;
   const latestSub = activeSub || subs[0] || null;
 
-  const plans =
-    (data?.subscriptionPlans || []).length > 0
-      ? normalizeDbPlans(data.subscriptionPlans)
-      : getConfiguredPlans();
+  const plans = mergePlansWithDefaults(data?.subscriptionPlans || []);
   const planCode = activeSub?.planCode || latestSub?.planCode || null;
   const planDef = planCode
     ? plans.find((p) => p.code === String(planCode).toUpperCase()) || null
@@ -527,10 +535,7 @@ export async function getSubscriptionOverviewForBusiness(businessId) {
     history[0] ||
     null;
 
-  const plans =
-    (data?.subscriptionPlans || []).length > 0
-      ? normalizeDbPlans(data.subscriptionPlans)
-      : getConfiguredPlans();
+  const plans = mergePlansWithDefaults(data?.subscriptionPlans || []);
 
   const currentPlanDef = currentSubscription
     ? plans.find((p) => p.code === String(currentSubscription.planCode).toUpperCase())

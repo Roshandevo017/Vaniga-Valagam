@@ -12,7 +12,7 @@ import {
 } from "@/lib/loyalty/service";
 import { emitBusinessNotifications } from "@/lib/notifications/service";
 
-export const SALE_PAYMENT_METHODS = ["CASH", "CARD", "UPI", "BANK_TRANSFER", "OTHER"];
+export const SALE_PAYMENT_METHODS = ["CASH", "CARD", "UPI", "BANK_TRANSFER", "CREDIT", "OTHER"];
 
 const globalForPos = globalThis;
 if (!globalForPos.__vvPosLocks) {
@@ -755,6 +755,8 @@ export function validateSaleCreatePayload(body) {
     "redeemPoints",
     "paymentMethod",
     "amountPaid",
+    "managerApproval",
+    "managerApprovalReason",
     "referenceNumber",
     "notes",
     "status",
@@ -883,6 +885,10 @@ export function validateSaleCreatePayload(body) {
       redeemPoints,
       paymentMethod,
       amountPaid,
+      managerApproval: Boolean(body.managerApproval),
+      managerApprovalReason: body.managerApprovalReason
+        ? String(body.managerApprovalReason).trim().slice(0, 200)
+        : "",
       referenceNumber,
       notes,
       transactionType: body.transactionType
@@ -1189,19 +1195,37 @@ export async function createSaleOrder(session, input) {
     netAfterLineDisc: line.taxableValue,
   }));
 
+  const isCreditSale = input.status === "COMPLETED" && input.paymentMethod === "CREDIT";
   const paidAmount =
     input.status === "COMPLETED"
-      ? input.amountPaid !== null
+      ? isCreditSale
+        ? Math.min(Math.max(0, Number(input.amountPaid ?? 0)), totalAmount)
+        : input.amountPaid !== null
         ? Math.min(input.amountPaid, totalAmount)
         : totalAmount
       : 0;
-  if (input.status === "COMPLETED" && input.amountPaid !== null && input.amountPaid < totalAmount) {
+  const creditAmount = isCreditSale ? round2(Math.max(0, totalAmount - paidAmount)) : 0;
+
+  if (!isCreditSale && input.status === "COMPLETED" && input.amountPaid !== null && input.amountPaid < totalAmount) {
     return {
       ok: false,
       status: 422,
       code: "INSUFFICIENT_PAYMENT",
       message: `Amount paid (${input.amountPaid.toFixed(2)}) is less than total (${totalAmount.toFixed(2)}).`,
     };
+  }
+
+  let creditValidation = null;
+  if (isCreditSale && creditAmount > 0) {
+    const { validatePosCreditSale } = await import("@/lib/khata/service");
+    creditValidation = await validatePosCreditSale({
+      session,
+      customer,
+      creditAmount,
+      managerApproval: input.managerApproval,
+      managerApprovalReason: input.managerApprovalReason,
+    });
+    if (!creditValidation.ok) return creditValidation;
   }
 
   const lockKeys = computedLines
@@ -1304,7 +1328,14 @@ export async function createSaleOrder(session, input) {
         idempotencyKey: input.idempotencyKey,
         customerName: customer ? customer.fullName : "Walk-in Customer",
         status: input.status,
-        paymentStatus: input.status === "COMPLETED" ? "PAID" : "UNPAID",
+        paymentStatus:
+          input.status === "COMPLETED"
+            ? paidAmount >= totalAmount
+              ? "PAID"
+              : paidAmount > 0
+              ? "PARTIAL"
+              : "UNPAID"
+            : "UNPAID",
         subtotalAmount,
         discountAmount: totalDiscount,
         taxableAmount: billingResult.taxableValue,
@@ -1349,14 +1380,32 @@ export async function createSaleOrder(session, input) {
       }
 
       if (input.status === "COMPLETED") {
-        await executeAdminGraphql(M_CREATE_SALE_PAYMENT, {
-          businessId,
-          saleOrderId: saleId,
-          recordedByUserId: session.user.id,
-          amount: totalAmount,
-          paymentMethod: input.paymentMethod,
-          referenceNumber: input.referenceNumber,
-        });
+        if (paidAmount > 0) {
+          await executeAdminGraphql(M_CREATE_SALE_PAYMENT, {
+            businessId,
+            saleOrderId: saleId,
+            recordedByUserId: session.user.id,
+            amount: paidAmount,
+            paymentMethod: isCreditSale ? "CASH" : input.paymentMethod,
+            referenceNumber: input.referenceNumber,
+          });
+        }
+        if (isCreditSale && creditAmount > 0 && customer && creditValidation?.ok) {
+          const { recordCreditSaleEntry } = await import("@/lib/khata/service");
+          await recordCreditSaleEntry({
+            businessId,
+            branchId: input.branchId,
+            customer,
+            saleOrderId: saleId,
+            saleNumber,
+            amount: creditAmount,
+            dueDate: creditValidation.dueDate,
+            actorUserId: session.user.id,
+            managerApprovedByUserId: creditValidation.managerApprovedByUserId,
+            managerApprovalReason: creditValidation.managerApprovalReason,
+            note: input.notes || `POS Credit Sale ${saleNumber}`,
+          });
+        }
 
         for (const { line, inv, onHand, reserved } of invRecords) {
           await executeAdminGraphql(M_DEDUCT_STOCK_AND_LOG, {
@@ -1395,6 +1444,9 @@ export async function createSaleOrder(session, input) {
             redeemPoints: input.redeemPoints,
             config: loyaltyConfig,
           });
+          import("@/lib/loyalty/rewards")
+            .then(({ syncCustomerMembershipTier }) => syncCustomerMembershipTier(businessId, customer.id))
+            .catch(() => null);
         }
       } else {
         for (const { line, inv, reserved } of invRecords) {
@@ -1417,6 +1469,50 @@ export async function createSaleOrder(session, input) {
           referenceId: saleId,
           actionUrl: "/dashboard/pos",
         });
+        if (customer?.phone) {
+          import("@/lib/messaging/engine")
+            .then(({ dispatchNotificationEvent }) =>
+              dispatchNotificationEvent({
+                businessId,
+                branchId: input.branchId,
+                eventKey: "ORDER_CONFIRMATION",
+                recipientPhone: customer.phone,
+                recipientName: customer.fullName,
+                customerId: customer.id,
+                customerConsentJson: customer.communicationPreferencesJson ?? null,
+                variables: {
+                  orderNumber: saleNumber,
+                  amount: `₹${totalAmount.toFixed(2)}`,
+                },
+                referenceType: "SALE_ORDER",
+                referenceId: saleId,
+                idempotencyKey: `pos-order:${saleId}`,
+                actorUserId: session.user?.id || null,
+              }).then(() =>
+                paidAmount > 0
+                  ? dispatchNotificationEvent({
+                      businessId,
+                      branchId: input.branchId,
+                      eventKey: "PAYMENT_CONFIRMATION",
+                      recipientPhone: customer.phone,
+                      recipientName: customer.fullName,
+                      customerId: customer.id,
+                      customerConsentJson: customer.communicationPreferencesJson ?? null,
+                      variables: {
+                        orderNumber: saleNumber,
+                        amount: `₹${paidAmount.toFixed(2)}`,
+                        paymentMethod: input.paymentMethod,
+                      },
+                      referenceType: "SALE_PAYMENT",
+                      referenceId: saleId,
+                      idempotencyKey: `pos-pay:${saleId}`,
+                      actorUserId: session.user?.id || null,
+                    })
+                  : null
+              )
+            )
+            .catch(() => null);
+        }
       }
 
       const detail = await getSaleOrderDetail(saleId);
@@ -1693,6 +1789,45 @@ export async function processSaleReturn(session, saleId, body) {
       totalAmount: refundAmount,
       reason,
     }).catch((err) => console.error("Failed to issue GST Credit Note:", err));
+
+    if (
+      sale.customerId &&
+      refundAmount > 0 &&
+      (sale.paymentStatus !== "PAID" || refundMethod === "CREDIT" || refundMethod === "OTHER")
+    ) {
+      import("@/lib/khata/service")
+        .then(({ recordSalesReturnCreditEntry }) =>
+          recordSalesReturnCreditEntry({
+            businessId: sale.businessId,
+            branchId: sale.branchId,
+            customerId: sale.customerId,
+            customerName: sale.customerName || "Customer",
+            saleOrderId: sale.id,
+            saleNumber: sale.saleNumber,
+            returnId,
+            amount: refundAmount,
+            actorUserId: session.user.id,
+            reason,
+          })
+        )
+        .catch(() => null);
+    }
+
+    if (sale.customerId && refundAmount > 0) {
+      const refundRatio = Number(sale.totalAmount || 0) > 0 ? Math.min(1, refundAmount / Number(sale.totalAmount)) : 1;
+      import("@/lib/loyalty/rewards")
+        .then(({ reverseSaleLoyaltyPoints }) =>
+          reverseSaleLoyaltyPoints({
+            businessId: sale.businessId,
+            customerId: sale.customerId,
+            saleOrderId: sale.id,
+            refundRatio,
+            actorUserId: session.user.id,
+            reason: `Return reversal for ${sale.saleNumber}`,
+          })
+        )
+        .catch(() => null);
+    }
 
     for (const { item, qty } of validated) {
       const found = await executeAdminGraphql(Q_FIND_INVENTORY_ITEM, {

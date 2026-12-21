@@ -49,6 +49,8 @@ export const BUSINESS_TYPE_TO_STORE_TYPE = {
   "footwear": "footwear",
 
   "beauty & cosmetics": "beauty_cosmetics",
+  "beauty parlour": "beauty_cosmetics",
+  "beauty parlours": "beauty_cosmetics",
   "beauty_cosmetics": "beauty_cosmetics",
 
   "furniture & home appliances": "furniture_appliances",

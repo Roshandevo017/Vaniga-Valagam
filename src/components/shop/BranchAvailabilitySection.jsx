@@ -19,6 +19,7 @@ import {
   sortBranchesWithDistance,
   writeCachedLocation,
 } from "@/lib/shop/location";
+import { ReserveAtStorePanel } from "./ReserveAtStorePanel";
 
 const LazyBranchMap = dynamic(() => import("./BranchMap"), {
   ssr: false,
@@ -65,6 +66,7 @@ export function BranchAvailabilitySection({
   title = "Branch Availability & Store Locator",
   branches = [],
   product = null,
+  businessSlug = null,
   activeBranchId = null,
   mainBranchId = null,
   stockVisibility = false,
@@ -405,6 +407,13 @@ export function BranchAvailabilitySection({
           );
         })}
       </div>
+      {product && businessSlug ? (
+        <ReserveAtStorePanel
+          businessSlug={businessSlug}
+          product={product}
+          branches={enrichedBranches}
+        />
+      ) : null}
     </section>
   );
 }

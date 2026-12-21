@@ -112,8 +112,33 @@ export function PosTerminalClient() {
   const [appliedOffers, setAppliedOffers] = useState([]); // [{ code, title, discountAmount }]
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [creditPaidNow, setCreditPaidNow] = useState("0");
+  const [managerApproval, setManagerApproval] = useState(false);
+  const [managerApprovalReason, setManagerApprovalReason] = useState("");
+  const [khataAccount, setKhataAccount] = useState(null);
   const [referenceNumber, setReferenceNumber] = useState("");
   const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!customerId) {
+      setKhataAccount(null);
+      return;
+    }
+    fetch(`/api/v1/khata/accounts/${customerId}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (active && json?.success) {
+          setKhataAccount(json.data?.account || null);
+        }
+      })
+      .catch(() => {
+        if (active) setKhataAccount(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [customerId]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -526,6 +551,13 @@ export function PosTerminalClient() {
           offerCodes: appliedOffers.map((o) => o.code),
           redeemPoints: customerId ? Number(redeemPoints || 0) : 0,
           paymentMethod,
+          ...(paymentMethod === "CREDIT"
+            ? {
+                amountPaid: Math.max(0, Number(creditPaidNow || 0)),
+                managerApproval,
+                managerApprovalReason: managerApprovalReason || null,
+              }
+            : {}),
           referenceNumber: referenceNumber || null,
           notes: notes || null,
           items: cart.map((c) => ({
@@ -555,6 +587,9 @@ export function PosTerminalClient() {
       setAppliedOffers([]);
       setOfferCodeInput("");
       setRedeemPoints(0);
+      setCreditPaidNow("0");
+      setManagerApproval(false);
+      setManagerApprovalReason("");
       setReferenceNumber("");
       setNotes("");
       await loadPosData(salesQuery, salesStatusFilter);
@@ -963,12 +998,13 @@ export function PosTerminalClient() {
                 <span className="block text-xs font-semibold text-ink">
                   {ui("operations.paymentMethod")}
                 </span>
-                <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                   {[
                     { id: "CASH", label: ui("operations.cash"), Icon: Banknote },
                     { id: "UPI", label: "UPI", Icon: Smartphone },
                     { id: "CARD", label: ui("operations.card"), Icon: CreditCard },
                     { id: "BANK_TRANSFER", label: "Bank", Icon: Building },
+                    { id: "CREDIT", label: "Khata", Icon: Wallet },
                     { id: "OTHER", label: ui("operations.other"), Icon: Wallet },
                   ].map(({ id, label, Icon }) => (
                     <button
@@ -987,6 +1023,63 @@ export function PosTerminalClient() {
                     </button>
                   ))}
                 </div>
+                {khataAccount && (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-subtle px-3 py-2 text-[11px]">
+                    <span>
+                      Khata: <strong>{khataAccount.isEnabled ? "Enabled" : "Disabled"}</strong>
+                    </span>
+                    <span>
+                      Outstanding: <strong className={khataAccount.outstandingBalance > 0 ? "text-danger" : "text-ink"}>₹{Number(khataAccount.outstandingBalance || 0).toFixed(2)}</strong>
+                    </span>
+                    <span>
+                      Limit: <strong>₹{Number(khataAccount.creditLimit || 0).toFixed(2)}</strong>
+                    </span>
+                    <span>
+                      Available: <strong className="text-success">₹{Number(khataAccount.availableCredit || 0).toFixed(2)}</strong>
+                    </span>
+                  </div>
+                )}
+                {paymentMethod === "CREDIT" && (
+                  <div className="mt-2 space-y-2 rounded-xl border border-warning/40 bg-warning-50/50 p-3 text-xs">
+                    <div className="font-semibold text-ink">Pay Later / Digital Khata Credit Sale</div>
+                    {!customerId && (
+                      <div className="text-[11px] text-danger">Select a registered customer above to bill on Khata credit.</div>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <label className="text-[11px] text-ink-muted">
+                        Upfront Partial Payment (₹)
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={creditPaidNow}
+                          onChange={(e) => setCreditPaidNow(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                        />
+                      </label>
+                      <div className="flex flex-col justify-end text-[11px] text-ink-muted">
+                        <span>Remaining added to Khata ledger automatically on checkout.</span>
+                      </div>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-[11px] text-ink">
+                      <input
+                        type="checkbox"
+                        checked={managerApproval}
+                        onChange={(e) => setManagerApproval(e.target.checked)}
+                      />
+                      Manager approval (required if exceeding credit limit)
+                    </label>
+                    {managerApproval && (
+                      <input
+                        type="text"
+                        placeholder="Manager approval reason..."
+                        value={managerApprovalReason}
+                        onChange={(e) => setManagerApprovalReason(e.target.value)}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink"
+                      />
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 

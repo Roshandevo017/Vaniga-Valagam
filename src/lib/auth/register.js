@@ -20,6 +20,8 @@ export const ALLOWED_BUSINESS_TYPES = [
   "Fashion & Clothing",
   "Footwear",
   "Beauty & Cosmetics",
+  "Beauty Parlour",
+  "Beauty Parlours",
   "Furniture & Home Appliances",
   "Hardware & Electricals",
   "Jewellery",
