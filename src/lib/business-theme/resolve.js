@@ -76,6 +76,82 @@ const THEME_PALETTES = {
   },
 };
 
+const DARK_THEME_PALETTES = {
+  aurelia: {
+    bg: "#141210",
+    surface: "#1d1a16",
+    surfaceAlt: "#26221c",
+    ink: "#f5efe3",
+    inkMuted: "#b6ab99",
+    border: "#332e26",
+    borderStrong: "#4a4236",
+    accentSoft: "#2b2419",
+    primaryOverride: "#d4b475",
+    displayFont: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+  },
+  nexora: {
+    bg: "#0b1120",
+    surface: "#111a2e",
+    surfaceAlt: "#1a2640",
+    ink: "#f1f5f9",
+    inkMuted: "#94a3b8",
+    border: "#22304c",
+    borderStrong: "#33476b",
+    accentSoft: "#162647",
+    primaryOverride: "#60a5fa",
+    displayFont: "var(--font-manrope), 'Plus Jakarta Sans Variable', system-ui, sans-serif",
+  },
+  velora: {
+    bg: "#171114",
+    surface: "#22191e",
+    surfaceAlt: "#2e2228",
+    ink: "#f7eff2",
+    inkMuted: "#bfa8b1",
+    border: "#3a2b32",
+    borderStrong: "#523c47",
+    accentSoft: "#33202a",
+    primaryOverride: "#d99bb3",
+    displayFont: "Georgia, 'Iowan Old Style', 'Times New Roman', serif",
+  },
+  techvant: {
+    bg: "#0b1215",
+    surface: "#121d22",
+    surfaceAlt: "#192930",
+    ink: "#e6f2f5",
+    inkMuted: "#8ea8b0",
+    border: "#21363f",
+    borderStrong: "#314d59",
+    accentSoft: "#102e32",
+    primaryOverride: "#2dd4bf",
+    displayFont: "var(--font-manrope), var(--font-geist), system-ui, sans-serif",
+  },
+  popmart: {
+    bg: "#17131a",
+    surface: "#221c27",
+    surfaceAlt: "#2e2534",
+    ink: "#fff5ee",
+    inkMuted: "#c2b3c9",
+    border: "#3c3142",
+    borderStrong: "#54435c",
+    accentSoft: "#362220",
+    primaryOverride: "#ff7f63",
+    displayFont: "var(--font-manrope), 'Plus Jakarta Sans Variable', system-ui, sans-serif",
+  },
+};
+
+export const DEFAULT_STORE_COLOR_MODE = {
+  aurelia: "light",
+  nexora: "light",
+  velora: "light",
+  techvant: "dark",
+  popmart: "light",
+};
+
+export function getStoreDefaultColorMode(themeId = "nexora") {
+  const canonical = resolveCanonicalThemeId(themeId, "nexora");
+  return DEFAULT_STORE_COLOR_MODE[canonical] || "light";
+}
+
 const HEADING_SCALE_PX = {
   compact: "0.9",
   balanced: "1",
@@ -103,15 +179,20 @@ function getReadableTextOnColor(hexColor) {
  * Produces scoped CSS custom properties for a business storefront container (.vv-store / .discover).
  * Never mutates :root or unrelated dashboard/admin themes.
  */
-export function resolveStorefrontCssVars(rawDesign) {
+export function resolveStorefrontCssVars(rawDesign, colorMode = "light") {
   const design = mergeStoreDesign(DEFAULT_STORE_DESIGN, rawDesign);
   const preset = STORE_THEME_PRESETS[design.themeId] || STORE_THEME_PRESETS.nexora;
-  const palette = THEME_PALETTES[design.themeId] || THEME_PALETTES.nexora;
+  const isDark = colorMode === "dark";
+  const palette = isDark
+    ? DARK_THEME_PALETTES[design.themeId] || DARK_THEME_PALETTES.nexora
+    : THEME_PALETTES[design.themeId] || THEME_PALETTES.nexora;
   const fontEntry =
     FONT_FAMILY_OPTIONS.find((f) => f.id === design.typography.fontFamily) ||
     FONT_FAMILY_OPTIONS[0];
 
-  const primary = design.primaryColor || preset.primaryColor || DEFAULT_STORE_DESIGN.primaryColor;
+  const primary = isDark
+    ? palette.primaryOverride || design.primaryColor || preset.primaryColor || DEFAULT_STORE_DESIGN.primaryColor
+    : design.primaryColor || preset.primaryColor || DEFAULT_STORE_DESIGN.primaryColor;
   const secondary = design.secondaryColor || preset.secondaryColor || DEFAULT_STORE_DESIGN.secondaryColor;
   const btnRadius = BUTTON_RADIUS_MAP[design.components.buttonRadius] || "12px";
   const cardRadius = CARD_RADIUS_MAP[design.components.cardRadius] || "14px";

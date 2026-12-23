@@ -6,6 +6,7 @@ import { BrandLogo, BrandWordmark } from "@/components/ui/BrandLogo";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
 import { useTranslation } from "@/components/providers/LanguageProvider";
+import { ChristmasSnowfall } from "@/components/auth/ChristmasSnowfall";
 import { EASE } from "@/lib/motion/tokens";
 import {
   AlertCircle,
@@ -35,11 +36,12 @@ const HIGHLIGHTS = [
   },
 ];
 
-export function AuthShell({ title, subtitle, children, wide = false, error, badge, footer }) {
+export function AuthShell({ title, subtitle, children, wide = false, error, badge, footer, snowfall = false }) {
   const { t } = useTranslation();
 
   return (
     <div className="relative flex min-h-dvh flex-col bg-porcelain text-ink">
+      {snowfall ? <ChristmasSnowfall /> : null}
       <ErrorIndicatorLine className="fixed top-0 bottom-auto z-50" />
 
       {/* Mobile / Compact Header */}

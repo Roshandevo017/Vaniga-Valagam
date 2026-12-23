@@ -221,6 +221,7 @@ function LoginForm() {
 
   return (
     <AuthShell
+      snowfall
       error={errorMessage}
       title={
         verificationPending

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   DEFAULT_LANGUAGE,
+  getLanguageDirection,
   isSupportedLanguage,
   LANGUAGE_MAP,
   LANGUAGE_STORAGE_KEY,
@@ -14,8 +15,12 @@ import hi from "../../../locales/hi.json";
 import ml from "../../../locales/ml.json";
 import te from "../../../locales/te.json";
 import kn from "../../../locales/kn.json";
+import mr from "../../../locales/mr.json";
+import bn from "../../../locales/bn.json";
+import gu from "../../../locales/gu.json";
+import ar from "../../../locales/ar.json";
 
-const DICTIONARIES = { en, ta, hi, ml, te, kn };
+const DICTIONARIES = { en, ta, hi, ml, te, kn, mr, bn, gu, ar };
 
 // Only match known application messages. Never rewrite arbitrary record contents.
 const messageKeys = new Map([
@@ -72,11 +77,14 @@ export function LanguageProvider({ children }) {
       if (isSupportedLanguage(saved)) {
         setLanguageState(saved);
         document.documentElement.lang = saved;
+        document.documentElement.dir = getLanguageDirection(saved);
       } else {
         document.documentElement.lang = DEFAULT_LANGUAGE;
+        document.documentElement.dir = getLanguageDirection(DEFAULT_LANGUAGE);
       }
     } catch {
       document.documentElement.lang = DEFAULT_LANGUAGE;
+      document.documentElement.dir = getLanguageDirection(DEFAULT_LANGUAGE);
     } finally {
       setMounted(true);
     }
@@ -85,6 +93,7 @@ export function LanguageProvider({ children }) {
       if (e.key === LANGUAGE_STORAGE_KEY && isSupportedLanguage(e.newValue)) {
         setLanguageState(e.newValue);
         document.documentElement.lang = e.newValue;
+        document.documentElement.dir = getLanguageDirection(e.newValue);
       }
     };
     window.addEventListener("storage", onStorage);
@@ -96,6 +105,7 @@ export function LanguageProvider({ children }) {
     setLanguageState(resolved);
     if (typeof document !== "undefined") {
       document.documentElement.lang = resolved;
+      document.documentElement.dir = getLanguageDirection(resolved);
     }
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, resolved);

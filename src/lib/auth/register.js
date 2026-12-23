@@ -5,6 +5,10 @@ import {
   normalizeEmail,
   normalizePhone,
 } from "./config";
+import {
+  DISPOSABLE_EMAIL_ERROR_MESSAGE,
+  isDisposableEmail,
+} from "./disposableEmail";
 import { resolveAuthContextByUid } from "./store";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { signInWithFirebasePassword } from "@/lib/firebase/authRest";
@@ -262,6 +266,9 @@ export function validateRegistrationPayload(body) {
   if (!isValidEmail(ownerEmail)) {
     return { valid: false, message: "Enter a valid owner email address." };
   }
+  if (isDisposableEmail(ownerEmail)) {
+    return { valid: false, message: DISPOSABLE_EMAIL_ERROR_MESSAGE };
+  }
   if (ownerPhone && !isValidPhone(ownerPhone)) {
     return { valid: false, message: "Enter a valid E.164 phone number (e.g. +919840012345)." };
   }
@@ -279,6 +286,9 @@ export function validateRegistrationPayload(body) {
   }
   if (!isValidEmail(businessEmail)) {
     return { valid: false, message: "Enter a valid business email address." };
+  }
+  if (isDisposableEmail(businessEmail)) {
+    return { valid: false, message: DISPOSABLE_EMAIL_ERROR_MESSAGE };
   }
   if (branchName.length < 2 || branchName.length > 120) {
     return { valid: false, message: "Primary branch name must be 2–120 characters." };

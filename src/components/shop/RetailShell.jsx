@@ -6,6 +6,8 @@ import { signOut } from "firebase/auth";
 import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
+import { useTheme } from "@/components/providers/ThemeProvider";
+import { useTranslation } from "@/components/providers/LanguageProvider";
 import { BrandWordmark } from "@/components/ui/BrandLogo";
 import StorefrontFooter from "./discovery/StorefrontFooter";
 import {
@@ -20,6 +22,7 @@ import {
 import { StorefrontLocationSelector } from "./StorefrontLocationSelector";
 import { BranchSelectionDrawer } from "./BranchSelectionDrawer";
 import { resolveCanonicalThemeId } from "@/lib/business-theme/config";
+import { resolveStorefrontCssVars } from "@/lib/business-theme/resolve";
 import { ProductComparisonBar } from "./ProductComparisonDrawer";
 import {
   MAX_COMPARE_ITEMS,
@@ -48,6 +51,14 @@ export default function RetailShell({
   children,
 }) {
   const router = useRouter();
+  const { isDark, mounted: themeMounted } = useTheme();
+  const { t, currentLanguage } = useTranslation();
+  const canonicalThemeId = resolveCanonicalThemeId(shop.design?.themeId, "nexora");
+  const activeColorMode = themeMounted && isDark ? "dark" : "light";
+  const dynamicStoreStyle = useMemo(() => {
+    const resolved = resolveStorefrontCssVars(shop.design, activeColorMode);
+    return { ...style, ...resolved };
+  }, [shop.design, activeColorMode, style]);
   const [query, setQuery] = useState(initial.q);
   const [view, setView] = useState(
     initial.saved
@@ -524,12 +535,14 @@ export default function RetailShell({
         id="store-top"
         tabIndex={-1}
         className="retail"
-        data-theme={resolveCanonicalThemeId(shop.design?.themeId, "nexora")}
+        dir={currentLanguage?.dir || "ltr"}
+        data-theme={canonicalThemeId}
+        data-color-mode={activeColorMode}
         data-header={shop.design.header.style || "standard"}
         data-sticky={shop.design.header.stickyHeader ? "true" : "false"}
         data-buttons={shop.design.components.buttonStyle}
         data-card={shop.design.productCard.cardStyle}
-        style={style}
+        style={dynamicStoreStyle}
       >
         <Header onOpenLogout={() => setLogoutOpen(true)} />
         <main>{children}</main>
@@ -779,6 +792,7 @@ function Brand() {
 }
 
 function Header({ onOpenLogout }) {
+  const { t } = useTranslation();
   const {
     shop,
     products,
@@ -883,8 +897,8 @@ function Header({ onOpenLogout }) {
               </button>
               <input
                 type="text"
-                aria-label="Search products"
-                placeholder="Search products, brands and categories"
+                aria-label={t("storefront.searchProducts", "Search products")}
+                placeholder={t("storefront.searchPlaceholder", "Search products, brands and categories")}
                 autoComplete="off"
                 value={query}
                 onFocus={() => setMenu("search")}
@@ -898,7 +912,7 @@ function Header({ onOpenLogout }) {
               {query && (
                 <button
                   type="button"
-                  aria-label="Clear search"
+                  aria-label={t("storefront.clearSearch", "Clear search")}
                   onClick={() => {
                     if (home) go();
                     else setQuery("");
@@ -929,21 +943,22 @@ function Header({ onOpenLogout }) {
                   ))}
                   <button className="font-semibold text-primary">
                     {results.length
-                      ? "View all matching results →"
-                      : "No matches found. Try another search."}
+                      ? t("storefront.viewAllResults", "View all matching results →")
+                      : t("storefront.noMatches", "No matches found. Try another search.")}
                   </button>
                 </div>
               )}
             </form>
           )}
           <div className="tools">
+            <HeaderPreferences compact />
             {!account.signedIn ? (
               <div className="vv-auth-desktop">
                 <Link href={loginHref} className="vv-auth-login">
-                  Login
+                  {t("storefront.login", "Login")}
                 </Link>
                 <Link href={registerHref} className="vv-auth-signup">
-                  Sign Up
+                  {t("storefront.signUp", "Sign Up")}
                 </Link>
               </div>
             ) : (
@@ -956,7 +971,7 @@ function Header({ onOpenLogout }) {
                 >
                   <Icon name="user" size={16} />
                   <span className="vv-account-name">
-                    {account.customerName || "My Account"}
+                    {account.customerName || t("storefront.myAccount", "My Account")}
                   </span>
                   <Icon name="down" size={13} />
                 </button>
@@ -967,13 +982,13 @@ function Header({ onOpenLogout }) {
                       {account.customerEmail ? <small>{account.customerEmail}</small> : null}
                     </div>
                     <Link href={url("/account")} onClick={() => setMenu("")}>
-                      My Account
+                      {t("storefront.myAccount", "My Account")}
                     </Link>
                     <Link href={url("/account/orders")} onClick={() => setMenu("")}>
-                      My Orders
+                      {t("storefront.myOrders", "My Orders")}
                     </Link>
                     <Link href={url("/account/addresses")} onClick={() => setMenu("")}>
-                      Addresses
+                      {t("storefront.addresses", "Addresses")}
                     </Link>
                     <button
                       type="button"
@@ -983,7 +998,7 @@ function Header({ onOpenLogout }) {
                         onOpenLogout?.();
                       }}
                     >
-                      Logout
+                      {t("storefront.logout", "Logout")}
                     </button>
                   </div>
                 )}
@@ -991,7 +1006,7 @@ function Header({ onOpenLogout }) {
             )}
             <button
               className="icon"
-              aria-label={"Wishlist, " + saved.size + " items"}
+              aria-label={t("storefront.wishlist", "Wishlist") + ", " + saved.size}
               onClick={() => go("saved")}
             >
               <Icon name="heart" />
@@ -1000,7 +1015,7 @@ function Header({ onOpenLogout }) {
             <button
               type="button"
               className="icon"
-              aria-label={"Cart, " + itemCount + " items"}
+              aria-label={t("storefront.shoppingBag", "Shopping Bag") + ", " + itemCount}
               onClick={() => {
                 setMenu("");
                 show("Shopping Bag");
@@ -1029,12 +1044,12 @@ function Header({ onOpenLogout }) {
               onClick={() => setMenu(menu === "categories" ? "" : "categories")}
             >
               <Icon name="grid" size={16} />
-              All Categories
+              {t("storefront.allCategories", "All Categories")}
               <Icon name="down" size={14} />
             </button>
             {menu === "categories" && (
               <div className="popover">
-                <button onClick={() => go("all")}>All products</button>
+                <button onClick={() => go("all")}>{t("storefront.allProducts", "All products")}</button>
                 {categories.map((c) => (
                   <button key={c.id} onClick={() => go("category", c.id)}>
                     {c.parentName && c.parentName + " / "}
@@ -1055,10 +1070,10 @@ function Header({ onOpenLogout }) {
                 {p.title}
               </Link>
             ))}
-            {shop.description && shop.design.homepageSections.aboutStore.enabled && <a href="#store-info">About Us</a>}
+            {shop.description && shop.design.homepageSections.aboutStore.enabled && <a href="#store-info">{t("storefront.aboutUs", "About Us")}</a>}
             {shop.design.footer.showContactInfo &&
               (shop.contact.phone || shop.contact.email) && (
-                <a href="#store-info">Contact</a>
+                <a href="#store-info">{t("storefront.contact", "Contact")}</a>
               )}
           </div>
         </nav>

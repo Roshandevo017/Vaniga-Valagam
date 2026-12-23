@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
+import {
+  DISPOSABLE_EMAIL_ERROR_MESSAGE,
+  isDisposableEmail,
+} from "@/lib/auth/disposableEmail";
 import { apiError, apiSuccess } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { getAdminAuth } from "@/lib/firebase/admin";
@@ -39,6 +43,9 @@ export async function POST(request) {
   }
   if (!isValidEmail(email)) {
     return apiError("VALIDATION_ERROR", "Please enter a valid email address.", 422);
+  }
+  if (isDisposableEmail(email)) {
+    return apiError("DISPOSABLE_EMAIL_NOT_ALLOWED", DISPOSABLE_EMAIL_ERROR_MESSAGE, 422);
   }
   if (phone && !isValidPhone(phone)) {
     return apiError("VALIDATION_ERROR", "Please enter a valid mobile number.", 422);
