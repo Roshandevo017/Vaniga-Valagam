@@ -11,6 +11,7 @@ import {
 } from "@/lib/admin/platformConfigStore";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { isValidUuid } from "@/lib/branch/service";
+import { getSafePaymentConfigSummary } from "@/lib/payments";
 
 const Q_FINANCIAL_BASE = `
   query GetFinancialBaseData {
@@ -108,6 +109,132 @@ function getBucketKey(iso, granularity) {
   return `${y}-${String(m + 1).padStart(2, "0")}`;
 }
 
+const FINANCIAL_LIST_LIMIT = 5000;
+const FINANCIAL_IN_BATCH_SIZE = 500;
+
+function chunkFinancialIds(ids, size = FINANCIAL_IN_BATCH_SIZE) {
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
+function buildEffectiveDateConditions(dateField, fallbackField, fromIso, toIso) {
+  const clauses = [];
+  if (fromIso) {
+    clauses.push(
+      `{ _or: [{ ${dateField}: { ge: $fromTs } }, { _and: [{ ${dateField}: { isNull: true } }, { ${fallbackField}: { ge: $fromTs } }] }] }`
+    );
+  }
+  if (toIso) {
+    clauses.push(
+      `{ _or: [{ ${dateField}: { le: $toTs } }, { _and: [{ ${dateField}: { isNull: true } }, { ${fallbackField}: { le: $toTs } }] }] }`
+    );
+  }
+  return clauses;
+}
+
+function buildRevenueAnalyticsQuery({ hasFrom, hasTo }) {
+  const varDefs = [];
+  if (hasFrom) varDefs.push("$fromTs: Timestamp!");
+  if (hasTo) varDefs.push("$toTs: Timestamp!");
+  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+
+  const paymentConds = buildEffectiveDateConditions("verifiedAt", "createdAt", hasFrom, hasTo);
+  const paymentWhere =
+    paymentConds.length > 0 ? `where: { _and: [${paymentConds.join(", ")}] }, ` : "";
+
+  const refundConds = [
+    '{ status: { eq: "PROCESSED" } }',
+    ...buildEffectiveDateConditions("processedAt", "createdAt", hasFrom, hasTo),
+  ];
+  const refundWhere = `where: { _and: [${refundConds.join(", ")}] }, `;
+
+  return `query GetRevenueAnalyticsData${sig} {
+    subscriptionPayments(${paymentWhere}limit: ${FINANCIAL_LIST_LIMIT}) {
+      id
+      planCode
+      amount
+      currency
+      provider
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+    }
+    businessSubscriptions(limit: ${FINANCIAL_LIST_LIMIT}) {
+      status
+    }
+    subscriptionRefunds(${refundWhere}limit: ${FINANCIAL_LIST_LIMIT}) {
+      status
+      refundAmount
+      processedAt
+      createdAt
+    }
+  }`;
+}
+
+function buildPaymentTransactionsQuery({ hasFrom, hasTo }) {
+  const varDefs = [];
+  if (hasFrom) varDefs.push("$fromTs: Timestamp!");
+  if (hasTo) varDefs.push("$toTs: Timestamp!");
+  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+
+  const paymentConds = buildEffectiveDateConditions("verifiedAt", "createdAt", hasFrom, hasTo);
+  const paymentWhere =
+    paymentConds.length > 0 ? `where: { _and: [${paymentConds.join(", ")}] }, ` : "";
+
+  return `query GetPaymentTransactionsData${sig} {
+    subscriptionPayments(${paymentWhere}orderBy: [{ createdAt: DESC }], limit: ${FINANCIAL_LIST_LIMIT}) {
+      id
+      businessId
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      business { id name email }
+    }
+  }`;
+}
+
+const Q_FINANCIAL_TX_DETAILS_BY_PAYMENT_IDS = `
+  query GetPaymentTransactionDetails($paymentIds: [UUID!]!) {
+    billingInvoices(where: { paymentId: { in: $paymentIds } }, limit: ${FINANCIAL_IN_BATCH_SIZE}) {
+      paymentId
+      invoiceNumber
+      taxAmount
+    }
+    subscriptionRefunds(where: { paymentId: { in: $paymentIds } }, limit: ${FINANCIAL_IN_BATCH_SIZE}) {
+      id
+      paymentId
+      businessId
+      requestedByUserId
+      approvedByUserId
+      refundAmount
+      currency
+      reason
+      status
+      gatewayProvider
+      gatewayRefundId
+      gatewayResponseNote
+      processedAt
+      createdAt
+      updatedAt
+      business { id name email }
+      payment { id amount provider providerPaymentId providerOrderId planCode status currency }
+      requestedBy { id fullName email }
+      approvedBy { id fullName email }
+    }
+  }
+`;
+
 // ---------------------------------------------------------------------------
 // 1. Revenue Analytics
 // ---------------------------------------------------------------------------
@@ -117,7 +244,16 @@ export async function getRevenueAnalytics({
   toDate = "",
   granularity = "monthly",
 } = {}) {
-  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
+  const vars = {};
+  if (fromIso) vars.fromTs = fromIso;
+  if (toIso) vars.toTs = toIso;
+
+  const data = await executeAdminGraphql(
+    buildRevenueAnalyticsQuery({ hasFrom: Boolean(fromIso), hasTo: Boolean(toIso) }),
+    vars
+  );
   const payments = data?.subscriptionPayments || [];
   const subscriptions = data?.businessSubscriptions || [];
   const refunds = data?.subscriptionRefunds || [];
@@ -219,29 +355,23 @@ export async function listPaymentTransactions({
   page = 1,
   pageSize = 20,
 } = {}) {
-  const data = await executeAdminGraphql(Q_FINANCIAL_BASE, {});
+  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
+  const vars = {};
+  if (fromIso) vars.fromTs = fromIso;
+  if (toIso) vars.toTs = toIso;
+
+  const data = await executeAdminGraphql(
+    buildPaymentTransactionsQuery({ hasFrom: Boolean(fromIso), hasTo: Boolean(toIso) }),
+    vars
+  );
   const payments = data?.subscriptionPayments || [];
-  const invoices = data?.billingInvoices || [];
-  const refunds = data?.subscriptionRefunds || [];
-
-  const invByPayment = new Map(invoices.map((i) => [i.paymentId, i]));
-  const refundsByPayment = new Map();
-  for (const r of refunds) {
-    if (!refundsByPayment.has(r.paymentId)) refundsByPayment.set(r.paymentId, []);
-    refundsByPayment.get(r.paymentId).push(r);
-  }
-
   const summary = calculateBillingSummary(payments, { fromDate, toDate });
   const methods = new Set();
 
   let rows = summary.deduplicatedPayments.map((p) => {
     const provider = String(p.provider || "UNKNOWN").toUpperCase();
     methods.add(provider);
-    const inv = invByPayment.get(p.id) || null;
-    const pRefunds = refundsByPayment.get(p.id) || [];
-    const refundedAmount = pRefunds
-      .filter((r) => String(r.status || "").toUpperCase() === "PROCESSED")
-      .reduce((acc, r) => acc + Number(r.refundAmount || 0), 0);
 
     return {
       id: p.id,
@@ -262,10 +392,10 @@ export async function listPaymentTransactions({
       date: p.verifiedAt || p.createdAt,
       createdAt: p.createdAt,
       verifiedAt: p.verifiedAt,
-      invoiceNumber: inv?.invoiceNumber || null,
-      invoiceTaxAmount: inv?.taxAmount ?? null,
-      refundedAmount: Number(refundedAmount.toFixed(2)),
-      refundHistory: pRefunds,
+      invoiceNumber: null,
+      invoiceTaxAmount: null,
+      refundedAmount: 0,
+      refundHistory: [],
     };
   });
 
@@ -280,23 +410,71 @@ export async function listPaymentTransactions({
   if (method && method !== "ALL") {
     rows = rows.filter((r) => r.paymentMethod === String(method).toUpperCase());
   }
-  if (search.trim()) {
-    const q = search.trim().toLowerCase();
-    rows = rows.filter((r) =>
-      [r.id, r.transactionId, r.businessName, r.businessEmail, r.invoiceNumber, r.planLabel]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q))
-    );
-  }
 
-  rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-
+  // If searching, load invoice numbers only for matching paymentIds so search-by-invoiceNumber still works.
+  const trimmedSearch = search.trim();
   const safePage = Math.max(1, Number(page) || 1);
   const safeSize = Math.min(100, Math.max(1, Number(pageSize) || 20));
   const start = (safePage - 1) * safeSize;
 
+  let invByPayment = new Map();
+  let refundsByPayment = new Map();
+
+  const attachDetailsForPaymentIds = async (paymentIds) => {
+    const uniqueIds = Array.from(new Set(paymentIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    const chunks = chunkFinancialIds(uniqueIds);
+    const results = await Promise.all(
+      chunks.map((ids) =>
+        executeAdminGraphql(Q_FINANCIAL_TX_DETAILS_BY_PAYMENT_IDS, { paymentIds: ids })
+      )
+    );
+    for (const res of results) {
+      for (const inv of res?.billingInvoices || []) {
+        invByPayment.set(inv.paymentId, inv);
+      }
+      for (const r of res?.subscriptionRefunds || []) {
+        if (!refundsByPayment.has(r.paymentId)) refundsByPayment.set(r.paymentId, []);
+        refundsByPayment.get(r.paymentId).push(r);
+      }
+    }
+  };
+
+  if (trimmedSearch) {
+    await attachDetailsForPaymentIds(rows.map((r) => r.id));
+    const q = trimmedSearch.toLowerCase();
+    rows = rows.filter((r) => {
+      const inv = invByPayment.get(r.id) || null;
+      return [r.id, r.transactionId, r.businessName, r.businessEmail, inv?.invoiceNumber, r.planLabel]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }
+
+  rows.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const pageRows = rows.slice(start, start + safeSize);
+
+  if (!trimmedSearch) {
+    await attachDetailsForPaymentIds(pageRows.map((r) => r.id));
+  }
+
+  const enrichedPageRows = pageRows.map((r) => {
+    const inv = invByPayment.get(r.id) || null;
+    const pRefunds = refundsByPayment.get(r.id) || [];
+    const refundedAmount = pRefunds
+      .filter((rf) => String(rf.status || "").toUpperCase() === "PROCESSED")
+      .reduce((acc, rf) => acc + Number(rf.refundAmount || 0), 0);
+    return {
+      ...r,
+      invoiceNumber: inv?.invoiceNumber || null,
+      invoiceTaxAmount: inv?.taxAmount ?? null,
+      refundedAmount: Number(refundedAmount.toFixed(2)),
+      refundHistory: pRefunds,
+    };
+  });
+
   return {
-    transactions: rows.slice(start, start + safeSize),
+    transactions: enrichedPageRows,
     total: rows.length,
     page: safePage,
     pageSize: safeSize,
@@ -318,19 +496,29 @@ export async function listPaymentTransactions({
 // ---------------------------------------------------------------------------
 
 function getDetectedGatewayCatalog() {
-  const mockEnabledEnv = String(process.env.ENABLE_MOCK_PAYMENTS || "").toLowerCase() === "true";
-  const rzpConfigured = Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  const safeCfg = getSafePaymentConfigSummary();
   const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
 
   return [
     {
-      id: "RAZORPAY",
-      name: "Razorpay",
-      mode: process.env.RAZORPAY_KEY_ID?.startsWith("rzp_live_") ? "LIVE" : "TEST",
-      envConfigured: rzpConfigured,
-      requiredEnvKeys: ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET"],
-      supportsRefunds: rzpConfigured,
-      description: "Indian UPI, cards, netbanking, and wallet gateway via server-side env keys.",
+      id: "RAZORPAY_TEST",
+      name: "Razorpay (Test Mode)",
+      mode: "TEST",
+      envConfigured: safeCfg.razorpayTest.configured,
+      requiredEnvKeys: safeCfg.razorpayTest.requiredEnvKeys,
+      supportsRefunds: safeCfg.razorpayTest.configured,
+      description:
+        "Razorpay sandbox for SaaS subscription billing (UPI, cards, netbanking). Uses separate test keys and never charges real money.",
+    },
+    {
+      id: "RAZORPAY_LIVE",
+      name: "Razorpay (Live Mode)",
+      mode: "LIVE",
+      envConfigured: safeCfg.razorpayLive.readyForLive,
+      requiredEnvKeys: safeCfg.razorpayLive.requiredEnvKeys,
+      supportsRefunds: safeCfg.razorpayLive.readyForLive,
+      description:
+        "Production Razorpay gateway for SaaS subscription billing. Blocked unless NODE_ENV=production, ALLOW_RAZORPAY_LIVE=true, and live keys + webhook secret are set.",
     },
     {
       id: "STRIPE",
@@ -345,10 +533,10 @@ function getDetectedGatewayCatalog() {
       id: "MOCK_SANDBOX",
       name: "Development Mock Sandbox",
       mode: "SANDBOX",
-      envConfigured: mockEnabledEnv,
+      envConfigured: safeCfg.mockEnabled,
       requiredEnvKeys: ["ENABLE_MOCK_PAYMENTS"],
       supportsRefunds: false,
-      description: "Development-only simulated gateway. Never counted as real SaaS revenue.",
+      description: "Development-only simulated gateway. Disabled in LIVE mode and never counted as real SaaS revenue.",
     },
   ];
 }

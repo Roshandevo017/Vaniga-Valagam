@@ -258,6 +258,8 @@ export async function POST(request) {
       toolsUsed: aiRes.toolsUsed,
       usageMetadata: aiRes.usageMetadata,
       latencyMs: aiRes.latencyMs,
+      ...(aiRes.securityWarning ? { securityWarning: aiRes.securityWarning } : {}),
+      ...(aiRes.supportContacts ? { supportContacts: aiRes.supportContacts } : {}),
     });
   } catch (err) {
     console.error("POST /api/v1/ai/chat failed:", err?.message || "unknown error");

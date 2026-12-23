@@ -1,7 +1,79 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { AlertCircle, Bot, RotateCcw, Sparkles, User } from "lucide-react";
+import { AlertCircle, Bot, Globe, Mail, MessageCircle, Phone, RotateCcw, ShieldAlert, Sparkles, User } from "lucide-react";
+
+function buildWhatsappHref(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length >= 10 ? `https://wa.me/${digits}` : null;
+}
+
+function SupportContactCard({ info, label, isTamil }) {
+  if (!info) return null;
+  const waHref = info.whatsapp ? buildWhatsappHref(info.whatsapp) : null;
+  const hasAny = Boolean(info.phone || info.email || waHref || info.website);
+
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3 text-xs space-y-2 shadow-sm">
+      <div className="font-semibold text-ink">{label}</div>
+      {info.name && <div className="text-[11px] font-medium text-ink-muted">{info.name}</div>}
+      {info.address && <div className="text-[11px] text-ink-muted">{info.address}</div>}
+      {info.hours && <div className="text-[11px] text-ink-muted">{info.hours}</div>}
+      {hasAny ? (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {info.phone && (
+            <a
+              href={`tel:${info.phone.replace(/[^\d+]/g, "")}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-porcelain px-2.5 py-1 text-[11px] font-medium text-ink hover:border-primary hover:text-primary"
+            >
+              <Phone className="size-3" aria-hidden="true" />
+              {info.phone}
+            </a>
+          )}
+          {waHref && (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-porcelain px-2.5 py-1 text-[11px] font-medium text-ink hover:border-primary hover:text-primary"
+            >
+              <MessageCircle className="size-3" aria-hidden="true" />
+              WhatsApp
+            </a>
+          )}
+          {info.email && (
+            <a
+              href={`mailto:${info.email}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-porcelain px-2.5 py-1 text-[11px] font-medium text-ink hover:border-primary hover:text-primary"
+            >
+              <Mail className="size-3" aria-hidden="true" />
+              {info.email}
+            </a>
+          )}
+          {info.website && (
+            <a
+              href={info.website}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-porcelain px-2.5 py-1 text-[11px] font-medium text-ink hover:border-primary hover:text-primary"
+            >
+              <Globe className="size-3" aria-hidden="true" />
+              {isTamil ? "இணையதளம்" : "Website"}
+            </a>
+          )}
+        </div>
+      ) : (
+        <div className="text-[11px] text-ink-muted">
+          {info.type === "PLATFORM"
+            ? "Vaniga Valagam platform support contact information is currently unavailable."
+            : isTamil
+            ? "பொதுத் தொடர்பு விவரங்கள் இன்னும் அமைக்கப்படவில்லை."
+            : "Public support contacts have not been configured yet."}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * Renders chat messages strictly as safe plain text (no arbitrary HTML / XSS).
@@ -66,30 +138,61 @@ export function ChatMessageList({
 
       {messages.map((msg, idx) => {
         const isUser = msg.role === "user";
+        const isWarning = Boolean(msg.securityWarning);
         return (
-          <div
-            key={msg.id || `${msg.role}-${idx}`}
-            className={`flex items-start gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}
-          >
-            <span
-              className={`grid size-7 shrink-0 place-items-center rounded-full ${
-                isUser
-                  ? "bg-primary text-on-primary"
-                  : "border border-border bg-surface text-primary"
-              }`}
-              aria-hidden="true"
-            >
-              {isUser ? <User className="size-3.5" /> : <Bot className="size-3.5" />}
-            </span>
+          <div key={msg.id || `${msg.role}-${idx}`} className="space-y-2">
             <div
-              className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-sm ${
-                isUser
-                  ? "bg-primary text-on-primary rounded-tr-sm"
-                  : "border border-border bg-surface text-ink rounded-tl-sm"
-              }`}
+              className={`flex items-start gap-2 ${isUser ? "flex-row-reverse" : "flex-row"}`}
             >
-              {String(msg.content ?? "")}
+              <span
+                className={`grid size-7 shrink-0 place-items-center rounded-full ${
+                  isUser
+                    ? "bg-primary text-on-primary"
+                    : isWarning
+                    ? "border border-amber-400/60 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                    : "border border-border bg-surface text-primary"
+                }`}
+                aria-hidden="true"
+              >
+                {isUser ? (
+                  <User className="size-3.5" />
+                ) : isWarning ? (
+                  <ShieldAlert className="size-3.5" />
+                ) : (
+                  <Bot className="size-3.5" />
+                )}
+              </span>
+              <div
+                className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-sm ${
+                  isUser
+                    ? "bg-primary text-on-primary rounded-tr-sm"
+                    : isWarning
+                    ? "border border-amber-400/60 bg-amber-50/90 text-amber-950 rounded-tl-sm dark:bg-amber-950/40 dark:text-amber-100"
+                    : "border border-border bg-surface text-ink rounded-tl-sm"
+                }`}
+              >
+                {String(msg.content ?? "")}
+              </div>
             </div>
+
+            {!isUser && msg.supportContacts && (
+              <div className="pl-9 space-y-2 max-w-[92%]">
+                {msg.supportContacts.business && (
+                  <SupportContactCard
+                    info={msg.supportContacts.business}
+                    label={isTamil ? "கடை உதவி தொடர்பு" : "Business Support"}
+                    isTamil={isTamil}
+                  />
+                )}
+                {msg.supportContacts.platform && (
+                  <SupportContactCard
+                    info={msg.supportContacts.platform}
+                    label={isTamil ? "வாணிக வளாகம் பிளாட்ஃபார்ம் உதவி" : "Vaniga Valagam Platform Support"}
+                    isTamil={isTamil}
+                  />
+                )}
+              </div>
+            )}
           </div>
         );
       })}

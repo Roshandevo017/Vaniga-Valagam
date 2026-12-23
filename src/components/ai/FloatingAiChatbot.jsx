@@ -8,6 +8,7 @@ import {
   History,
   MessageSquarePlus,
   Minus,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { useTranslation } from "@/components/providers/LanguageProvider";
@@ -104,13 +105,13 @@ function getAssistantCopy(context, isTamil) {
           "கடையின் முகவரி மற்றும் நேரம் என்ன?",
           "பிக்அப் கொள்கை என்ன?",
           "கிடைக்கும் பொருட்களைக் காட்டு",
-          "எந்தக் கிளையில் பொருள் உள்ளது?",
+          "உதவி & தொடர்பு விவரங்கள்",
         ]
       : [
           "Show store location and hours.",
           "What is the pickup policy?",
           "Browse available products.",
-          "Which branch has this product?",
+          "Help & Support",
         ],
   };
 }
@@ -152,6 +153,7 @@ export function FloatingAiChatbot() {
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState([]);
@@ -320,6 +322,8 @@ export function FloatingAiChatbot() {
             id: `ai-${Date.now()}`,
             role: "model",
             content: String(json.data?.reply || ""),
+            ...(json.data?.securityWarning ? { securityWarning: json.data.securityWarning } : {}),
+            ...(json.data?.supportContacts ? { supportContacts: json.data.supportContacts } : {}),
           },
         ]);
       } catch {
@@ -400,6 +404,17 @@ export function FloatingAiChatbot() {
               </div>
 
               <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setShowPrivacy((v) => !v)}
+                  aria-label={isTamil ? "பாதுகாப்பு மற்றும் தனியுரிமை" : "Security & Privacy"}
+                  title={isTamil ? "பாதுகாப்பு & தனியுரிமை" : "Security & Privacy"}
+                  className={`grid size-8 place-items-center rounded-lg transition-colors hover:bg-white/15 ${
+                    showPrivacy ? "bg-white/20" : ""
+                  }`}
+                >
+                  <ShieldCheck className="size-4" aria-hidden="true" />
+                </button>
                 {canShowHistory && (
                   <button
                     type="button"
@@ -445,6 +460,27 @@ export function FloatingAiChatbot() {
                 </button>
               </div>
             </header>
+
+            {/* Security & Privacy Notice */}
+            {showPrivacy && (
+              <div className="border-b border-border bg-primary/5 px-4 py-2.5 text-[11px] leading-relaxed text-ink">
+                <div className="flex items-start justify-between gap-2">
+                  <span>
+                    {isTamil
+                      ? "இந்த உதவியாளர் உங்கள் அனுமதிக்கப்பட்ட தகவல்களுக்கு மட்டுமே பதிலளிக்கும். கடவுச்சொல், OTP அல்லது தனிப்பட்ட கட்டண விவரங்களை ஒருபோதும் பகிர வேண்டாம்."
+                      : "This assistant only answers using authorized information. Never share passwords, OTPs, API keys, or private payment details in chat."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowPrivacy(false)}
+                    aria-label="Dismiss privacy notice"
+                    className="shrink-0 text-ink-muted hover:text-ink"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Body */}
             {showHistory ? (

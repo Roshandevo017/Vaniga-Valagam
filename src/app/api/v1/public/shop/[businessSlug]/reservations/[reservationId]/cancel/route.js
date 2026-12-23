@@ -5,6 +5,9 @@ import { cancelStoreReservation } from "@/lib/pickup/service";
 export async function POST(request, { params }) {
   const { businessSlug, reservationId } = await params;
   const session = await getCustomerServerSession();
+  if (!session?.authenticated || !session.user?.id) {
+    return apiError("UNAUTHORIZED", "Please sign in to cancel your reservation.", 401);
+  }
 
   let body = {};
   try {
@@ -28,7 +31,7 @@ export async function POST(request, { params }) {
       reservationId,
       reason: body?.reason || "Cancelled by customer",
       isCustomer: true,
-      customerAuthUserId: session?.authenticated ? session.user.id : null,
+      customerAuthUserId: session.user.id,
     });
     if (!res.ok) return apiError(res.code || "CANCEL_FAILED", res.message, res.status || 422);
     return apiSuccess({ reservation: res.reservation });

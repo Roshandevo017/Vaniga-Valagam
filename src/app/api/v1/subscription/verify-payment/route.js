@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import {
   getSubscriptionPermissions,
+  verifyRazorpaySubscriptionPayment,
   verifySubscriptionPayment,
 } from "@/lib/subscription/service";
 
@@ -26,13 +27,22 @@ export async function POST(request) {
   }
 
   try {
-    const result = await verifySubscriptionPayment(session, body);
+    const isRazorpayPayload =
+      Boolean(body?.razorpay_order_id || body?.razorpay_payment_id || body?.razorpay_signature) ||
+      String(body?.provider || "").toUpperCase().startsWith("RAZORPAY");
+
+    const result = isRazorpayPayload
+      ? await verifyRazorpaySubscriptionPayment(session, body)
+      : await verifySubscriptionPayment(session, body);
+
     if (!result.ok) {
       return apiError(result.code, result.message, result.status);
     }
     return apiSuccess({
       verified: Boolean(result.verified),
+      alreadyVerified: Boolean(result.alreadyVerified),
       status: result.status || (result.verified ? "VERIFIED" : "FAILED"),
+      provider: result.provider || null,
       isTestMode: Boolean(result.isTestMode),
       invoiceNumber: result.invoiceNumber || null,
       providerPaymentId: result.providerPaymentId || null,

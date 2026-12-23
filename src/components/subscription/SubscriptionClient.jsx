@@ -20,6 +20,25 @@ const STATUS_BADGE = {
   FAILED: "bg-danger-50 text-danger",
 };
 
+function loadRazorpayCheckoutScript() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === "undefined") return reject(new Error("Browser required."));
+    if (window.Razorpay) return resolve(window.Razorpay);
+    const existing = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.Razorpay));
+      existing.addEventListener("error", () => reject(new Error("Failed to load Razorpay Checkout.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(window.Razorpay);
+    script.onerror = () => reject(new Error("Failed to load Razorpay Checkout."));
+    document.body.appendChild(script);
+  });
+}
+
 export function SubscriptionClient() {
   const { currentLanguage: uiLanguage, formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const router = useRouter();
@@ -109,6 +128,42 @@ export function SubscriptionClient() {
         return;
       }
 
+      if (
+        json.data.requiresPayment &&
+        String(json.data.provider || "").startsWith("RAZORPAY_") &&
+        json.data.paymentId &&
+        json.data.orderId &&
+        json.data.keyId
+      ) {
+        const payData = json.data;
+        setOrderPlan(null);
+        const Razorpay = await loadRazorpayCheckoutScript();
+        const rzp = new Razorpay({
+          key: payData.keyId,
+          amount: payData.amountPaise || Math.round(Number(payData.amount || 0) * 100),
+          currency: payData.currency || "INR",
+          name: "Vaniga Valagam",
+          description: `${formatPlanName(payData.planCode, payData.planName)} (${payData.billingCycle})${
+            payData.isTestMode ? " — TEST MODE" : ""
+          }`,
+          order_id: payData.orderId,
+          theme: { color: "#0f766e" },
+          modal: {
+            ondismiss: async () => {
+              await handleRazorpayCancelOrFail(payData, "CANCELLED");
+            },
+          },
+          handler: async (response) => {
+            await handleRazorpayVerify(payData, response);
+          },
+        });
+        rzp.on("payment.failed", async () => {
+          await handleRazorpayCancelOrFail(payData, "FAILED");
+        });
+        rzp.open();
+        return;
+      }
+
       throw new Error(
         json.data?.message ||
           "Online payment checkout is currently unavailable until a payment gateway is integrated."
@@ -117,6 +172,79 @@ export function SubscriptionClient() {
       setError(err.message || "Unable to update subscription.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleRazorpayVerify(payData, response) {
+    setSubmitting(true);
+    setError("");
+    setFeedback("");
+    try {
+      const res = await fetch("/api/v1/subscription/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: payData.provider,
+          paymentId: payData.paymentId,
+          razorpay_order_id: response?.razorpay_order_id,
+          razorpay_payment_id: response?.razorpay_payment_id,
+          razorpay_signature: response?.razorpay_signature,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "Payment verification failed.");
+      }
+
+      const targetLabel = formatPlanName(payData.planCode, payData.planName);
+      if (json.data?.verified) {
+        setFeedback(
+          `${payData.isTestMode ? "[RAZORPAY TEST] " : ""}Payment verified & ${targetLabel} (${payData.billingCycle}) activated.${
+            json.data.invoiceNumber ? ` Invoice: ${json.data.invoiceNumber}` : ""
+          }`
+        );
+        if (json.data.overview) {
+          setData((prev) => ({ ...json.data.overview, permissions: prev?.permissions }));
+        } else {
+          await loadSubscription();
+        }
+        await refreshSession();
+        router.refresh();
+      } else {
+        setError("Payment was not verified. Subscription was not activated.");
+        await loadSubscription();
+      }
+    } catch (err) {
+      setError(err.message || "Unable to verify Razorpay payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRazorpayCancelOrFail(payData, outcome) {
+    setError(
+      outcome === "CANCELLED"
+        ? "Payment cancelled. Subscription was not activated."
+        : "Payment failed. Subscription was not activated."
+    );
+    try {
+      const res = await fetch("/api/v1/subscription/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: payData.provider,
+          paymentId: payData.paymentId,
+          outcome,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.data?.overview) {
+        setData((prev) => ({ ...json.data.overview, permissions: prev?.permissions }));
+      } else {
+        await loadSubscription();
+      }
+    } catch {
+      await loadSubscription();
     }
   }
 
@@ -517,7 +645,9 @@ export function SubscriptionClient() {
                 </tr>
               ) : (
                 payments.map((p) => {
-                  const isMock = String(p.provider || "").toUpperCase().startsWith("MOCK");
+                  const providerUpper = String(p.provider || "").toUpperCase();
+                  const isMock = providerUpper.startsWith("MOCK");
+                  const isTestRzp = providerUpper === "RAZORPAY_TEST";
                   return (
                     <tr key={p.id}>
                       <td className="px-4 py-3 font-semibold text-ink">
@@ -528,7 +658,7 @@ export function SubscriptionClient() {
                       </td>
                       <td className="px-4 py-3 text-ink-muted">
                         <span>{p.provider}</span>
-                        {isMock ? (
+                        {isMock || isTestRzp ? (
                           <span className="ml-1.5 rounded bg-warning-50 px-1.5 py-0.5 text-[10px] font-bold text-warning">
                             TEST
                           </span>

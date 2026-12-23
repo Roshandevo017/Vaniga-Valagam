@@ -4,6 +4,17 @@ import { PLAN_QUOTAS } from "@/lib/auth/register";
 import { hasPermission, USER_ROLES } from "@/lib/auth/rbac";
 import { isValidUuid } from "@/lib/branch/service";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import {
+  getPaymentProviderById,
+  isMockPaymentsEnabled as isConfigMockPaymentsEnabled,
+  PAYMENT_MODES,
+  PAYMENT_PROVIDER_IDS,
+  resolveSubscriptionPaymentProvider,
+} from "@/lib/payments";
+import {
+  hasProcessedWebhookEvent,
+  markWebhookEventProcessed,
+} from "@/lib/payments/webhookStore";
 
 export const SUBSCRIPTION_STATUSES = [
   "TRIAL",
@@ -120,6 +131,7 @@ const Q_GET_PAYMENT_BY_ID = `
       id
       businessId
       subscriptionId
+      actorUserId
       planCode
       billingCycle
       amount
@@ -129,6 +141,33 @@ const Q_GET_PAYMENT_BY_ID = `
       providerPaymentId
       status
       verifiedAt
+      createdAt
+    }
+  }
+`;
+
+const Q_GET_PAYMENT_BY_PROVIDER_ORDER_ID = `
+  query GetSubscriptionPaymentByProviderOrderId($providerOrderId: String!) {
+    subscriptionPayments(where: { providerOrderId: { eq: $providerOrderId } }, limit: 1) {
+      id
+      businessId
+      subscriptionId
+      actorUserId
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      business {
+        id
+        name
+        email
+      }
     }
   }
 `;
@@ -352,31 +391,20 @@ export async function getConfiguredPlansFromDb() {
 }
 
 export function isMockPaymentsEnabled() {
-  return (
-    process.env.NODE_ENV === "development" &&
-    String(process.env.ENABLE_MOCK_PAYMENTS || "").trim().toLowerCase() === "true"
-  );
+  return isConfigMockPaymentsEnabled();
 }
 
 export function getConfiguredPaymentProvider() {
-  if (isMockPaymentsEnabled()) {
-    return {
-      configured: true,
-      provider: "MOCK_SANDBOX",
-      isTestMode: true,
-      label: "TEST / SIMULATED",
-      keyId: null,
-      message: "Development mock payment simulator is active (TEST / SIMULATED).",
-    };
-  }
+  const resolved = resolveSubscriptionPaymentProvider();
   return {
-    configured: false,
-    provider: null,
-    isTestMode: false,
-    label: null,
-    keyId: null,
-    message:
-      "Online payment checkout is currently unavailable until a payment gateway is integrated.",
+    configured: resolved.configured,
+    provider: resolved.provider,
+    mode: resolved.mode,
+    isTestMode: Boolean(resolved.isTestMode),
+    isSimulated: Boolean(resolved.isSimulated),
+    label: resolved.label,
+    keyId: resolved.keyId || null,
+    message: resolved.message,
   };
 }
 
@@ -711,9 +739,9 @@ export async function changeSubscriptionPlan(session, body) {
     };
   }
 
-  // Paid plan: allow dev-only mock payment simulator when explicitly enabled
-  const providerCfg = getConfiguredPaymentProvider();
-  if (!providerCfg.configured || providerCfg.provider !== "MOCK_SANDBOX") {
+  // Paid plan: route through configured provider (MOCK_SANDBOX, RAZORPAY_TEST, or RAZORPAY_LIVE)
+  const providerCfg = resolveSubscriptionPaymentProvider();
+  if (!providerCfg.configured || !providerCfg.instance) {
     return {
       ok: false,
       status: 503,
@@ -724,7 +752,69 @@ export async function changeSubscriptionPlan(session, body) {
     };
   }
 
-  const mockOrderId = `mock_ord_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+  // Repeated request guard: reuse recent identical PENDING order for same business/plan/cycle/amount
+  const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
+  const reusablePending = (overview.payments || []).find(
+    (p) =>
+      p.status === "PENDING" &&
+      String(p.provider || "").toUpperCase() === String(providerCfg.provider).toUpperCase() &&
+      String(p.planCode || "").toUpperCase() === targetPlan.code &&
+      String(p.billingCycle || "").toUpperCase() === billingCycle &&
+      Math.abs(Number(p.amount || 0) - amount) < 0.01 &&
+      p.providerOrderId &&
+      new Date(p.createdAt).getTime() >= tenMinutesAgo
+  );
+
+  if (reusablePending) {
+    return {
+      ok: true,
+      status: 200,
+      data: {
+        activated: false,
+        requiresPayment: true,
+        reusedOrder: true,
+        providerConfigured: true,
+        provider: providerCfg.provider,
+        mode: providerCfg.mode,
+        isTestMode: Boolean(providerCfg.isTestMode),
+        isSimulated: Boolean(providerCfg.isSimulated),
+        orderId: reusablePending.providerOrderId,
+        amount: Number(reusablePending.amount),
+        amountPaise: Math.round(Number(reusablePending.amount) * 100),
+        currency: reusablePending.currency || "INR",
+        keyId: providerCfg.keyId || null,
+        subscriptionId: reusablePending.subscriptionId,
+        paymentId: reusablePending.id,
+        planCode: targetPlan.code,
+        planName: targetPlan.name,
+        billingCycle,
+        overview,
+      },
+    };
+  }
+
+  const orderResult = await providerCfg.instance.createOrder({
+    amountInInr: amount,
+    currency: "INR",
+    receipt: `sub_${newPayId.replace(/-/g, "").slice(0, 16)}`,
+    notes: {
+      businessId,
+      subscriptionId: newSubId,
+      paymentId: newPayId,
+      planCode: targetPlan.code,
+      billingCycle,
+      domain: "SAAS_SUBSCRIPTION",
+    },
+  });
+
+  if (!orderResult.ok) {
+    return {
+      ok: false,
+      status: orderResult.status || 502,
+      code: orderResult.code || "GATEWAY_ORDER_FAILED",
+      message: orderResult.message || "Unable to initialize payment order.",
+    };
+  }
 
   await executeAdminGraphql(M_INSERT_SUBSCRIPTION, {
     id: newSubId,
@@ -747,9 +837,9 @@ export async function changeSubscriptionPlan(session, body) {
     planCode: targetPlan.code,
     billingCycle,
     amount,
-    currency: "INR",
-    provider: "MOCK_SANDBOX",
-    providerOrderId: mockOrderId,
+    currency: orderResult.currency || "INR",
+    provider: providerCfg.provider,
+    providerOrderId: orderResult.orderId,
     providerPaymentId: null,
     status: "PENDING",
     verifiedAt: null,
@@ -762,11 +852,15 @@ export async function changeSubscriptionPlan(session, body) {
       activated: false,
       requiresPayment: true,
       providerConfigured: true,
-      provider: "MOCK_SANDBOX",
-      isTestMode: true,
-      orderId: mockOrderId,
+      provider: providerCfg.provider,
+      mode: providerCfg.mode,
+      isTestMode: Boolean(providerCfg.isTestMode),
+      isSimulated: Boolean(providerCfg.isSimulated),
+      orderId: orderResult.orderId,
       amount,
-      currency: "INR",
+      amountPaise: orderResult.amountPaise,
+      currency: orderResult.currency || "INR",
+      keyId: orderResult.keyId || null,
       subscriptionId: newSubId,
       paymentId: newPayId,
       planCode: targetPlan.code,
@@ -1067,5 +1161,659 @@ export async function verifySubscriptionPayment(session, body) {
     invoiceNumber,
     providerPaymentId: mockPaymentId,
     overview: await getSubscriptionOverviewForBusiness(session.business.id),
+  };
+}
+
+/**
+ * Shared idempotent activator for verified Razorpay subscription payments
+ * (used by both checkout verification and webhook processing).
+ */
+async function finalizeVerifiedRazorpayPayment({
+  payment,
+  providerPaymentId,
+  actorUserId = null,
+  businessName = "Business",
+  notifyEmail = null,
+  notifyName = "Business Owner",
+  source = "CHECKOUT_VERIFY",
+  auditSession = null,
+}) {
+  const providerId = String(payment.provider || "").toUpperCase();
+  const isTestMode = providerId === PAYMENT_PROVIDER_IDS.RAZORPAY_TEST;
+  const now = new Date();
+  const nowIso = now.toISOString();
+
+  await executeAdminGraphql(M_UPDATE_PAYMENT_VERIFIED, {
+    id: payment.id,
+    providerPaymentId,
+    status: "VERIFIED",
+    verifiedAt: nowIso,
+  });
+
+  const existingOverview = await executeAdminGraphql(Q_GET_BUSINESS_SUBSCRIPTIONS, {
+    businessId: payment.businessId,
+  });
+
+  let isRenewal = false;
+  let extensionAnchor = now;
+  for (const prev of existingOverview?.businessSubscriptions || []) {
+    if (
+      prev.id !== payment.subscriptionId &&
+      (prev.status === "ACTIVE" || prev.status === "TRIAL")
+    ) {
+      const prevEnd = prev.endsAt ? new Date(prev.endsAt) : null;
+      if (
+        prev.status === "ACTIVE" &&
+        String(prev.planCode || "").toUpperCase() === String(payment.planCode || "").toUpperCase() &&
+        prevEnd &&
+        !Number.isNaN(prevEnd.getTime()) &&
+        prevEnd.getTime() > extensionAnchor.getTime()
+      ) {
+        isRenewal = true;
+        extensionAnchor = prevEnd;
+      }
+
+      await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+        id: prev.id,
+        status: "EXPIRED",
+        startsAt: prev.startsAt || prev.createdAt,
+        endsAt: nowIso,
+        cancelledAt: null,
+        updatedAt: nowIso,
+      });
+    }
+  }
+
+  const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
+    id: payment.subscriptionId,
+  });
+  const sub = subData?.businessSubscription;
+  let activatedEndsAt = null;
+  let resolvedPlanName = payment.planCode;
+
+  if (sub) {
+    const plans = await getConfiguredPlansFromDb();
+    const planDef = plans.find((p) => p.code === String(sub.planCode).toUpperCase());
+    if (planDef?.name) resolvedPlanName = planDef.name;
+    activatedEndsAt = computePeriodEnd(
+      sub.billingCycle,
+      planDef?.validityDays ?? 30,
+      extensionAnchor
+    );
+    await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+      id: sub.id,
+      status: "ACTIVE",
+      startsAt: nowIso,
+      endsAt: activatedEndsAt,
+      cancelledAt: null,
+      updatedAt: nowIso,
+    });
+  }
+
+  await executeAdminGraphql(M_INSERT_AUDIT, {
+    actorUserId: actorUserId || payment.actorUserId || null,
+    action: isTestMode
+      ? "SUBSCRIPTION_RAZORPAY_TEST_VERIFIED"
+      : "SUBSCRIPTION_RAZORPAY_LIVE_VERIFIED",
+    targetType: "SUBSCRIPTION",
+    targetId: payment.subscriptionId,
+    summary: `[${isTestMode ? "RAZORPAY TEST" : "RAZORPAY LIVE"}] Verified payment ${providerPaymentId} (${source}) and activated ${payment.planCode} (${payment.billingCycle})`,
+    metadataJson: JSON.stringify({
+      paymentId: payment.id,
+      provider: providerId,
+      isTestMode,
+      amount: payment.amount,
+      source,
+      isRenewal,
+    }),
+  }).catch(() => null);
+
+  let invoiceNumber = null;
+  try {
+    const { getOrCreateBillingInvoice } = await import("@/lib/admin/billing");
+    const invRes = await getOrCreateBillingInvoice(
+      auditSession || { user: { id: actorUserId || payment.actorUserId || null } },
+      payment.id,
+      { scopedBusinessId: payment.businessId }
+    );
+    if (invRes?.ok && invRes.document?.invoiceNumber) {
+      invoiceNumber = invRes.document.invoiceNumber;
+    }
+  } catch {
+    invoiceNumber = null;
+  }
+
+  if (notifyEmail) {
+    const validUntilDisplay = activatedEndsAt ? activatedEndsAt.slice(0, 10) : "-";
+    import("@/lib/email/service")
+      .then(async ({ sendTransactionalEmail }) => {
+        await sendTransactionalEmail({
+          toEmail: notifyEmail,
+          toName: notifyName,
+          template: "payment_confirmation",
+          variables: {
+            ownerName: notifyName,
+            businessName,
+            planName: resolvedPlanName,
+            billingCycle: payment.billingCycle,
+            amount: payment.amount,
+            currency: payment.currency || "INR",
+            paymentReference: invoiceNumber
+              ? `${providerPaymentId} (Invoice: ${invoiceNumber})`
+              : providerPaymentId,
+            validUntil: validUntilDisplay,
+          },
+          dedupeKey: `rzp-pay-confirm:${payment.id}`,
+          businessId: payment.businessId,
+          actorUserId: actorUserId || payment.actorUserId || null,
+          skipAudit: true,
+        });
+        await sendTransactionalEmail({
+          toEmail: notifyEmail,
+          toName: notifyName,
+          template: "subscription_activated",
+          variables: {
+            ownerName: notifyName,
+            businessName,
+            planName: resolvedPlanName,
+            billingCycle: payment.billingCycle,
+            expiryDate: validUntilDisplay,
+            renewed: isRenewal,
+          },
+          dedupeKey: `rzp-sub-active:${payment.id}`,
+          businessId: payment.businessId,
+          actorUserId: actorUserId || payment.actorUserId || null,
+          skipAudit: true,
+        });
+      })
+      .catch(() => null);
+  }
+
+  return { invoiceNumber, activatedEndsAt, isRenewal, isTestMode };
+}
+
+/**
+ * Verifies a Razorpay subscription payment server-side using HMAC signature
+ * validation AND server-to-server Razorpay payment status verification.
+ * Never trusts browser payment success responses alone.
+ */
+export async function verifyRazorpaySubscriptionPayment(session, body, { providerFactory = getPaymentProviderById } = {}) {
+  const paymentId = String(body?.paymentId || "").trim();
+  if (!isValidUuid(paymentId)) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Valid paymentId is required.",
+    };
+  }
+
+  const payData = await executeAdminGraphql(Q_GET_PAYMENT_BY_ID, { id: paymentId });
+  const payment = payData?.subscriptionPayment;
+  if (!payment) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Payment record not found." };
+  }
+  if (payment.businessId !== session.business.id) {
+    return { ok: false, status: 403, code: "FORBIDDEN", message: "Access denied." };
+  }
+
+  const providerId = String(payment.provider || "").toUpperCase();
+  if (
+    providerId !== PAYMENT_PROVIDER_IDS.RAZORPAY_TEST &&
+    providerId !== PAYMENT_PROVIDER_IDS.RAZORPAY_LIVE
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: "INVALID_PAYMENT_PROVIDER",
+      message: "This payment record does not belong to Razorpay.",
+    };
+  }
+
+  const isTestMode = providerId === PAYMENT_PROVIDER_IDS.RAZORPAY_TEST;
+
+  // Idempotent return if already verified (e.g. webhook won the race or duplicate click)
+  if (payment.status === "VERIFIED") {
+    return {
+      ok: true,
+      verified: true,
+      alreadyVerified: true,
+      status: "VERIFIED",
+      provider: providerId,
+      isTestMode,
+      providerPaymentId: payment.providerPaymentId || null,
+      overview: await getSubscriptionOverviewForBusiness(session.business.id),
+    };
+  }
+
+  // Handle explicit client cancellation or checkout failure notification
+  const outcome = String(body?.outcome || "").trim().toUpperCase();
+  if (outcome === "FAILED" || outcome === "CANCELLED") {
+    if (payment.status === "PENDING") {
+      const nowIso = new Date().toISOString();
+      await executeAdminGraphql(M_UPDATE_PAYMENT_STATUS, {
+        id: payment.id,
+        status: outcome,
+      });
+      const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
+        id: payment.subscriptionId,
+      });
+      const sub = subData?.businessSubscription;
+      if (sub && sub.status === "PENDING") {
+        await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+          id: sub.id,
+          status: "CANCELLED",
+          startsAt: null,
+          endsAt: null,
+          cancelledAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      verified: false,
+      status: outcome,
+      provider: providerId,
+      isTestMode,
+      overview: await getSubscriptionOverviewForBusiness(session.business.id),
+    };
+  }
+
+  if (payment.status === "FAILED" || payment.status === "CANCELLED") {
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYMENT_ALREADY_FINALIZED",
+      message: `This payment is already ${payment.status} and cannot be re-verified.`,
+    };
+  }
+
+  const razorpayOrderId = String(body?.razorpay_order_id || body?.orderId || "").trim();
+  const razorpayPaymentId = String(body?.razorpay_payment_id || body?.providerPaymentId || "").trim();
+  const razorpaySignature = String(body?.razorpay_signature || body?.signature || "").trim();
+
+  if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+    return {
+      ok: false,
+      status: 422,
+      code: "MISSING_RAZORPAY_FIELDS",
+      message: "razorpay_order_id, razorpay_payment_id, and razorpay_signature are required.",
+    };
+  }
+
+  if (payment.providerOrderId && razorpayOrderId !== payment.providerOrderId) {
+    return {
+      ok: false,
+      status: 422,
+      code: "ORDER_MISMATCH",
+      message: "Razorpay order ID does not match the stored payment record.",
+    };
+  }
+
+  const provider = providerFactory(providerId);
+  if (!provider) {
+    return {
+      ok: false,
+      status: 503,
+      code: "PAYMENT_PROVIDER_NOT_CONFIGURED",
+      message: "Razorpay provider is not available.",
+    };
+  }
+
+  // 1. Cryptographic signature validation (HMAC-SHA256, timing-safe)
+  const validSig = provider.verifyPaymentSignature({
+    orderId: razorpayOrderId,
+    paymentId: razorpayPaymentId,
+    signature: razorpaySignature,
+  });
+
+  if (!validSig) {
+    await executeAdminGraphql(M_INSERT_AUDIT, {
+      actorUserId: session.user.id,
+      action: "SUBSCRIPTION_PAYMENT_INVALID_SIGNATURE",
+      targetType: "SUBSCRIPTION",
+      targetId: payment.subscriptionId,
+      summary: `Rejected invalid Razorpay signature for payment ${payment.id}`,
+      metadataJson: JSON.stringify({ paymentId: payment.id, provider: providerId }),
+    }).catch(() => null);
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_SIGNATURE",
+      message: "Payment signature verification failed.",
+    };
+  }
+
+  // 2. Server-to-server payment status verification with Razorpay API
+  const remote = await provider.fetchPaymentStatus(razorpayPaymentId);
+  if (!remote.ok) {
+    return {
+      ok: false,
+      status: remote.status || 502,
+      code: remote.code || "PAYMENT_FETCH_FAILED",
+      message: remote.message || "Unable to verify payment status with Razorpay.",
+    };
+  }
+
+  if (remote.orderId && remote.orderId !== payment.providerOrderId) {
+    return {
+      ok: false,
+      status: 400,
+      code: "ORDER_MISMATCH",
+      message: "Gateway payment does not match this subscription order.",
+    };
+  }
+
+  const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
+  if (Number(remote.amountPaise) !== expectedPaise) {
+    return {
+      ok: false,
+      status: 400,
+      code: "AMOUNT_MISMATCH",
+      message: "Verified payment amount does not match the expected subscription amount.",
+    };
+  }
+
+  if (String(remote.currency || "").toUpperCase() !== String(payment.currency || "INR").toUpperCase()) {
+    return {
+      ok: false,
+      status: 400,
+      code: "CURRENCY_MISMATCH",
+      message: "Verified payment currency does not match the expected currency.",
+    };
+  }
+
+  if (remote.status === "failed") {
+    const nowIso = new Date().toISOString();
+    await executeAdminGraphql(M_UPDATE_PAYMENT_STATUS, {
+      id: payment.id,
+      status: "FAILED",
+    });
+    const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
+      id: payment.subscriptionId,
+    });
+    const sub = subData?.businessSubscription;
+    if (sub && sub.status === "PENDING") {
+      await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+        id: sub.id,
+        status: "CANCELLED",
+        startsAt: null,
+        endsAt: null,
+        cancelledAt: nowIso,
+        updatedAt: nowIso,
+      });
+    }
+    return {
+      ok: true,
+      verified: false,
+      status: "FAILED",
+      provider: providerId,
+      isTestMode,
+      overview: await getSubscriptionOverviewForBusiness(session.business.id),
+    };
+  }
+
+  if (!["captured", "authorized"].includes(remote.status)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYMENT_NOT_CAPTURED",
+      message: `Payment is currently in status "${remote.status}" and has not been completed.`,
+    };
+  }
+
+  const finalized = await finalizeVerifiedRazorpayPayment({
+    payment,
+    providerPaymentId: remote.paymentId,
+    actorUserId: session.user.id,
+    businessName: session.business.name || "Your Business",
+    notifyEmail: session.user.email || null,
+    notifyName: session.user.fullName || "Business Owner",
+    source: "CHECKOUT_VERIFY",
+    auditSession: session,
+  });
+
+  return {
+    ok: true,
+    verified: true,
+    status: "VERIFIED",
+    provider: providerId,
+    isTestMode: finalized.isTestMode,
+    invoiceNumber: finalized.invoiceNumber,
+    providerPaymentId: remote.paymentId,
+    overview: await getSubscriptionOverviewForBusiness(session.business.id),
+  };
+}
+
+/**
+ * Verifies and processes incoming Razorpay webhook events idempotently.
+ * Handles delayed captures, failed payments, and duplicate deliveries safely.
+ */
+export async function handleRazorpayWebhookEvent(
+  { rawBody, signature, eventId = "" },
+  { providerFactory = getPaymentProviderById } = {}
+) {
+  if (!rawBody || !signature) {
+    return {
+      ok: false,
+      status: 401,
+      code: "INVALID_WEBHOOK_REQUEST",
+      message: "Webhook body and signature are required.",
+    };
+  }
+
+  // Verify against configured mode's webhook secret (never mix test/live secrets when LIVE is locked)
+  const testProvider = providerFactory(PAYMENT_PROVIDER_IDS.RAZORPAY_TEST);
+  const liveProvider = providerFactory(PAYMENT_PROVIDER_IDS.RAZORPAY_LIVE);
+
+  let matchedProvider = null;
+  if (testProvider?.webhookConfigured && testProvider.verifyWebhookSignature({ rawBody, signature })) {
+    matchedProvider = testProvider;
+  } else if (
+    liveProvider?.authorized &&
+    liveProvider?.webhookConfigured &&
+    liveProvider.verifyWebhookSignature({ rawBody, signature })
+  ) {
+    matchedProvider = liveProvider;
+  }
+
+  if (!matchedProvider) {
+    return {
+      ok: false,
+      status: 401,
+      code: "INVALID_WEBHOOK_SIGNATURE",
+      message: "Webhook signature verification failed.",
+    };
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return {
+      ok: false,
+      status: 400,
+      code: "INVALID_JSON",
+      message: "Webhook payload must be valid JSON.",
+    };
+  }
+
+  const eventName = String(payload?.event || "").trim().toLowerCase();
+  const paymentEntity = payload?.payload?.payment?.entity || null;
+  const orderEntity = payload?.payload?.order?.entity || null;
+  const orderId = String(paymentEntity?.order_id || orderEntity?.id || "").trim();
+  const rzpPaymentId = String(paymentEntity?.id || "").trim();
+
+  const eventKey = eventId
+    ? `ev:${eventId}`
+    : `${eventName}:${orderId || "no-ord"}:${rzpPaymentId || "no-pay"}`;
+
+  if (await hasProcessedWebhookEvent(eventKey)) {
+    return {
+      ok: true,
+      duplicate: true,
+      status: "DUPLICATE_IGNORED",
+      event: eventName,
+    };
+  }
+
+  if (!["payment.captured", "order.paid", "payment.failed"].includes(eventName)) {
+    await markWebhookEventProcessed({
+      eventKey,
+      eventName,
+      orderId,
+      paymentId: rzpPaymentId,
+      provider: matchedProvider.id,
+      outcome: "IGNORED_EVENT_TYPE",
+    });
+    return {
+      ok: true,
+      duplicate: false,
+      status: "IGNORED",
+      event: eventName,
+    };
+  }
+
+  if (!orderId) {
+    await markWebhookEventProcessed({
+      eventKey,
+      eventName,
+      orderId: null,
+      paymentId: rzpPaymentId,
+      provider: matchedProvider.id,
+      outcome: "MISSING_ORDER_ID",
+    });
+    return {
+      ok: true,
+      duplicate: false,
+      status: "MISSING_ORDER_ID",
+      event: eventName,
+    };
+  }
+
+  const found = await executeAdminGraphql(Q_GET_PAYMENT_BY_PROVIDER_ORDER_ID, {
+    providerOrderId: orderId,
+  });
+  const payment = found?.subscriptionPayments?.[0] || null;
+  if (!payment) {
+    await markWebhookEventProcessed({
+      eventKey,
+      eventName,
+      orderId,
+      paymentId: rzpPaymentId,
+      provider: matchedProvider.id,
+      outcome: "ORDER_NOT_FOUND",
+    });
+    return {
+      ok: true,
+      duplicate: false,
+      status: "ORDER_NOT_FOUND",
+      event: eventName,
+    };
+  }
+
+  // Enforce provider-mode matching (a test webhook cannot activate a live payment or vice versa)
+  if (String(payment.provider || "").toUpperCase() !== matchedProvider.id) {
+    return {
+      ok: false,
+      status: 403,
+      code: "PROVIDER_MODE_MISMATCH",
+      message: "Webhook provider mode does not match the payment record.",
+    };
+  }
+
+  if (eventName === "payment.failed") {
+    if (payment.status === "PENDING") {
+      const nowIso = new Date().toISOString();
+      await executeAdminGraphql(M_UPDATE_PAYMENT_STATUS, {
+        id: payment.id,
+        status: "FAILED",
+      });
+      const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
+        id: payment.subscriptionId,
+      });
+      const sub = subData?.businessSubscription;
+      if (sub && sub.status === "PENDING") {
+        await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+          id: sub.id,
+          status: "CANCELLED",
+          startsAt: null,
+          endsAt: null,
+          cancelledAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    }
+    await markWebhookEventProcessed({
+      eventKey,
+      eventName,
+      orderId,
+      paymentId: rzpPaymentId,
+      provider: matchedProvider.id,
+      outcome: payment.status === "VERIFIED" ? "SKIPPED_ALREADY_VERIFIED" : "MARKED_FAILED",
+    });
+    return {
+      ok: true,
+      duplicate: false,
+      status: payment.status === "VERIFIED" ? "ALREADY_VERIFIED" : "FAILED_RECORDED",
+      event: eventName,
+    };
+  }
+
+  // payment.captured / order.paid
+  if (payment.status === "VERIFIED") {
+    await markWebhookEventProcessed({
+      eventKey,
+      eventName,
+      orderId,
+      paymentId: rzpPaymentId,
+      provider: matchedProvider.id,
+      outcome: "ALREADY_VERIFIED",
+    });
+    return {
+      ok: true,
+      duplicate: false,
+      status: "ALREADY_VERIFIED",
+      event: eventName,
+    };
+  }
+
+  const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
+  const webhookAmountPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? expectedPaise);
+  if (webhookAmountPaise !== expectedPaise) {
+    return {
+      ok: false,
+      status: 400,
+      code: "AMOUNT_MISMATCH",
+      message: "Webhook payment amount does not match the expected subscription amount.",
+    };
+  }
+
+  await finalizeVerifiedRazorpayPayment({
+    payment,
+    providerPaymentId: rzpPaymentId || `rzp_wh_${orderId}`,
+    actorUserId: payment.actorUserId || null,
+    businessName: payment.business?.name || "Business",
+    notifyEmail: payment.business?.email || null,
+    notifyName: "Business Owner",
+    source: `WEBHOOK:${eventName}`,
+  });
+
+  await markWebhookEventProcessed({
+    eventKey,
+    eventName,
+    orderId,
+    paymentId: rzpPaymentId,
+    provider: matchedProvider.id,
+    outcome: "VERIFIED_AND_ACTIVATED",
+  });
+
+  return {
+    ok: true,
+    duplicate: false,
+    status: "VERIFIED",
+    event: eventName,
   };
 }

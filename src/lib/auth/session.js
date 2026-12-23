@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_CONFIG } from "./config";
@@ -215,6 +216,32 @@ export function buildSessionPayload(authContext, activeBranchId = null) {
 }
 
 /**
+ * Per-request memoized auth context loader keyed strictly by primitive identity
+ * claims so React cache() deduplicates repeated calls inside a single Server
+ * Component render tree without ever sharing state across requests or users.
+ */
+const getRequestScopedAuthContext = cache(
+  async (authUid, businessIdKey, impersonatingBusinessIdKey) => {
+    if (impersonatingBusinessIdKey) {
+      return resolveImpersonationContext(authUid, impersonatingBusinessIdKey);
+    }
+    return resolveAuthContextByUid(authUid, businessIdKey || null);
+  }
+);
+
+/**
+ * Per-request memoized customer profile & verification loader keyed by authUid.
+ */
+const getRequestScopedCustomerContext = cache(async (authUid) => {
+  const profile = await findUserProfileByAuthUid(authUid);
+  if (!profile || !profile.isActive) {
+    return { profile, fbStatus: null };
+  }
+  const fbStatus = await getFirebaseEmailVerificationStatus(authUid).catch(() => null);
+  return { profile, fbStatus };
+});
+
+/**
  * Verifies the HTTP-only session cookie and re-validates user, business,
  * branch, and role context directly from PostgreSQL via Firebase Data Connect.
  */
@@ -236,8 +263,9 @@ export async function getServerSession() {
   }
 
   if (payload.impersonatingBusinessId) {
-    const impContext = await resolveImpersonationContext(
+    const impContext = await getRequestScopedAuthContext(
       payload.authUid,
+      "",
       payload.impersonatingBusinessId
     );
     if (!impContext.ok) {
@@ -275,9 +303,10 @@ export async function getServerSession() {
     return { authenticated: false, reason: "INVALID_SESSION_TYPE" };
   }
 
-  const context = await resolveAuthContextByUid(
+  const context = await getRequestScopedAuthContext(
     payload.authUid,
-    payload.businessId
+    payload.businessId || "",
+    ""
   );
   if (!context.ok) {
     return { authenticated: false, reason: context.code };
@@ -325,7 +354,7 @@ export async function getCustomerServerSession() {
     return { authenticated: false, reason: "INVALID_SESSION_TYPE" };
   }
 
-  const profile = await findUserProfileByAuthUid(payload.authUid);
+  const { profile, fbStatus } = await getRequestScopedCustomerContext(payload.authUid);
   if (!profile) {
     return { authenticated: false, reason: "PROFILE_NOT_FOUND" };
   }
@@ -333,7 +362,6 @@ export async function getCustomerServerSession() {
     return { authenticated: false, reason: "ACCOUNT_DISABLED" };
   }
 
-  const fbStatus = await getFirebaseEmailVerificationStatus(payload.authUid).catch(() => null);
   if (fbStatus?.exists && fbStatus.disabled) {
     return { authenticated: false, reason: "ACCOUNT_DISABLED" };
   }

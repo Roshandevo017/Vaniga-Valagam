@@ -307,9 +307,9 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
     />
   ) : (
     <>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className={shopUrl ? "vv-shop-auth-form" : "space-y-4"}>
         {mode === "register" && (
-          <label className="block text-sm font-medium text-ink">
+          <label className={shopUrl ? "vv-shop-auth-label" : "block text-sm font-medium text-ink"}>
             Full Name
             <input
               type="text"
@@ -318,12 +318,16 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Jane Doe"
-              className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+              className={
+                shopUrl
+                  ? "vv-shop-auth-input"
+                  : "mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+              }
             />
           </label>
         )}
 
-        <label className="block text-sm font-medium text-ink">
+        <label className={shopUrl ? "vv-shop-auth-label" : "block text-sm font-medium text-ink"}>
           Email Address
           <input
             type="email"
@@ -332,12 +336,16 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+            className={
+              shopUrl
+                ? "vv-shop-auth-input"
+                : "mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+            }
           />
         </label>
 
         {mode === "register" && (
-          <label className="block text-sm font-medium text-ink">
+          <label className={shopUrl ? "vv-shop-auth-label" : "block text-sm font-medium text-ink"}>
             Mobile Number (optional)
             <input
               type="tel"
@@ -345,15 +353,19 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+91 98765 43210"
-              className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+              className={
+                shopUrl
+                  ? "vv-shop-auth-input"
+                  : "mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+              }
             />
           </label>
         )}
 
         {mode !== "forgot-password" && (
-          <label className="block text-sm font-medium text-ink">
+          <label className={shopUrl ? "vv-shop-auth-label" : "block text-sm font-medium text-ink"}>
             Password
-            <div className="relative mt-1.5">
+            <div className={shopUrl ? "vv-shop-auth-password" : "relative mt-1.5"}>
               <input
                 type={showPassword ? "text" : "password"}
                 required
@@ -361,7 +373,11 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 pr-12 text-sm text-ink"
+                className={
+                  shopUrl
+                    ? "vv-shop-auth-input vv-shop-auth-input--pw"
+                    : "w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 pr-12 text-sm text-ink"
+                }
               />
               <PasswordToggle
                 visible={showPassword}
@@ -373,7 +389,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
 
         {mode === "register" && (
           <>
-            <label className="block text-sm font-medium text-ink">
+            <label className={shopUrl ? "vv-shop-auth-label" : "block text-sm font-medium text-ink"}>
               Confirm Password
               <input
                 type={showPassword ? "text" : "password"}
@@ -382,15 +398,19 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="••••••••"
-                className="mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                className={
+                  shopUrl
+                    ? "vv-shop-auth-input"
+                    : "mt-1.5 w-full rounded-control border border-control-border bg-surface px-3.5 py-2.5 text-sm text-ink"
+                }
               />
             </label>
-            <label className="flex items-start gap-2.5 text-xs text-ink-muted">
+            <label className={shopUrl ? "vv-shop-auth-terms" : "flex items-start gap-2.5 text-xs text-ink-muted"}>
               <input
                 type="checkbox"
                 checked={acceptTerms}
                 onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="mt-0.5 size-4"
+                className={shopUrl ? "vv-shop-auth-checkbox" : "mt-0.5 size-4"}
               />
               <span>
                 I agree to the{" "}
@@ -400,7 +420,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                       ? shopUrl("/pages/terms-and-conditions")
                       : "/terms"
                   }
-                  className="font-semibold text-primary underline"
+                  className={shopUrl ? "vv-shop-auth-link" : "font-semibold text-primary underline"}
                 >
                   Terms &amp; Conditions
                 </Link>{" "}
@@ -411,7 +431,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
                       ? shopUrl("/pages/privacy-policy")
                       : "/privacy-policy"
                   }
-                  className="font-semibold text-primary underline"
+                  className={shopUrl ? "vv-shop-auth-link" : "font-semibold text-primary underline"}
                 >
                   Privacy Policy
                 </Link>
@@ -424,7 +444,11 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
         {error && (
           <p
             role="alert"
-            className="rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-xs font-medium text-danger"
+            className={
+              shopUrl
+                ? "vv-shop-auth-alert vv-shop-auth-alert--error"
+                : "rounded-xl border border-danger-200 bg-danger-50 px-3.5 py-2.5 text-xs font-medium text-danger"
+            }
           >
             {error}
           </p>
@@ -432,13 +456,23 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
         {message && (
           <p
             role="status"
-            className="rounded-xl border border-success-300/60 bg-success-50 px-3.5 py-2.5 text-xs font-medium text-success-700"
+            className={
+              shopUrl
+                ? "vv-shop-auth-alert vv-shop-auth-alert--success"
+                : "rounded-xl border border-success-300/60 bg-success-50 px-3.5 py-2.5 text-xs font-medium text-success-700"
+            }
           >
             {message}
           </p>
         )}
 
-        <Button type="submit" disabled={busy || googleBusy} loading={busy} size="lg" className="w-full">
+        <Button
+          type="submit"
+          disabled={busy || googleBusy}
+          loading={busy}
+          size="lg"
+          className={shopUrl ? "vv-shop-auth-submit" : "w-full"}
+        >
           {busy
             ? "Please wait..."
             : mode === "login"
@@ -450,18 +484,26 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
       </form>
       {mode !== "forgot-password" && (
         <>
-          <div className="my-4 flex items-center gap-3">
-            <span className="h-px flex-1 bg-border" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
+          <div className={shopUrl ? "vv-shop-auth-divider" : "my-4 flex items-center gap-3"}>
+            <span className={shopUrl ? "vv-shop-auth-divider-line" : "h-px flex-1 bg-border"} />
+            <span
+              className={
+                shopUrl
+                  ? "vv-shop-auth-divider-text"
+                  : "text-[11px] font-semibold uppercase tracking-wider text-ink-subtle"
+              }
+            >
               Or continue with
             </span>
-            <span className="h-px flex-1 bg-border" />
+            <span className={shopUrl ? "vv-shop-auth-divider-line" : "h-px flex-1 bg-border"} />
           </div>
-          <GoogleSignInButton
-            onClick={handleGoogleSignIn}
-            loading={googleBusy}
-            disabled={busy}
-          />
+          <div className={shopUrl ? "vv-shop-auth-google" : ""}>
+            <GoogleSignInButton
+              onClick={handleGoogleSignIn}
+              loading={googleBusy}
+              disabled={busy}
+            />
+          </div>
         </>
       )}
     </>
@@ -512,17 +554,21 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
 
   if (shopUrl) {
     return (
-      <div className="vv-shop-auth mx-auto max-w-md px-4 py-12">
-        <div className="rounded-[24px] border border-border bg-surface p-6 shadow-elevated sm:p-8">
-          <div className="flex items-center gap-3">
+      <div className="vv-shop-auth">
+        <div className="vv-shop-auth-glow vv-shop-auth-glow--a" aria-hidden="true" />
+        <div className="vv-shop-auth-glow vv-shop-auth-glow--b" aria-hidden="true" />
+        <div className="vv-shop-auth-card">
+          <div className="vv-shop-auth-head">
             {storeMeta?.logoUrl ? (
-              <img src={storeMeta.logoUrl} alt="" className="size-10 rounded-xl object-cover" />
+              <span className="vv-shop-auth-logo">
+                <img src={storeMeta.logoUrl} alt="" />
+              </span>
             ) : null}
-            <span className="inline-block rounded-full border border-brand-200/80 bg-brand-50 px-3 py-1 text-[11px] font-semibold text-brand-700">
+            <span className="vv-shop-auth-badge">
               {storeMeta?.shopName || "Store Account"}
             </span>
           </div>
-          <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-ink">
+          <h1 className="vv-shop-auth-title">
             {mode === "login" ? (
               <>Welcome to <BrandWordmark /></>
             ) : mode === "register" ? (
@@ -531,9 +577,9 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               title
             )}
           </h1>
-          <p className="mt-1 text-sm text-ink-muted">{subtitle}</p>
-          <div className="mt-6">{formBody}</div>
-          <div className="mt-6 border-t border-border pt-4">{footerLinks}</div>
+          <p className="vv-shop-auth-subtitle">{subtitle}</p>
+          <div className="vv-shop-auth-body">{formBody}</div>
+          <div className="vv-shop-auth-footer">{footerLinks}</div>
         </div>
       </div>
     );

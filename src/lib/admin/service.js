@@ -631,8 +631,240 @@ async function ensureDefaultPlansExist(existingPlans) {
   return refreshed?.subscriptionPlans || [];
 }
 
+const ADMIN_LIST_LIMIT = 5000;
+
+const Q_PLATFORM_OVERVIEW = `
+  query GetPlatformOverviewData {
+    businesses(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      status
+      isActive
+      createdAt
+    }
+    branches(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+    }
+    userProfiles(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+    }
+    customers(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+    }
+    businessSubscriptions(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      businessId
+      planCode
+      status
+      endsAt
+      trialEndsAt
+      createdAt
+    }
+    subscriptionPayments(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      planCode
+      amount
+      currency
+      provider
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+    }
+    subscriptionPlans(limit: 100) {
+      code
+      price
+    }
+    platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 10) {
+      id
+      actorUserId
+      action
+      targetType
+      targetId
+      businessName
+      reason
+      result
+      summary
+      metadataJson
+      createdAt
+      actor {
+        id
+        fullName
+        email
+      }
+    }
+  }
+`;
+
+function buildPlatformBusinessesQuery({ includeStatusEq, excludeArchived, includeDateStart, includeDateEnd }) {
+  const varDefs = [];
+  const bizWhere = [];
+
+  if (excludeArchived) {
+    bizWhere.push('status: { ne: "ARCHIVED" }');
+  } else if (includeStatusEq) {
+    varDefs.push("$status: String!");
+    bizWhere.push("status: { eq: $status }");
+  }
+
+  const createdParts = [];
+  if (includeDateStart) {
+    varDefs.push("$createdFrom: Timestamp!");
+    createdParts.push("ge: $createdFrom");
+  }
+  if (includeDateEnd) {
+    varDefs.push("$createdTo: Timestamp!");
+    createdParts.push("le: $createdTo");
+  }
+  if (createdParts.length > 0) {
+    bizWhere.push(`createdAt: { ${createdParts.join(", ")} }`);
+  }
+
+  const whereClause = bizWhere.length > 0 ? `where: { ${bizWhere.join(", ")} }, ` : "";
+  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+
+  return `query GetPlatformBusinessesData${sig} {
+    businesses(${whereClause}orderBy: [{ createdAt: DESC }], limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      name
+      slug
+      businessType
+      email
+      phone
+      addressLine1
+      city
+      state
+      postalCode
+      country
+      taxIdentifier
+      logoUrl
+      status
+      statusReason
+      isActive
+      createdAt
+      updatedAt
+    }
+    allBusinessCities: businesses(limit: ${ADMIN_LIST_LIMIT}) {
+      city
+    }
+    branches(limit: ${ADMIN_LIST_LIMIT}) {
+      businessId
+    }
+    businessMemberships(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      businessId
+      user {
+        fullName
+      }
+    }
+    userRoles(limit: ${ADMIN_LIST_LIMIT}) {
+      membershipId
+      role {
+        code
+      }
+    }
+    customers(limit: ${ADMIN_LIST_LIMIT}) {
+      businessId
+    }
+    businessSubscriptions(orderBy: [{ createdAt: DESC }], limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      businessId
+      planCode
+      status
+      maxBranches
+      startsAt
+      endsAt
+      trialEndsAt
+      createdAt
+    }
+    subscriptionPlans(limit: 100) {
+      id
+      code
+      name
+      tagline
+      price
+      annualPrice
+      validityDays
+      maxBranches
+      maxEmployees
+      maxCustomers
+      featuresJson
+      isActive
+      createdAt
+      updatedAt
+    }
+  }`;
+}
+
+const Q_PLATFORM_SUBSCRIPTIONS = `
+  query GetPlatformSubscriptionsData {
+    businessSubscriptions(orderBy: [{ createdAt: DESC }], limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      businessId
+      planCode
+      billingCycle
+      status
+      maxBranches
+      maxUsers
+      startsAt
+      endsAt
+      trialEndsAt
+      cancelledAt
+      createdAt
+      updatedAt
+      business {
+        id
+        name
+        slug
+        status
+        isActive
+      }
+    }
+    subscriptionPayments(orderBy: [{ createdAt: DESC }], limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      businessId
+      subscriptionId
+      actorUserId
+      planCode
+      billingCycle
+      amount
+      currency
+      provider
+      providerOrderId
+      providerPaymentId
+      status
+      verifiedAt
+      createdAt
+      business {
+        id
+        name
+      }
+      actor {
+        id
+        fullName
+        email
+      }
+    }
+    subscriptionPlans(limit: 100) {
+      id
+      code
+      name
+      tagline
+      price
+      annualPrice
+      validityDays
+      maxBranches
+      maxEmployees
+      maxCustomers
+      featuresJson
+      isActive
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
 export async function getPlatformOverview() {
-  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const data = await executeAdminGraphql(Q_PLATFORM_OVERVIEW, {});
   const rawBusinesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
   const businessById = new Map();
   for (const b of rawBusinesses) {
@@ -805,7 +1037,24 @@ export async function listPlatformBusinesses({
   page = 1,
   pageSize = 20,
 } = {}) {
-  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const st = String(status || "ALL").trim().toUpperCase();
+  const excludeArchived = st === "ALL";
+  const includeStatusEq = st !== "ALL" && st !== "TRIAL";
+  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
+
+  const query = buildPlatformBusinessesQuery({
+    includeStatusEq,
+    excludeArchived,
+    includeDateStart: Boolean(fromIso),
+    includeDateEnd: Boolean(toIso),
+  });
+  const vars = {};
+  if (includeStatusEq) vars.status = st;
+  if (fromIso) vars.createdFrom = fromIso;
+  if (toIso) vars.createdTo = toIso;
+
+  const data = await executeAdminGraphql(query, vars);
   const businesses = data?.businesses || [];
   const subscriptions = data?.businessSubscriptions || [];
   const memberships = data?.businessMemberships || [];
@@ -850,6 +1099,10 @@ export async function listPlatformBusinesses({
   };
 
   const citiesSet = new Set();
+  for (const c of data?.allBusinessCities || businesses) {
+    if (c?.city) citiesSet.add(c.city);
+  }
+
   let rows = businesses.map((b) => {
     if (b.city) citiesSet.add(b.city);
     const sub = subByBiz.get(b.id) || null;
@@ -883,7 +1136,6 @@ export async function listPlatformBusinesses({
     );
   }
 
-  const st = String(status || "ALL").trim().toUpperCase();
   if (st !== "ALL") {
     if (st === "TRIAL") {
       rows = rows.filter((b) => b.subscriptionStatus === "TRIAL");
@@ -1456,7 +1708,7 @@ export async function listPlatformSubscriptionsAndBilling({
   status = "ALL",
   planCode = "ALL",
 } = {}) {
-  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
+  const data = await executeAdminGraphql(Q_PLATFORM_SUBSCRIPTIONS, {});
   const plans = await ensureDefaultPlansExist(data?.subscriptionPlans || []);
   let subs = [...(data?.businessSubscriptions || [])].sort((a, b) =>
     String(b.createdAt).localeCompare(String(a.createdAt))

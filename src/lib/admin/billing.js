@@ -13,7 +13,7 @@ import { determinePlaceOfSupply } from "@/lib/gst/gst-place-of-supply";
 
 export function isSimulatedPaymentProvider(provider) {
   const norm = String(provider || "").trim().toUpperCase();
-  return norm === "MOCK_SANDBOX" || norm.startsWith("MOCK_");
+  return norm === "MOCK_SANDBOX" || norm.startsWith("MOCK_") || norm === "RAZORPAY_TEST";
 }
 
 function numberToIndianWords(amount) {

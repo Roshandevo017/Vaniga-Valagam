@@ -180,6 +180,10 @@ export default function PublicCartPage() {
                         <img
                           src={item.imageUrl || product?.imageUrl}
                           alt={item.name}
+                          width={80}
+                          height={80}
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (

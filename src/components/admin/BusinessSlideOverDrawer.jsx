@@ -24,7 +24,18 @@ function BizLogo({ src, alt, className }) {
       </span>
     );
   }
-  return <img src={src} alt={alt} className={className} onError={() => setError(true)} />;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      width={40}
+      height={40}
+      loading="lazy"
+      decoding="async"
+      className={className}
+      onError={() => setError(true)}
+    />
+  );
 }
 
 export function BusinessSlideOverDrawer({

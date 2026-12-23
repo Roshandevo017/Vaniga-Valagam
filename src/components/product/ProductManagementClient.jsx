@@ -473,6 +473,8 @@ export function ProductManagementClient() {
                         <img
                           src={p.imageUrl}
                           alt={p.name}
+                          loading="lazy"
+                          decoding="async"
                           className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : (

@@ -55,6 +55,7 @@ export async function POST(request) {
       const res = await verifyReservationByCodeOrOtp(businessId, {
         codeOrQr: body.codeOrQr,
         otp: body.otp,
+        session,
       });
       if (!res.ok) return apiError(res.code, res.message, res.status);
       return apiSuccess(res);

@@ -35,6 +35,8 @@ function SlideContent({ banner, shopName, buildProductHref, formatPrice, eager =
             src={banner.desktopImageUrl}
             alt={banner.title || shopName || "Storefront banner"}
             loading={eager ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={eager ? "high" : "auto"}
             onError={() => setImgFailed(true)}
           />
         </picture>
@@ -60,7 +62,7 @@ function SlideContent({ banner, shopName, buildProductHref, formatPrice, eager =
                   return (
                     <Link key={ap.id} href={href} className="vv-banner-product-chip">
                       {ap.imageUrl ? (
-                        <img src={ap.imageUrl} alt="" loading="lazy" />
+                        <img src={ap.imageUrl} alt="" loading="lazy" decoding="async" />
                       ) : (
                         <ShoppingBag size={14} aria-hidden="true" />
                       )}

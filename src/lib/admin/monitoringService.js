@@ -373,22 +373,62 @@ export async function listEnhancedAuditLogs({
   page = 1,
   pageSize = 25,
 } = {}) {
+  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
+  const fromMs = fromIso ? new Date(fromIso).getTime() : null;
+  const toMs = toIso ? new Date(toIso).getTime() : null;
+
+  const varDefs = [];
+  const whereParts = [];
+  const vars = {};
+
+  if (action !== "ALL") {
+    varDefs.push("$action: String!");
+    whereParts.push("action: { eq: $action }");
+    vars.action = action;
+  }
+  if (targetType !== "ALL") {
+    varDefs.push("$targetType: String!");
+    whereParts.push("targetType: { eq: $targetType }");
+    vars.targetType = targetType;
+  }
+  const createdParts = [];
+  if (fromIso) {
+    varDefs.push("$fromTs: Timestamp!");
+    createdParts.push("ge: $fromTs");
+    vars.fromTs = fromIso;
+  }
+  if (toIso) {
+    varDefs.push("$toTs: Timestamp!");
+    createdParts.push("le: $toTs");
+    vars.toTs = toIso;
+  }
+  if (createdParts.length > 0) {
+    whereParts.push(`createdAt: { ${createdParts.join(", ")} }`);
+  }
+
+  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+  const whereClause = whereParts.length > 0 ? `where: { ${whereParts.join(", ")} }, ` : "";
+  const facetsAlias =
+    whereParts.length > 0
+      ? `auditFacets: platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 500) { action targetType }`
+      : "";
+
   const data = await executeAdminGraphql(
-    `query GetAllAuditLogs {
-      platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 500) {
+    `query GetAllAuditLogs${sig} {
+      platformAuditLogs(${whereClause}orderBy: [{ createdAt: DESC }], limit: 500) {
         id actorUserId action targetType targetId businessName reason result summary metadataJson createdAt
         actor { id fullName email }
       }
+      ${facetsAlias}
     }`,
-    {}
+    vars
   );
 
   const raw = data?.platformAuditLogs || [];
-  const actions = Array.from(new Set(raw.map((r) => r.action).filter(Boolean))).sort();
-  const targetTypes = Array.from(new Set(raw.map((r) => r.targetType).filter(Boolean))).sort();
-
-  const fromMs = fromDate ? new Date(`${fromDate}T00:00:00.000Z`).getTime() : null;
-  const toMs = toDate ? new Date(`${toDate}T23:59:59.999Z`).getTime() : null;
+  const facetSource = data?.auditFacets || raw;
+  const actions = Array.from(new Set(facetSource.map((r) => r.action).filter(Boolean))).sort();
+  const targetTypes = Array.from(new Set(facetSource.map((r) => r.targetType).filter(Boolean))).sort();
 
   let rows = raw.map((r) => {
     const hashPayload = `${r.id}|${r.action}|${r.targetType}|${r.targetId || ""}|${r.actorUserId || ""}|${r.createdAt}|${r.summary}`;
@@ -547,17 +587,35 @@ export async function createBackupOrRecoveryRecord(session, body) {
 // ---------------------------------------------------------------------------
 
 export async function getApiMonitoringAnalytics({ fromDate = "", toDate = "" } = {}) {
+  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
+  const fromMs = fromIso ? new Date(fromIso).getTime() : null;
+  const toMs = toIso ? new Date(toIso).getTime() : null;
+
+  const varDefs = [];
+  const createdParts = [];
+  const vars = {};
+  if (fromIso) {
+    varDefs.push("$fromTs: Timestamp!");
+    createdParts.push("ge: $fromTs");
+    vars.fromTs = fromIso;
+  }
+  if (toIso) {
+    varDefs.push("$toTs: Timestamp!");
+    createdParts.push("le: $toTs");
+    vars.toTs = toIso;
+  }
+  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+  const whereClause = createdParts.length > 0 ? `where: { createdAt: { ${createdParts.join(", ")} } }, ` : "";
+
   const data = await executeAdminGraphql(
-    `query GetApiMetrics {
-      platformApiMetrics(orderBy: [{ createdAt: DESC }], limit: 500) {
+    `query GetApiMetrics${sig} {
+      platformApiMetrics(${whereClause}orderBy: [{ createdAt: DESC }], limit: 500) {
         id method endpoint statusCode durationMs isError createdAt
       }
     }`,
-    {}
+    vars
   );
-
-  const fromMs = fromDate ? new Date(`${fromDate}T00:00:00.000Z`).getTime() : null;
-  const toMs = toDate ? new Date(`${toDate}T23:59:59.999Z`).getTime() : null;
 
   const rows = (data?.platformApiMetrics || []).filter((m) => {
     if (!m.createdAt) return true;

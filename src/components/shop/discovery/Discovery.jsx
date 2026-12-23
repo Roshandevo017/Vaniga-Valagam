@@ -38,6 +38,7 @@ import FilterSidebar, {
 import { designs, Header, Spotlight } from "./Industries";
 import Nearby from "./Nearby";
 import StorefrontFooter from "./StorefrontFooter";
+import { ReserveAtStorePanel } from "../ReserveAtStorePanel";
 import "./discovery.css";
 
 const unique = (arr) => [...new Set(arr.filter(Boolean))];
@@ -60,6 +61,7 @@ const photo = (p, eager = false) => (
         alt=""
         src={p.imageUrl}
         loading={eager ? "eager" : "lazy"}
+        decoding="async"
         onError={(e) => {
           e.currentTarget.hidden = true;
         }}
@@ -103,7 +105,7 @@ function Specs({ p, keys }) {
   );
 }
 
-function Detail({ p, keys, design, type, money, coords, locate, save, base, slug }) {
+function Detail({ p, keys, design, type, money, coords, locate, save, base, slug, pickup, account }) {
   const images = unique([p.imageUrl, ...(p.galleryImages || [])]);
   const [src, setSrc] = useState(images[0]);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
@@ -151,7 +153,7 @@ function Detail({ p, keys, design, type, money, coords, locate, save, base, slug
                   aria-label={"Image " + (i + 1)}
                   onClick={() => setSrc(s)}
                 >
-                  <img src={s} alt="" />
+                  <img src={s} alt="" loading="lazy" decoding="async" />
                 </button>
               ))}
             </div>
@@ -210,6 +212,14 @@ function Detail({ p, keys, design, type, money, coords, locate, save, base, slug
               <Specs p={p} keys={keys} />
             </>
           )}
+          <ReserveAtStorePanel
+            businessSlug={slug}
+            product={{ ...p, branchAvailability: p.locations }}
+            branches={p.locations}
+            pickup={pickup}
+            account={account}
+            defaultBranchId={p.first?.id || ""}
+          />
           <a className="cta" href="#locations">
             Available near you <MapPin size={16} />
           </a>
@@ -576,7 +586,7 @@ export default function Discovery({
   const brand = (
     <a href={base}>
       {shop.logoUrl ? (
-        <img src={shop.logoUrl} alt="" />
+        <img src={shop.logoUrl} alt="" decoding="async" />
       ) : (
         <span className="mark">{shop.shopName?.[0]}</span>
       )}
@@ -662,6 +672,9 @@ export default function Discovery({
               </div>
               <a role="menuitem" href={`${base}/account`}>
                 My Account
+              </a>
+              <a role="menuitem" href={`${base}/account/reservations`}>
+                My Reservations
               </a>
               <a role="menuitem" href={`${base}?saved=1#list`}>
                 Saved Products ({saved.length})
@@ -948,6 +961,11 @@ export default function Discovery({
                   .filter(Boolean)
                   .join(" · ")
               : "No confirmed stock"}
+          </div>
+        )}
+        {shop.pickup?.enabled && p.first && (
+          <div className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-emerald-900/15 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+            Reserve at Store
           </div>
         )}
       </div>
@@ -1244,7 +1262,7 @@ export default function Discovery({
 
             </main>
           ) : active ? (
-            <Detail {...{ design, type, keys, money, coords, locate, save, base }} slug={shop.slug} p={active} />
+            <Detail {...{ design, type, keys, money, coords, locate, save, base, account }} pickup={shop.pickup} slug={shop.slug} p={active} />
           ) : (
             <main className="aux">{children}</main>
           )}

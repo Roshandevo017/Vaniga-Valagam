@@ -256,7 +256,7 @@ export default function StorefrontFooter({
         <div className="vv-footer-masthead">
           <div className="vv-footer-brand-row">
             {shop?.logoUrl ? (
-              <img src={shop.logoUrl} alt="" className="vv-footer-logo" />
+              <img src={shop.logoUrl} alt="" loading="lazy" decoding="async" className="vv-footer-logo" />
             ) : (
               <span className="vv-footer-monogram" aria-hidden="true">
                 {shop?.shopName?.slice(0, 1) || "S"}
@@ -298,7 +298,7 @@ export default function StorefrontFooter({
           <div className="vv-footer-identity">
             <a href={base} className="vv-footer-brand-link">
               {shop?.logoUrl ? (
-                <img src={shop.logoUrl} alt="" className="vv-footer-logo" />
+                <img src={shop.logoUrl} alt="" loading="lazy" decoding="async" className="vv-footer-logo" />
               ) : (
                 <span className="vv-footer-monogram" aria-hidden="true">
                   {shop?.shopName?.slice(0, 1) || "S"}

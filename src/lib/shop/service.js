@@ -951,8 +951,14 @@ export async function updateOnlineOrderFulfillment(session, saleId, nextStatus) 
   return transitionOnlineOrder(session, saleId, String(nextStatus || "").trim().toUpperCase());
 }
 
-const Q_STOREFRONT_DASHBOARD = `
-  query GetStorefrontDashboard($businessId: UUID!) {
+const DASHBOARD_IN_BATCH_SIZE = 500;
+const DASHBOARD_ORDER_LIMIT = 2000;
+const DASHBOARD_SALE_ITEM_LIMIT = 5000;
+const DASHBOARD_INVENTORY_LIMIT = 2000;
+const DASHBOARD_PRODUCT_LIMIT = 1000;
+
+const Q_STOREFRONT_DASHBOARD_META = `
+  query GetStorefrontDashboardMeta($businessId: UUID!) {
     onlineShops(where: { businessId: { eq: $businessId } }, limit: 1) {
       id
       businessId
@@ -976,7 +982,129 @@ const Q_STOREFRONT_DASHBOARD = `
       name
       isActive
     }
-    saleOrders(where: { businessId: { eq: $businessId } }, limit: 2000) {
+  }
+`;
+
+function chunkDashboardIds(ids, chunkSize = DASHBOARD_IN_BATCH_SIZE) {
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    chunks.push(ids.slice(i, i + chunkSize));
+  }
+  return chunks;
+}
+
+function getTimezoneOffsetMs(date, timeZone = "Asia/Kolkata") {
+  try {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    });
+    const parts = formatter.formatToParts(date);
+    const map = {};
+    for (const part of parts) {
+      if (part.type !== "literal") map[part.type] = part.value;
+    }
+    const hour = map.hour === "24" ? 0 : Number(map.hour);
+    const asUtc = Date.UTC(
+      Number(map.year),
+      Number(map.month) - 1,
+      Number(map.day),
+      hour,
+      Number(map.minute),
+      Number(map.second)
+    );
+    return asUtc - date.getTime();
+  } catch {
+    return 0;
+  }
+}
+
+function getUtcDayStartInTimezone(dateKey, timeZone = "Asia/Kolkata") {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || "").trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const roughUtc = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  const offset1 = getTimezoneOffsetMs(roughUtc, timeZone);
+  const adjusted = new Date(roughUtc.getTime() - offset1);
+  const offset2 = getTimezoneOffsetMs(adjusted, timeZone);
+  return new Date(roughUtc.getTime() - offset2);
+}
+
+function addDaysToDateKey(dateKey, days) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || "").trim());
+  if (!match) return "";
+  const d = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
+  return d.toISOString().slice(0, 10);
+}
+
+function getUtcDateRangeBounds(fromDate, toDate, timeZone = "Asia/Kolkata") {
+  const start = fromDate ? getUtcDayStartInTimezone(fromDate, timeZone) : null;
+  const end = toDate ? getUtcDayStartInTimezone(addDaysToDateKey(toDate, 1), timeZone) : null;
+  return {
+    startIso: start ? start.toISOString() : null,
+    endIso: end ? end.toISOString() : null,
+  };
+}
+
+function buildDashboardOrdersAndStockQuery({
+  includeBranchFilter,
+  includeDateStart,
+  includeDateEnd,
+  includeSeparateToday,
+  includeInventory,
+  includeInventoryBranchFilter,
+}) {
+  const varDefs = ["$businessId: UUID!"];
+  const onlineWhere = [
+    "businessId: { eq: $businessId }",
+    'transactionType: { eq: "ONLINE_SHOP" }',
+  ];
+  const otherWhere = [
+    "businessId: { eq: $businessId }",
+    'transactionType: { ne: "ONLINE_SHOP" }',
+    'status: { nin: ["CANCELLED", "VOID"] }',
+  ];
+  const todayWhere = [
+    "businessId: { eq: $businessId }",
+    'transactionType: { eq: "ONLINE_SHOP" }',
+  ];
+
+  if (includeBranchFilter) {
+    varDefs.push("$branchIds: [UUID!]!");
+    onlineWhere.push("branchId: { in: $branchIds }");
+    otherWhere.push("branchId: { in: $branchIds }");
+    todayWhere.push("branchId: { in: $branchIds }");
+  }
+
+  const soldAtParts = [];
+  if (includeDateStart) {
+    varDefs.push("$soldAtFrom: Timestamp!");
+    soldAtParts.push("ge: $soldAtFrom");
+  }
+  if (includeDateEnd) {
+    varDefs.push("$soldAtTo: Timestamp!");
+    soldAtParts.push("lt: $soldAtTo");
+  }
+  if (soldAtParts.length > 0) {
+    const soldAtFilter = `soldAt: { ${soldAtParts.join(", ")} }`;
+    onlineWhere.push(soldAtFilter);
+    otherWhere.push(soldAtFilter);
+  }
+
+  const sections = [
+    `onlineOrders: saleOrders(
+      where: { ${onlineWhere.join(", ")} }
+      orderBy: [{ soldAt: DESC }]
+      limit: ${DASHBOARD_ORDER_LIMIT}
+    ) {
       id
       branchId
       customerId
@@ -990,24 +1118,63 @@ const Q_STOREFRONT_DASHBOARD = `
       fulfillmentStatus
       transactionType
       totalAmount
-      paidAmount
       refundedAmount
       soldAt
       createdAt
-    }
-    saleItems(where: { businessId: { eq: $businessId } }, limit: 5000) {
+    }`,
+    `otherOrders: saleOrders(
+      where: { ${otherWhere.join(", ")} }
+      limit: ${DASHBOARD_ORDER_LIMIT}
+    ) {
       id
-      saleOrderId
-      productId
-      quantity
-      quantityReturned
-      lineTotal
+      branchId
+      status
+      totalAmount
+      refundedAmount
+      soldAt
+      createdAt
+    }`,
+  ];
+
+  if (includeSeparateToday) {
+    varDefs.push("$todayStart: Timestamp!", "$todayEnd: Timestamp!");
+    todayWhere.push("soldAt: { ge: $todayStart, lt: $todayEnd }");
+    sections.push(`todayOnlineOrders: saleOrders(
+      where: { ${todayWhere.join(", ")} }
+      limit: ${DASHBOARD_ORDER_LIMIT}
+    ) {
+      id
+      branchId
+      status
+      fulfillmentStatus
+      soldAt
+      createdAt
+    }`);
+  }
+
+  if (includeInventory) {
+    const invWhere = ["businessId: { eq: $businessId }"];
+    if (includeInventoryBranchFilter) {
+      varDefs.push("$inventoryBranchIds: [UUID!]!");
+      invWhere.push("branchId: { in: $inventoryBranchIds }");
     }
-    products(where: { businessId: { eq: $businessId } }, limit: 1000) {
+    sections.push(`inventoryItems(
+      where: { ${invWhere.join(", ")} }
+      limit: ${DASHBOARD_INVENTORY_LIMIT}
+    ) {
+      branchId
+      productId
+      quantityOnHand
+      reservedQuantity
+      reorderLevel
+    }`);
+    sections.push(`products(
+      where: { businessId: { eq: $businessId }, isActive: { eq: true }, isPublished: { eq: true } }
+      limit: ${DASHBOARD_PRODUCT_LIMIT}
+    ) {
       id
       name
       sku
-      sellingPrice
       imageUrl
       isActive
       isPublished
@@ -1015,24 +1182,60 @@ const Q_STOREFRONT_DASHBOARD = `
         id
         name
       }
-    }
-    inventoryItems(where: { businessId: { eq: $businessId } }, limit: 2000) {
-      branchId
-      productId
-      quantityOnHand
-      reservedQuantity
-      reorderLevel
-    }
-    customers(where: { businessId: { eq: $businessId } }, limit: 1000) {
+    }`);
+  }
+
+  return `query GetStorefrontDashboardOrdersAndStock(${varDefs.join(", ")}) {
+    ${sections.join("\n    ")}
+  }`;
+}
+
+const Q_DASHBOARD_SALE_ITEMS_BY_ORDERS = `
+  query GetStorefrontDashboardSaleItems($businessId: UUID!, $orderIds: [UUID!]!) {
+    saleItems(
+      where: { businessId: { eq: $businessId }, saleOrderId: { in: $orderIds } }
+      limit: ${DASHBOARD_SALE_ITEM_LIMIT}
+    ) {
       id
-      branchId
+      saleOrderId
+      productId
+      quantity
+      quantityReturned
+      lineTotal
+    }
+  }
+`;
+
+const Q_DASHBOARD_CUSTOMERS_BY_IDS = `
+  query GetStorefrontDashboardCustomers($businessId: UUID!, $customerIds: [UUID!]!) {
+    customers(
+      where: { businessId: { eq: $businessId }, id: { in: $customerIds } }
+      limit: ${DASHBOARD_IN_BATCH_SIZE}
+    ) {
+      id
       fullName
       phone
       email
-      totalOrders
-      totalSpent
-      lastPurchaseAt
-      createdAt
+    }
+  }
+`;
+
+const Q_DASHBOARD_PRODUCTS_BY_IDS = `
+  query GetStorefrontDashboardProductsByIds($businessId: UUID!, $productIds: [UUID!]!) {
+    products(
+      where: { businessId: { eq: $businessId }, id: { in: $productIds } }
+      limit: ${DASHBOARD_IN_BATCH_SIZE}
+    ) {
+      id
+      name
+      sku
+      imageUrl
+      isActive
+      isPublished
+      category {
+        id
+        name
+      }
     }
   }
 `;
@@ -1089,18 +1292,19 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     };
   }
 
-  const [entitlement, rawData] = await Promise.all([
+  // Phase 1: Lightweight tenant metadata (also provides business timezone for exact DB date bounds).
+  const [entitlement, metaData] = await Promise.all([
     getOnlineShopEntitlement(businessId),
-    executeAdminGraphql(Q_STOREFRONT_DASHBOARD, { businessId }),
+    executeAdminGraphql(Q_STOREFRONT_DASHBOARD_META, { businessId }),
   ]);
 
-  const business = rawData?.businesses?.[0] || null;
+  const business = metaData?.businesses?.[0] || null;
   const timeZone = business?.timezone || "Asia/Kolkata";
   const todayKey = toDateKeyInTimezone(new Date(), timeZone);
-  const rawShop = rawData?.onlineShops?.[0] || null;
+  const rawShop = metaData?.onlineShops?.[0] || null;
   const shop = normalizeShopRecord(rawShop, business);
 
-  const allBranches = (rawData?.branches || []).filter((b) => b.isActive !== false);
+  const allBranches = (metaData?.branches || []).filter((b) => b.isActive !== false);
   const authorizedSet = scope.restrictToAuthorized
     ? new Set(scope.authorizedBranchIds || [])
     : null;
@@ -1123,18 +1327,117 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     return true;
   };
 
-  const scopedOrders = (rawData?.saleOrders || []).filter((o) => isBranchAllowed(o.branchId));
-  const allOnlineOrders = scopedOrders.filter((o) => o.transactionType === "ONLINE_SHOP");
-  const filteredOnlineOrders = allOnlineOrders.filter((o) => isInDateRange(o.soldAt || o.createdAt));
-  const filteredOtherOrders = scopedOrders.filter(
-    (o) => o.transactionType !== "ONLINE_SHOP" && isInDateRange(o.soldAt || o.createdAt)
+  // Fail closed with zero order/item/inventory/customer reads when user has no authorized branches.
+  if (authorizedSet && authorizedSet.size === 0) {
+    return {
+      ok: true,
+      data: {
+        entitlement,
+        filters: {
+          fromDate,
+          toDate,
+          branchId: scope.branchId || "all",
+          branchScope: scope.branchScope,
+        },
+        branches: accessibleBranches,
+        storeStatus: {
+          hasStore: Boolean(shop?.id),
+          shopName: shop?.shopName || business?.name || "",
+          slug: shop?.slug || "",
+          storeUrl: shop?.storeUrl || null,
+          isEnabled: Boolean(shop?.isEnabled),
+          isPublished: Boolean(shop?.isPublished),
+          publicationStatus: shop?.publicationStatus || "DRAFT",
+          fulfillmentBranchId: shop?.fulfillmentBranchId || null,
+          fulfillmentBranchName: shop?.fulfillmentBranchId
+            ? branchNameMap.get(shop.fulfillmentBranchId) || null
+            : null,
+        },
+        summary: {
+          totalOnlineOrders: 0,
+          todayOnlineOrders: 0,
+          pendingOrders: 0,
+          completedOrders: 0,
+          cancelledOrders: 0,
+          onlineRevenue: 0,
+          otherChannelOrders: 0,
+          otherChannelRevenue: 0,
+          onlineRevenueSharePct: 0,
+        },
+        bestSellingProducts: [],
+        lowStockProducts: [],
+        recentOrders: [],
+        recentCustomerActivity: [],
+      },
+    };
+  }
+
+  const targetBranchIds = new Set();
+  if (scope.branchId && scope.branchId !== "all") {
+    targetBranchIds.add(scope.branchId);
+  } else if (shop?.fulfillmentBranchId && isBranchAllowed(shop.fulfillmentBranchId)) {
+    targetBranchIds.add(shop.fulfillmentBranchId);
+  } else {
+    for (const b of accessibleBranches) targetBranchIds.add(b.id);
+  }
+
+  const dateBounds = getUtcDateRangeBounds(fromDate, toDate, timeZone);
+  const needsSeparateTodayQuery = Boolean(
+    (fromDate && todayKey < fromDate) || (toDate && todayKey > toDate)
   );
+  const todayBounds = needsSeparateTodayQuery
+    ? getUtcDateRangeBounds(todayKey, todayKey, timeZone)
+    : null;
+
+  const authorizedBranchList = authorizedSet ? Array.from(authorizedSet) : [];
+  const inventoryBranchList = Array.from(targetBranchIds);
+  const includeBranchFilter = Boolean(authorizedSet && authorizedBranchList.length > 0);
+  const includeInventory = inventoryBranchList.length > 0 || !authorizedSet;
+  const includeInventoryBranchFilter = inventoryBranchList.length > 0;
+
+  // Phase 2: DB-filtered orders (scoped by business, branch, channel, and date bounds)
+  // plus published products and branch-scoped inventory.
+  const phase2Query = buildDashboardOrdersAndStockQuery({
+    includeBranchFilter,
+    includeDateStart: Boolean(dateBounds.startIso),
+    includeDateEnd: Boolean(dateBounds.endIso),
+    includeSeparateToday: Boolean(needsSeparateTodayQuery && todayBounds?.startIso && todayBounds?.endIso),
+    includeInventory,
+    includeInventoryBranchFilter,
+  });
+  const phase2Vars = { businessId };
+  if (includeBranchFilter) phase2Vars.branchIds = authorizedBranchList;
+  if (dateBounds.startIso) phase2Vars.soldAtFrom = dateBounds.startIso;
+  if (dateBounds.endIso) phase2Vars.soldAtTo = dateBounds.endIso;
+  if (needsSeparateTodayQuery && todayBounds?.startIso && todayBounds?.endIso) {
+    phase2Vars.todayStart = todayBounds.startIso;
+    phase2Vars.todayEnd = todayBounds.endIso;
+  }
+  if (includeInventory && includeInventoryBranchFilter) {
+    phase2Vars.inventoryBranchIds = inventoryBranchList;
+  }
+
+  const phase2Data = await executeAdminGraphql(phase2Query, phase2Vars);
+
+  const filteredOnlineOrders = (phase2Data?.onlineOrders || []).filter(
+    (o) => isBranchAllowed(o.branchId) && isInDateRange(o.soldAt || o.createdAt)
+  );
+  const filteredOtherOrders = (phase2Data?.otherOrders || []).filter(
+    (o) =>
+      o.transactionType !== "ONLINE_SHOP" &&
+      isBranchAllowed(o.branchId) &&
+      isInDateRange(o.soldAt || o.createdAt)
+  );
+  const todaySourceOrders = needsSeparateTodayQuery
+    ? (phase2Data?.todayOnlineOrders || []).filter((o) => isBranchAllowed(o.branchId))
+    : filteredOnlineOrders;
 
   let todayOnlineOrders = 0;
   let pendingOrders = 0;
   let completedOrders = 0;
   let cancelledOrders = 0;
   let onlineRevenue = 0;
+  const activeOnlineOrderIds = [];
 
   for (const order of filteredOnlineOrders) {
     const fulfillment = String(order.fulfillmentStatus || "PENDING").toUpperCase();
@@ -1144,6 +1447,7 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     if (isCancelled) {
       cancelledOrders += 1;
     } else {
+      activeOnlineOrderIds.push(order.id);
       if (fulfillment === "DELIVERED") {
         completedOrders += 1;
       } else {
@@ -1154,7 +1458,7 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     }
   }
 
-  for (const order of allOnlineOrders) {
+  for (const order of todaySourceOrders) {
     const fulfillment = String(order.fulfillmentStatus || "PENDING").toUpperCase();
     const orderStatus = String(order.status || "").toUpperCase();
     if (fulfillment === "CANCELLED" || orderStatus === "CANCELLED") continue;
@@ -1182,20 +1486,36 @@ export async function getStorefrontDashboardData(session, filters = {}) {
       ? Math.round((onlineRevenue / totalChannelRevenue) * 1000) / 10
       : 0;
 
-  const productMap = new Map((rawData?.products || []).map((p) => [p.id, p]));
-  const activeOnlineOrderIds = new Set(
-    filteredOnlineOrders
-      .filter((o) => {
-        const f = String(o.fulfillmentStatus || "PENDING").toUpperCase();
-        const s = String(o.status || "").toUpperCase();
-        return f !== "CANCELLED" && s !== "CANCELLED";
-      })
-      .map((o) => o.id)
+  // Phase 3: Fetch only sale items for active filtered online orders and only
+  // customers referenced by filtered online orders (batched if >500 IDs).
+  const uniqueCustomerIds = Array.from(
+    new Set(filteredOnlineOrders.map((o) => o.customerId).filter(Boolean))
   );
+  const saleItemOrderChunks = chunkDashboardIds(activeOnlineOrderIds);
+  const customerIdChunks = chunkDashboardIds(uniqueCustomerIds);
+
+  const [saleItemResults, customerResults] = await Promise.all([
+    Promise.all(
+      saleItemOrderChunks.map((orderIds) =>
+        executeAdminGraphql(Q_DASHBOARD_SALE_ITEMS_BY_ORDERS, { businessId, orderIds })
+      )
+    ),
+    Promise.all(
+      customerIdChunks.map((customerIds) =>
+        executeAdminGraphql(Q_DASHBOARD_CUSTOMERS_BY_IDS, { businessId, customerIds })
+      )
+    ),
+  ]);
+
+  const saleItems = saleItemResults.flatMap((res) => res?.saleItems || []);
+  const customers = customerResults.flatMap((res) => res?.customers || []);
+
+  const productMap = new Map((phase2Data?.products || []).map((p) => [p.id, p]));
+  const activeOnlineOrderIdSet = new Set(activeOnlineOrderIds);
 
   const productSalesAgg = new Map();
-  for (const item of rawData?.saleItems || []) {
-    if (!activeOnlineOrderIds.has(item.saleOrderId)) continue;
+  for (const item of saleItems) {
+    if (!activeOnlineOrderIdSet.has(item.saleOrderId)) continue;
     const netQty = Math.max(0, Number(item.quantity || 0) - Number(item.quantityReturned || 0));
     if (netQty <= 0) continue;
     const prev = productSalesAgg.get(item.productId) || {
@@ -1208,6 +1528,22 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     prev.revenue += Number(item.lineTotal || 0);
     prev.orderIds.add(item.saleOrderId);
     productSalesAgg.set(item.productId, prev);
+  }
+
+  // Phase 4 (rare): fetch metadata only for sold products not already in the published catalog set.
+  const missingProductIds = Array.from(productSalesAgg.keys()).filter((id) => !productMap.has(id));
+  if (missingProductIds.length > 0) {
+    const missingChunks = chunkDashboardIds(missingProductIds);
+    const missingResults = await Promise.all(
+      missingChunks.map((productIds) =>
+        executeAdminGraphql(Q_DASHBOARD_PRODUCTS_BY_IDS, { businessId, productIds })
+      )
+    );
+    for (const res of missingResults) {
+      for (const product of res?.products || []) {
+        productMap.set(product.id, product);
+      }
+    }
   }
 
   const bestSellingProducts = Array.from(productSalesAgg.values())
@@ -1227,17 +1563,8 @@ export async function getStorefrontDashboardData(session, filters = {}) {
     .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
     .slice(0, 8);
 
-  const targetBranchIds = new Set();
-  if (scope.branchId) {
-    targetBranchIds.add(scope.branchId);
-  } else if (shop?.fulfillmentBranchId && isBranchAllowed(shop.fulfillmentBranchId)) {
-    targetBranchIds.add(shop.fulfillmentBranchId);
-  } else {
-    for (const b of accessibleBranches) targetBranchIds.add(b.id);
-  }
-
   const lowStockProducts = [];
-  for (const inv of rawData?.inventoryItems || []) {
+  for (const inv of phase2Data?.inventoryItems || []) {
     if (targetBranchIds.size > 0 && !targetBranchIds.has(inv.branchId)) continue;
     const product = productMap.get(inv.productId);
     if (!product || product.isActive === false || !product.isPublished) continue;
@@ -1259,31 +1586,28 @@ export async function getStorefrontDashboardData(session, filters = {}) {
   }
   lowStockProducts.sort((a, b) => a.availableStock - b.availableStock);
 
-  const recentOrders = [...filteredOnlineOrders]
-    .sort((a, b) =>
-      String(b.soldAt || b.createdAt || "").localeCompare(String(a.soldAt || a.createdAt || ""))
-    )
-    .slice(0, 10)
-    .map((o) => ({
-      id: o.id,
-      saleNumber: o.saleNumber,
-      invoiceNumber: o.invoiceNumber,
-      branchId: o.branchId,
-      branchName: branchNameMap.get(o.branchId) || "Branch",
-      customerName: o.customerName || "Online Customer",
-      customerPhone: o.customerPhone || "",
-      customerEmail: o.customerEmail || "",
-      totalAmount: Number(o.totalAmount || 0),
-      paymentStatus: o.paymentStatus || "PENDING",
-      fulfillmentStatus: o.fulfillmentStatus || "PENDING",
-      soldAt: o.soldAt || o.createdAt,
-    }));
-
-  const customerById = new Map((rawData?.customers || []).map((c) => [c.id, c]));
-  const customerActivityMap = new Map();
-  for (const order of [...filteredOnlineOrders].sort((a, b) =>
+  const sortedFilteredOnlineOrders = [...filteredOnlineOrders].sort((a, b) =>
     String(b.soldAt || b.createdAt || "").localeCompare(String(a.soldAt || a.createdAt || ""))
-  )) {
+  );
+
+  const recentOrders = sortedFilteredOnlineOrders.slice(0, 10).map((o) => ({
+    id: o.id,
+    saleNumber: o.saleNumber,
+    invoiceNumber: o.invoiceNumber,
+    branchId: o.branchId,
+    branchName: branchNameMap.get(o.branchId) || "Branch",
+    customerName: o.customerName || "Online Customer",
+    customerPhone: o.customerPhone || "",
+    customerEmail: o.customerEmail || "",
+    totalAmount: Number(o.totalAmount || 0),
+    paymentStatus: o.paymentStatus || "PENDING",
+    fulfillmentStatus: o.fulfillmentStatus || "PENDING",
+    soldAt: o.soldAt || o.createdAt,
+  }));
+
+  const customerById = new Map(customers.map((c) => [c.id, c]));
+  const customerActivityMap = new Map();
+  for (const order of sortedFilteredOnlineOrders) {
     const matchedCustomer = order.customerId ? customerById.get(order.customerId) : null;
     const key =
       order.customerId ||

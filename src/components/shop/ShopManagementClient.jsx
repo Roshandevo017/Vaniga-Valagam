@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { Badge } from "@/components/ui/Badge";
@@ -9,24 +10,71 @@ import {
   InlineFieldError,
 } from "@/components/ui/InlineFieldError";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import StorefrontDashboardTab from "@/components/shop/StorefrontDashboardTab";
-import StoreDesignTab from "@/components/shop/StoreDesignTab";
-import StorePagesTab from "@/components/shop/StorePagesTab";
-import StoreBannersTab from "@/components/shop/StoreBannersTab";
-import StoreCategoriesTab from "@/components/shop/StoreCategoriesTab";
-import StoreProductsTab from "@/components/shop/StoreProductsTab";
-import StoreSeoTab from "@/components/shop/StoreSeoTab";
-import StoreShippingTab from "@/components/shop/StoreShippingTab";
-import StoreEnquiriesTab from "@/components/shop/StoreEnquiriesTab";
+import { CardSkeleton } from "@/components/ui/LoadingState";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import StoreOperationsTab from "@/components/shop/StoreOperationsTab";
-import StorePaymentsTab from "@/components/shop/StorePaymentsTab";
-import StoreReturnsTab from "@/components/shop/StoreReturnsTab";
-import StoreOrderDetail from "@/components/shop/StoreOrderDetail";
 import { VALID_FULFILLMENT_TRANSITIONS } from "@/lib/shop/order-status";
 
 import ShopNavigation from "./ShopNavigation";
+
+const TabLoadingFallback = () => (
+  <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-6">
+    <CardSkeleton />
+  </div>
+);
+
+const StorefrontDashboardTab = dynamic(
+  () => import("@/components/shop/StorefrontDashboardTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreDesignTab = dynamic(
+  () => import("@/components/shop/StoreDesignTab"),
+  { loading: TabLoadingFallback }
+);
+const StorePagesTab = dynamic(
+  () => import("@/components/shop/StorePagesTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreBannersTab = dynamic(
+  () => import("@/components/shop/StoreBannersTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreCategoriesTab = dynamic(
+  () => import("@/components/shop/StoreCategoriesTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreProductsTab = dynamic(
+  () => import("@/components/shop/StoreProductsTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreSeoTab = dynamic(
+  () => import("@/components/shop/StoreSeoTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreShippingTab = dynamic(
+  () => import("@/components/shop/StoreShippingTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreEnquiriesTab = dynamic(
+  () => import("@/components/shop/StoreEnquiriesTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreOperationsTab = dynamic(
+  () => import("@/components/shop/StoreOperationsTab"),
+  { loading: TabLoadingFallback }
+);
+const StorePaymentsTab = dynamic(
+  () => import("@/components/shop/StorePaymentsTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreReturnsTab = dynamic(
+  () => import("@/components/shop/StoreReturnsTab"),
+  { loading: TabLoadingFallback }
+);
+const StoreOrderDetail = dynamic(
+  () => import("@/components/shop/StoreOrderDetail"),
+  { loading: () => null }
+);
 
 const TABS = [
   { id: "returns", labelText: "Returns" },

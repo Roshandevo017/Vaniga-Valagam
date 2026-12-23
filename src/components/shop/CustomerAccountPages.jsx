@@ -1,12 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
+import { RefreshCw } from "lucide-react";
 import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { useStore } from "./RetailContext";
+import { PickupQrCode } from "./PickupQrCode";
+
+const RESERVATION_POLL_INTERVAL_MS = 15_000;
+const ACTIVE_RESERVATION_STATUSES = ["PENDING", "CONFIRMED", "READY_FOR_VISIT"];
+const RESERVATION_STATUS_LABELS = {
+  PENDING: "Pending",
+  CONFIRMED: "Confirmed",
+  READY_FOR_VISIT: "Ready for Visit",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+  EXPIRED: "Expired",
+};
+const RESERVATION_STATUS_TONES = {
+  PENDING: "border-amber-200 bg-amber-50 text-amber-800",
+  CONFIRMED: "border-sky-200 bg-sky-50 text-sky-800",
+  READY_FOR_VISIT: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  COMPLETED: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  CANCELLED: "border-slate-200 bg-slate-100 text-slate-700",
+  EXPIRED: "border-rose-200 bg-rose-50 text-rose-700",
+};
 
 export function CustomerAccountView({ section = "overview" }) {
   const { shop, account, url, money } = useStore();
@@ -38,9 +59,118 @@ export function CustomerAccountView({ section = "overview" }) {
   const [returnReason, setReturnReason] = useState("Damaged or defective item");
   const [returnNotes, setReturnNotes] = useState("");
   const [notifications, setNotifications] = useState(null);
+  const [reservationsData, setReservationsData] = useState(null);
+  const [reservationsRefreshing, setReservationsRefreshing] = useState(false);
+  const [reservationsLastUpdated, setReservationsLastUpdated] = useState(null);
+  const reservationsInFlightRef = useRef(false);
+  const reservationsMountedRef = useRef(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    reservationsMountedRef.current = true;
+    return () => {
+      reservationsMountedRef.current = false;
+    };
+  }, []);
+
+  const fetchReservations = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!account.signedIn || reservationsInFlightRef.current) return;
+      reservationsInFlightRef.current = true;
+      if (silent) {
+        setReservationsRefreshing(true);
+      } else {
+        setBusy(true);
+        setError("");
+      }
+      try {
+        const res = await fetch(`/api/v1/public/shop/${shop.slug}/reservations`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (!silent && reservationsMountedRef.current) {
+            setError("Unable to refresh reservations right now. Please try again.");
+          }
+          return;
+        }
+        const json = await res.json().catch(() => null);
+        if (json?.success && reservationsMountedRef.current) {
+          setReservationsData(json.data);
+          setReservationsLastUpdated(new Date());
+        }
+      } catch {
+        // Handle network errors gracefully; background polling will retry on next tick
+        if (!silent && reservationsMountedRef.current) {
+          setError("Network error while loading reservations. Please try again.");
+        }
+      } finally {
+        reservationsInFlightRef.current = false;
+        if (reservationsMountedRef.current) {
+          if (silent) setReservationsRefreshing(false);
+          else setBusy(false);
+        }
+      }
+    },
+    [account.signedIn, shop.slug]
+  );
+
+  const hasActiveReservations = useMemo(
+    () =>
+      Boolean(
+        reservationsData?.reservations?.some((r) =>
+          ACTIVE_RESERVATION_STATUSES.includes(r.status)
+        )
+      ),
+    [reservationsData?.reservations]
+  );
+
+  useEffect(() => {
+    if (section !== "reservations" || !account.signedIn || !hasActiveReservations) {
+      return;
+    }
+
+    let timerId = null;
+
+    const stopPolling = () => {
+      if (timerId !== null) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+    };
+
+    const startPolling = () => {
+      stopPolling();
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      timerId = setInterval(() => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          stopPolling();
+          return;
+        }
+        fetchReservations({ silent: true });
+      }, RESERVATION_POLL_INTERVAL_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        stopPolling();
+      } else {
+        fetchReservations({ silent: true });
+        startPolling();
+      }
+    };
+
+    startPolling();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      stopPolling();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [section, account.signedIn, hasActiveReservations, fetchReservations]);
 
   useEffect(() => {
     if (!account.signedIn) {
@@ -101,9 +231,11 @@ export function CustomerAccountView({ section = "overview" }) {
           if (data?.ok) setNotifications(data.notifications || []);
         })
         .finally(() => setBusy(false));
+    } else if (section === "reservations") {
+      fetchReservations({ silent: false });
     }
     return () => window.removeEventListener("pageshow", handlePageShow);
-  }, [account.signedIn, section, shop.slug, router, url]);
+  }, [account.signedIn, section, shop.slug, router, url, fetchReservations]);
 
   async function submitReturn(e) {
     e.preventDefault();
@@ -270,6 +402,32 @@ export function CustomerAccountView({ section = "overview" }) {
     setNotifications((prev) =>
       (prev || []).map((n) => (n.id === id ? { ...n, isRead: true } : n))
     );
+  }
+
+  async function cancelReservation(id) {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/v1/public/shop/${encodeURIComponent(shop.slug)}/reservations/${encodeURIComponent(id)}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: "Cancelled by customer" }),
+        }
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || "Unable to cancel reservation.");
+      }
+      setMessage("Reservation cancelled and branch stock released.");
+      await fetchReservations({ silent: true });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function saveProfile(e) {
@@ -476,6 +634,16 @@ export function CustomerAccountView({ section = "overview" }) {
           My Orders ({account.orders?.length || 0})
         </Link>
         <Link
+          href={url("/account/reservations")}
+          className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
+            section === "reservations"
+              ? "bg-[var(--brand)] text-white shadow-card"
+              : "border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--tint)]"
+          }`}
+        >
+          Store Reservations
+        </Link>
+        <Link
           href={url("/account/addresses")}
           className={`rounded-[var(--radius-control)] px-3.5 py-2 text-xs font-semibold transition ${
             section === "addresses"
@@ -634,6 +802,136 @@ export function CustomerAccountView({ section = "overview" }) {
                   )}
                 </article>
               ))
+            )}
+          </div>
+        ) : section === "reservations" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-[var(--ink)]">
+                  My Store Pickup Reservations
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--body)]">
+                  In-store pickup only — visit the selected physical branch with your Reservation ID &amp; OTP to complete payment and collect.
+                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--body)]">
+                  {reservationsLastUpdated && (
+                    <span>
+                      Last updated:{" "}
+                      <strong>{reservationsLastUpdated.toLocaleTimeString("en-IN")}</strong>
+                    </span>
+                  )}
+                  {hasActiveReservations && (
+                    <span>Auto-refreshing every 15s while visible</span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={reservationsRefreshing || busy}
+                onClick={() => fetchReservations({ silent: true })}
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--tint)] disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`size-3.5 ${reservationsRefreshing ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{reservationsRefreshing ? "Refreshing..." : "Refresh"}</span>
+              </button>
+            </div>
+            {message && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">{message}</p>}
+            {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
+            {busy && !reservationsData ? (
+              <p className="text-sm text-[var(--body)]">Loading reservations...</p>
+            ) : !reservationsData?.reservations?.length ? (
+              <p className="text-sm text-[var(--body)]">
+                You have no store pickup reservations yet.{" "}
+                <Link href={url()} className="text-[var(--brand)] underline">
+                  Browse products
+                </Link>
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {reservationsData.reservations.map((r) => {
+                  const isActive = ACTIVE_RESERVATION_STATUSES.includes(r.status);
+                  const canCancel = isActive && reservationsData?.settings?.allowCustomerCancellation !== false;
+                  const statusLabel = RESERVATION_STATUS_LABELS[r.status] || r.status;
+                  const statusTone =
+                    RESERVATION_STATUS_TONES[r.status] ||
+                    "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]";
+                  return (
+                    <article
+                      key={r.id}
+                      className="rounded-xl border border-[var(--line)] bg-[var(--wash)] p-4 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <p className="font-mono text-sm font-bold text-[var(--ink)]">
+                            {r.reservationCode}
+                          </p>
+                          <p className="text-xs text-[var(--body)]">
+                            Branch: <strong className="text-[var(--ink)]">{r.branchName}</strong>
+                            {r.branchAddress ? ` — ${r.branchAddress}` : ""}
+                          </p>
+                        </div>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusTone}`}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <div className="flex flex-col sm:flex-row gap-3 items-start">
+                        {isActive && r.qrPayload ? (
+                          <PickupQrCode
+                            value={r.qrPayload}
+                            label={`Pickup QR code for ${r.reservationCode}`}
+                            className="h-24 w-24"
+                          />
+                        ) : null}
+                        <div className="text-xs text-[var(--body)] space-y-1 flex-1">
+                          {r.items?.map((item, idx) => (
+                            <div key={idx}>
+                              {item.productName} × {item.quantity}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[var(--body)]">
+                          {isActive && r.otp ? (
+                            <span>
+                              Pickup OTP: <strong className="font-mono text-[var(--ink)]">{r.otp}</strong>
+                            </span>
+                          ) : null}
+                          {r.expiresAt ? (
+                            <span>
+                              Expires: <strong>{new Date(r.expiresAt).toLocaleString("en-IN")}</strong>
+                            </span>
+                          ) : null}
+                          {r.updatedAt ? (
+                            <span>
+                              Updated: <strong>{new Date(r.updatedAt).toLocaleString("en-IN")}</strong>
+                            </span>
+                          ) : null}
+                          <span>
+                            Est. Total: <strong className="text-[var(--ink)]">{money(r.totalEstimatedAmount)}</strong>
+                          </span>
+                        </div>
+                        {canCancel ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => cancelReservation(r.id)}
+                            className="rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                          >
+                            Cancel Reservation
+                          </button>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             )}
           </div>
         ) : section === "orders" ? (

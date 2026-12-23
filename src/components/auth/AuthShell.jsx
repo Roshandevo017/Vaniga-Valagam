@@ -141,8 +141,16 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
         </aside>
 
         {/* Right: Warm Porcelain Centered Form Workspace */}
-        <section className="flex flex-col justify-between bg-porcelain px-5 py-8 sm:px-10 sm:py-10">
-          <div className="hidden items-center justify-end gap-3 lg:flex">
+        <section className="vv-mesh-sage relative flex flex-col justify-between overflow-hidden px-5 py-8 sm:px-10 sm:py-10">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 -right-20 h-72 w-72 rounded-full bg-[#236B50]/12 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-[#CBE88B]/20 blur-3xl"
+          />
+          <div className="relative z-10 hidden items-center justify-end gap-3 lg:flex">
             <HeaderPreferences compact />
           </div>
 
@@ -150,7 +158,7 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: EASE.entrance }}
-            className={`mx-auto my-auto w-full py-4 ${
+            className={`relative z-10 mx-auto my-auto w-full py-4 ${
               wide ? "max-w-[540px]" : "max-w-[420px]"
             }`}
           >
@@ -177,7 +185,7 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
               </div>
             ) : null}
 
-            <div className="rounded-[20px] border border-border bg-surface p-6 shadow-elevated sm:p-8">
+            <div className="vv-glass-light overflow-hidden rounded-[24px] border border-white/75 bg-white/72 p-6 shadow-[0_24px_56px_-18px_rgba(12,41,34,0.18),inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-xl sm:p-8">
               {children}
             </div>
 
@@ -186,7 +194,7 @@ export function AuthShell({ title, subtitle, children, wide = false, error, badg
             ) : null}
           </motion.div>
 
-          <footer className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/80 pt-4 text-xs text-ink-muted">
+          <footer className="relative z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/80 pt-4 text-xs text-ink-muted">
             <div className="flex flex-wrap items-center gap-4">
               <Link href="/" className="hover:text-primary">{t("landing.nav.home")}</Link>
               <Link href="/privacy-policy" className="hover:text-primary">{t("landing.public.privacy")}</Link>

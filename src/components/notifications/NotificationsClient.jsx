@@ -1,13 +1,21 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
-import StoreNotificationsTab from "@/components/shop/StoreNotificationsTab";
-import MessagingEngineTab from "@/components/notifications/MessagingEngineTab";
+
+const StoreNotificationsTab = dynamic(
+  () => import("@/components/shop/StoreNotificationsTab"),
+  { loading: () => <TableSkeleton rows={4} /> }
+);
+const MessagingEngineTab = dynamic(
+  () => import("@/components/notifications/MessagingEngineTab"),
+  { loading: () => <TableSkeleton rows={5} /> }
+);
 
 const TYPE_LABELS = {
   LOW_STOCK: { label: "Low Stock", cls: "bg-danger-50 text-danger" },

@@ -331,11 +331,11 @@ export function OffersLoyaltyClient() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 rounded-xl border border-border-strong bg-white p-1">
+        <div className="flex w-full max-w-full items-center gap-2 overflow-x-auto rounded-xl border border-border-strong bg-white p-1 lg:w-auto">
           <button aria-pressed={activeTab === "OFFERS"}
             type="button"
             onClick={() => setActiveTab("OFFERS")}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "OFFERS"
                 ? "bg-brand-600 text-white"
                 : "text-ink-muted hover:bg-surface-subtle"
@@ -346,7 +346,7 @@ export function OffersLoyaltyClient() {
           <button aria-pressed={activeTab === "LOYALTY"}
             type="button"
             onClick={() => setActiveTab("LOYALTY")}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "LOYALTY"
                 ? "bg-brand-600 text-white"
                 : "text-ink-muted hover:bg-surface-subtle"
@@ -357,7 +357,7 @@ export function OffersLoyaltyClient() {
           <button aria-pressed={activeTab === "STORE_OFFERS"}
             type="button"
             onClick={() => setActiveTab("STORE_OFFERS")}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "STORE_OFFERS"
                 ? "bg-brand-600 text-white"
                 : "text-ink-muted hover:bg-surface-subtle"
@@ -368,7 +368,7 @@ export function OffersLoyaltyClient() {
           <button aria-pressed={activeTab === "STORE_COUPONS"}
             type="button"
             onClick={() => setActiveTab("STORE_COUPONS")}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "STORE_COUPONS"
                 ? "bg-brand-600 text-white"
                 : "text-ink-muted hover:bg-surface-subtle"
@@ -379,7 +379,7 @@ export function OffersLoyaltyClient() {
           <button aria-pressed={activeTab === "REWARDS_HUB"}
             type="button"
             onClick={() => setActiveTab("REWARDS_HUB")}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold transition ${
               activeTab === "REWARDS_HUB"
                 ? "bg-brand-600 text-white"
                 : "text-ink-muted hover:bg-surface-subtle"
@@ -393,7 +393,7 @@ export function OffersLoyaltyClient() {
           <button
             type="button"
             onClick={openCreateOffer}
-            className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+            className="w-full rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 sm:w-auto"
           >
             + {ui("operations.newOffer")}
           </button>
@@ -414,12 +414,12 @@ export function OffersLoyaltyClient() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search offers by title or code..."
-              className="min-w-[220px] flex-1 rounded-xl border border-border-strong px-3 py-2 text-sm"
+              className="min-w-0 flex-1 rounded-xl border border-border-strong px-3 py-2 text-sm sm:min-w-[220px]"
             />
             <select aria-label={ui("operations.allStatuses")}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-border-strong px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-border-strong px-3 py-2 text-sm sm:w-auto"
             >
               <option value="ALL">{ui("operations.allStatuses")}</option>
               <option value="ACTIVE">Active Now</option>

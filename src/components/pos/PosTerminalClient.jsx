@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -7,7 +8,11 @@ import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { CardSkeleton, InlineLoadingBar, Spinner } from "@/components/ui/LoadingState";
-import { PosGstInvoiceView } from "@/components/pos/PosGstInvoiceView";
+
+const PosGstInvoiceView = dynamic(
+  () => import("@/components/pos/PosGstInvoiceView").then((m) => m.PosGstInvoiceView),
+  { loading: () => null }
+);
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 import { calculateServerBilling } from "@/lib/billing/billingService";
 import { round2 } from "@/lib/gst/gst-rounding";
@@ -18,12 +23,14 @@ import {
   Minus,
   Package,
   Plus,
+  QrCode,
   Search,
   ShoppingCart,
   Smartphone,
   Trash2,
   Wallet,
 } from "lucide-react";
+import { PosReservationVerifyModal } from "@/components/pos/PosReservationVerifyModal";
 
 const INDIAN_STATES = [
   "Andhra Pradesh",
@@ -75,6 +82,7 @@ export function PosTerminalClient() {
   const { formatDecimal, t: ui, translateStatus: localStatus } = useTranslation();
   const { session: authSession } = useAuth();
   const [activeTab, setActiveTab] = useState("pos"); // "pos" | "sales"
+  const [verifyResvOpen, setVerifyResvOpen] = useState(false);
 
   const [branches, setBranches] = useState([]);
   const [business, setBusiness] = useState(null);
@@ -746,24 +754,35 @@ export function PosTerminalClient() {
           </button>
         </div>
 
-        <select
-          aria-label={ui("dashboard.branchFilter")}
-          value={selectedBranchId}
-          onChange={(e) => {
-            setError("");
-            setFeedback("");
-            setSelectedBranchId(e.target.value);
-          }}
-          className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink shadow-xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
-        >
-          {branches.map((b) => (
-            <option key={b.id} value={b.id}>
-              {ui("dashboard.branchFilter")}: {b.code} · {b.name}
-              {b.state ? ` (${b.state})` : ""}
-              {b.gstRegistration?.gstin ? ` · ${b.gstRegistration.gstin}` : ""}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setVerifyResvOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-brand-600/30 bg-brand-50/70 px-3.5 py-2.5 text-xs font-semibold text-brand-700 shadow-xs transition hover:bg-brand-100/80"
+          >
+            <QrCode className="size-4" aria-hidden="true" />
+            Verify Reservation
+          </button>
+
+          <select
+            aria-label={ui("dashboard.branchFilter")}
+            value={selectedBranchId}
+            onChange={(e) => {
+              setError("");
+              setFeedback("");
+              setSelectedBranchId(e.target.value);
+            }}
+            className="rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm font-semibold text-ink shadow-xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+          >
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {ui("dashboard.branchFilter")}: {b.code} · {b.name}
+                {b.state ? ` (${b.state})` : ""}
+                {b.gstRegistration?.gstin ? ` · ${b.gstRegistration.gstin}` : ""}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {activeTab === "pos" ? (
@@ -846,6 +865,10 @@ export function PosTerminalClient() {
                             <img
                               src={p.imageUrl}
                               alt=""
+                              width={48}
+                              height={48}
+                              loading="lazy"
+                              decoding="async"
                               className="size-full object-cover"
                             />
                           ) : (
@@ -1507,11 +1530,13 @@ export function PosTerminalClient() {
       )}
 
       {/* Receipt / GST Tax Invoice Modal */}
-      <PosGstInvoiceView
-        detail={receiptDetail}
-        business={business}
-        onClose={() => setReceiptDetail(null)}
-      />
+      {receiptDetail ? (
+        <PosGstInvoiceView
+          detail={receiptDetail}
+          business={business}
+          onClose={() => setReceiptDetail(null)}
+        />
+      ) : null}
 
       {/* Return Modal */}
       {returnDetail ? (
@@ -1584,6 +1609,13 @@ export function PosTerminalClient() {
           </form>
         </ModalDialog>
       ) : null}
+      <PosReservationVerifyModal
+        open={verifyResvOpen}
+        onClose={() => setVerifyResvOpen(false)}
+        onSaleCompleted={() => {
+          loadPosData?.("", "ALL");
+        }}
+      />
     </div>
   );
 }

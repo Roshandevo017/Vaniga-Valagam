@@ -437,7 +437,16 @@ export async function createStoreReservation({
   customerAuthUserId = null,
   notes = "",
   actorUserId = null,
+  requireAuth = true,
 }) {
+  if (requireAuth && !isValidUuid(customerAuthUserId)) {
+    return {
+      ok: false,
+      status: 401,
+      code: "UNAUTHORIZED",
+      message: "Customer authentication is required to create a reservation.",
+    };
+  }
   if (!isValidUuid(businessId) || !isValidUuid(branchId)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid business and branch are required." };
   }
@@ -696,7 +705,7 @@ export async function cancelStoreReservation({
     if (!settings.allowCustomerCancellation) {
       return { ok: false, status: 403, code: "CANCELLATION_DISABLED", message: "Customer cancellation is disabled by this store." };
     }
-    if (customerAuthUserId && reservation.customerAuthUserId && reservation.customerAuthUserId !== customerAuthUserId) {
+    if (!customerAuthUserId || !reservation.customerAuthUserId || reservation.customerAuthUserId !== customerAuthUserId) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "You can only cancel your own reservation." };
     }
   }
@@ -749,16 +758,66 @@ export async function transitionStoreReservation(session, reservationId, targetS
   return { ok: true, reservation: updated };
 }
 
-export async function verifyReservationByCodeOrOtp(businessId, { codeOrQr, otp = null }) {
+export function sanitizeReservationForPos(reservation) {
+  if (!reservation) return null;
+  return {
+    id: reservation.id,
+    reservationCode: reservation.reservationCode,
+    status: reservation.status,
+    businessId: reservation.businessId,
+    branchId: reservation.branchId,
+    branchName: reservation.branchName,
+    branchAddress: reservation.branchAddress,
+    branchPhone: reservation.branchPhone,
+    customerName: reservation.customerName,
+    items: Array.isArray(reservation.items) ? reservation.items : [],
+    totalEstimatedAmount: Number(reservation.totalEstimatedAmount || 0),
+    expiresAt: reservation.expiresAt || null,
+    completedSaleId: reservation.completedSaleId || null,
+    completedSaleNumber: reservation.completedSaleNumber || null,
+    notes: reservation.notes || "",
+    createdAt: reservation.createdAt,
+    updatedAt: reservation.updatedAt,
+  };
+}
+
+export function canAccessBranchForPickup(session, reservationBranchId) {
+  if (!session) return false;
+  const perms = getPickupPermissionsForSession(session);
+  if (perms.isOwnerOrAdmin) return true;
+  const activeBranchId = session.branch?.id || session.user?.branchId || null;
+  return Boolean(activeBranchId && reservationBranchId && activeBranchId === reservationBranchId);
+}
+
+export async function verifyReservationByCodeOrOtp(businessId, { codeOrQr, otp = null, session = null }) {
   await releaseExpiredReservations(businessId);
   const raw = String(codeOrQr || "").trim();
   let code = raw.toUpperCase();
-  let parsedOtp = otp ? String(otp).trim() : null;
+  let parsedOtp = otp !== null && otp !== undefined && String(otp).trim() !== ""
+    ? String(otp).trim()
+    : null;
 
   if (raw.toUpperCase().startsWith("VV-PICKUP:")) {
     const parts = raw.split(":");
     code = String(parts[1] || "").trim().toUpperCase();
-    parsedOtp = String(parts[2] || "").trim();
+    parsedOtp = parts[2] ? String(parts[2]).trim() : null;
+  }
+
+  if (!code) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Enter a Reservation ID or scan a valid reservation QR code.",
+    };
+  }
+  if (!parsedOtp) {
+    return {
+      ok: false,
+      status: 422,
+      code: "OTP_REQUIRED",
+      message: "A valid 6-digit Pickup OTP or complete reservation QR code is required.",
+    };
   }
 
   const list = await listReservations({ businessId });
@@ -766,13 +825,21 @@ export async function verifyReservationByCodeOrOtp(businessId, { codeOrQr, otp =
   if (!match) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "Reservation ID not found." };
   }
+  if (session && !canAccessBranchForPickup(session, match.branchId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BRANCH_FORBIDDEN",
+      message: `This reservation belongs to ${match.branchName || "another branch"}. Switch to the assigned branch to verify it.`,
+    };
+  }
   if (!ACTIVE_RESERVATION_STATUSES.includes(match.status)) {
     return { ok: false, status: 409, code: "INACTIVE", message: `Reservation is ${match.status}.` };
   }
-  if (parsedOtp && match.otp !== parsedOtp) {
+  if (String(match.otp) !== String(parsedOtp)) {
     return { ok: false, status: 403, code: "INVALID_OTP", message: "Invalid pickup OTP." };
   }
-  return { ok: true, reservation: match };
+  return { ok: true, reservation: sanitizeReservationForPos(match) };
 }
 
 /**
@@ -782,15 +849,25 @@ export async function verifyReservationByCodeOrOtp(businessId, { codeOrQr, otp =
  */
 export async function convertReservationToPosSale(session, { reservationId, otp, items = null, paymentMethod = "CASH", amountPaid = null, referenceNumber = null }) {
   const businessId = session.business?.id;
+  await releaseExpiredReservations(businessId);
   const reservation = await getReservationById(reservationId);
   if (!reservation || reservation.businessId !== businessId) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "Reservation not found." };
   }
+  if (!canAccessBranchForPickup(session, reservation.branchId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BRANCH_FORBIDDEN",
+      message: `This reservation belongs to ${reservation.branchName || "another branch"}. Only authorized staff at that branch or Owner/Admin can complete it.`,
+    };
+  }
   if (!ACTIVE_RESERVATION_STATUSES.includes(reservation.status)) {
     return { ok: false, status: 409, code: "INACTIVE", message: `Reservation is ${reservation.status}.` };
   }
-  if (otp && String(otp).trim() !== String(reservation.otp)) {
-    return { ok: false, status: 403, code: "INVALID_OTP", message: "Pickup OTP does not match." };
+  const cleanOtp = String(otp || "").trim();
+  if (!cleanOtp || cleanOtp !== String(reservation.otp)) {
+    return { ok: false, status: 403, code: "INVALID_OTP", message: "A valid pickup OTP is required and must match this reservation." };
   }
 
   // Determine purchase quantities (full or partial)
@@ -858,7 +935,7 @@ export async function convertReservationToPosSale(session, { reservationId, otp,
     `${reservation.reservationCode} completed via POS ${sale?.saleNumber || ""}`
   );
 
-  return { ok: true, reservation: updated, sale: saleRes.detail };
+  return { ok: true, reservation: sanitizeReservationForPos(updated), sale: saleRes.detail };
 }
 
 export async function getBusinessPickupOverview(businessId) {

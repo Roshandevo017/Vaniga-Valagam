@@ -2,6 +2,11 @@ import { notFound } from "next/navigation";
 import { getPublicShopBySlug } from "@/lib/shop/public-service";
 import { getCustomerServerSession } from "@/lib/auth/session";
 import { executeAdminGraphql as query } from "@/lib/firebase/dataconnectAdmin";
+import {
+  checkPickupEntitlement,
+  getBusinessPickupSettings,
+  getGlobalPickupPolicy,
+} from "@/lib/pickup/service";
 import Discovery from "./discovery/Discovery";
 
 async function shopper(businessId) {
@@ -72,7 +77,27 @@ export default async function StoreFrame({
     deliveryConfig,
   } = shop;
 
-  const account = await shopper(shop.businessId).catch(() => ({ unavailable: true }));
+  const [account, globalPickupPolicy, pickupSettings, pickupEntitlement] = await Promise.all([
+    shopper(shop.businessId).catch(() => ({ unavailable: true })),
+    getGlobalPickupPolicy().catch(() => ({ enabled: false })),
+    getBusinessPickupSettings(shop.businessId).catch(() => ({ enabled: false })),
+    checkPickupEntitlement(shop.businessId).catch(() => ({ allowed: false, planCode: "FREE" })),
+  ]);
+  const pickup = {
+    enabled: Boolean(globalPickupPolicy?.enabled && pickupSettings?.enabled && pickupEntitlement?.allowed),
+    globalEnabled: Boolean(globalPickupPolicy?.enabled),
+    businessEnabled: Boolean(pickupSettings?.enabled),
+    planAllowed: Boolean(pickupEntitlement?.allowed),
+    planCode: pickupEntitlement?.planCode || "FREE",
+    reservationDurationHours: pickupSettings?.reservationDurationHours || 24,
+    requireManualApproval: Boolean(pickupSettings?.requireManualApproval),
+    allowCustomerCancellation: Boolean(pickupSettings?.allowCustomerCancellation),
+    maxActivePerCustomer: pickupSettings?.maxActivePerCustomer || 3,
+    maxQuantityPerReservation: pickupSettings?.maxQuantityPerReservation || 10,
+    pickupInstructions:
+      pickupSettings?.pickupInstructions ||
+      "Please visit the selected physical branch with your Reservation ID and 6-digit OTP to complete payment and collect your items.",
+  };
   const initial = {
     q: String(params?.q || ""),
     category: String(params?.category || ""),
@@ -136,6 +161,15 @@ export default async function StoreFrame({
           status,
         })
       ),
+      branchAvailability: (branchAvailability || []).map(
+        ({ branchId, branchName, inStock, availableStock, status }) => ({
+          branchId,
+          branchName,
+          inStock,
+          availableStock,
+          status,
+        })
+      ),
     })
   );
 
@@ -164,6 +198,7 @@ export default async function StoreFrame({
         hasPublishedDesign,
         operations,
         deliveryConfig,
+        pickup,
       }}
       products={catalog}
       account={account}

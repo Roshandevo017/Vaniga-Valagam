@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -7,7 +8,15 @@ import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { Button } from "@/components/ui/Button";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { PhoneInput } from "@/components/common/PhoneInput";
-import StorePaymentsTab from "@/components/shop/StorePaymentsTab";
+
+const StorePaymentsTab = dynamic(
+  () => import("@/components/shop/StorePaymentsTab"),
+  {
+    loading: () => (
+      <div className="h-32 animate-pulse rounded-[var(--radius-xl)] border border-border bg-surface" />
+    ),
+  }
+);
 
 // Client-safe GSTIN validation (avoids importing gstService.js, which pulls in
 // firebase-admin / Node-only `net` module and breaks the browser build).
