@@ -14,6 +14,7 @@ import { getAdminAuth } from "@/lib/firebase/admin";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { calculateBillingSummary } from "@/lib/admin/billing";
 import { sanitizeCustomerPhone } from "@/lib/shop/customer-identity";
+import { normalizePlanFeatures } from "@/lib/subscription/service";
 
 export const BUSINESS_STATUSES = ["ACTIVE", "SUSPENDED", "BLOCKED", "ARCHIVED"];
 export const SUBSCRIPTION_STATUSES = [
@@ -1520,13 +1521,7 @@ export async function listPlatformPlans() {
   return plans
     .map((p) => ({
       ...p,
-      features: (() => {
-        try {
-          return JSON.parse(p.featuresJson || "[]");
-        } catch {
-          return [];
-        }
-      })(),
+      features: normalizePlanFeatures(p.featuresJson || "[]"),
     }))
     .sort((a, b) => Number(a.price) - Number(b.price));
 }
@@ -1559,12 +1554,7 @@ export async function createPlatformPlan(session, body) {
     return { ok: false, status: 409, code: "DUPLICATE_PLAN", message: `Plan code ${code} already exists.` };
   }
 
-  const features = Array.isArray(body?.features)
-    ? body.features
-    : String(body?.features || "")
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
+  const features = normalizePlanFeatures(body?.features);
 
   const res = await executeAdminGraphql(
     `mutation InsertPlan(
@@ -1617,10 +1607,8 @@ export async function updatePlatformPlan(session, planId, body) {
   const priceChanged = price !== Number(existing.price);
   const features =
     body?.features !== undefined
-      ? Array.isArray(body.features)
-        ? body.features
-        : String(body.features).split("\n").map((s) => s.trim()).filter(Boolean)
-      : JSON.parse(existing.featuresJson || "[]");
+      ? normalizePlanFeatures(body.features)
+      : normalizePlanFeatures(existing.featuresJson || "[]");
 
   await executeAdminGraphql(
     `mutation UpdatePlan(
@@ -1661,6 +1649,36 @@ export async function updatePlatformPlan(session, planId, body) {
   return { ok: true, plans: await listPlatformPlans() };
 }
 
+export async function archivePlatformPlan(session, planId, { isActive = false } = {}) {
+  if (!isValidUuid(planId)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid planId." };
+  }
+  const existingData = await executeAdminGraphql(
+    `query GetPlanForArchive($id: UUID!) { subscriptionPlan(id: $id) { id code name isActive } }`,
+    { id: planId }
+  );
+  const existing = existingData?.subscriptionPlan;
+  if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
+
+  const nextActive = Boolean(isActive);
+  await executeAdminGraphql(
+    `mutation SetPlanActive($id: UUID!, $isActive: Boolean!, $updatedAt: Timestamp!) {
+      subscriptionPlan_update(id: $id, data: { isActive: $isActive, updatedAt: $updatedAt })
+    }`,
+    { id: planId, isActive: nextActive, updatedAt: new Date().toISOString() }
+  );
+
+  await recordPlatformAudit({
+    actorUserId: session.user.id,
+    action: nextActive ? "PLAN_ACTIVATED" : "PLAN_ARCHIVED",
+    targetType: "PLAN",
+    targetId: planId,
+    summary: `${nextActive ? "Activated" : "Archived"} plan ${existing.name} (${existing.code})`,
+  });
+
+  return { ok: true, archived: !nextActive, plans: await listPlatformPlans() };
+}
+
 export async function deleteOrArchivePlatformPlan(session, planId) {
   if (!isValidUuid(planId)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid planId." };
@@ -1673,23 +1691,26 @@ export async function deleteOrArchivePlatformPlan(session, planId) {
   if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
 
   const refs = await executeAdminGraphql(
-    `query RefSubs($code: String!) { businessSubscriptions(where: { planCode: { eq: $code } }, limit: 1) { id } }`,
+    `query CheckPlanRefs($code: String!) {
+      businessSubscriptions(where: { planCode: { eq: $code } }, limit: 1) { id }
+      subscriptionPayments(where: { planCode: { eq: $code } }, limit: 1) { id }
+      platformPromotions(where: { targetPlanCode: { eq: $code } }, limit: 1) { id }
+    }`,
     { code: existing.code }
   );
-  if (refs?.businessSubscriptions?.length) {
-    // Archive safely instead of deleting referenced plan
-    await executeAdminGraphql(
-      `mutation ArchivePlan($id: UUID!, $updatedAt: Timestamp!) { subscriptionPlan_update(id: $id, data: { isActive: false, updatedAt: $updatedAt }) }`,
-      { id: planId, updatedAt: new Date().toISOString() }
-    );
-    await recordPlatformAudit({
-      actorUserId: session.user.id,
-      action: "PLAN_ARCHIVED",
-      targetType: "PLAN",
-      targetId: planId,
-      summary: `Archived referenced plan ${existing.name} (${existing.code})`,
-    });
-    return { ok: true, archived: true, plans: await listPlatformPlans() };
+
+  const blockers = [];
+  if (refs?.businessSubscriptions?.length) blockers.push("subscriptions");
+  if (refs?.subscriptionPayments?.length) blockers.push("payment history");
+  if (refs?.platformPromotions?.length) blockers.push("promotions");
+
+  if (blockers.length > 0) {
+    return {
+      ok: false,
+      status: 409,
+      code: "PLAN_IN_USE",
+      message: `Plan "${existing.name}" (${existing.code}) is referenced by existing ${blockers.join(", ")} and cannot be permanently deleted. Archive it instead to preserve historical records.`,
+    };
   }
 
   await executeAdminGraphql(`mutation DelPlan($id: UUID!) { subscriptionPlan_delete(id: $id) }`, { id: planId });
@@ -1700,7 +1721,7 @@ export async function deleteOrArchivePlatformPlan(session, planId) {
     targetId: planId,
     summary: `Deleted unused plan ${existing.name} (${existing.code})`,
   });
-  return { ok: true, archived: false, plans: await listPlatformPlans() };
+  return { ok: true, deleted: true, archived: false, plans: await listPlatformPlans() };
 }
 
 export async function listPlatformSubscriptionsAndBilling({

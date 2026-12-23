@@ -8,7 +8,7 @@ import { CardSkeleton, TableSkeleton } from "@/components/ui/LoadingState";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { AdminKpiCard, AdminPageFrame, AdminTableShell, formatDateTimeShort, formatMoney } from "@/components/admin/AdminSharedUi";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
-import { Edit3, Globe, HardDrive, Layers, Mail, Plus, RefreshCw, Save, Sliders } from "lucide-react";
+import { Archive, Edit3, Globe, HardDrive, Layers, Mail, Plus, RefreshCw, RotateCcw, Save, Sliders, Trash2 } from "lucide-react";
 
 export function AdminPlanBuilderClient() {
   const flash = useFlash();
@@ -17,6 +17,8 @@ export function AdminPlanBuilderClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null);
+  const [confirmAction, setConfirmAction] = useState(null); // { type: "ARCHIVE" | "ACTIVATE" | "DELETE", plan }
+  const [actionPlanId, setActionPlanId] = useState(null);
   const [form, setForm] = useState({ code: "", name: "", tagline: "", price: "0", annualPrice: "0", validityDays: "30", maxBranches: "1", maxEmployees: "5", maxCustomers: "500", features: "", isActive: true });
   const [saving, setSaving] = useState(false);
 
@@ -40,26 +42,35 @@ export function AdminPlanBuilderClient() {
   useEffect(() => { load(); }, [load]);
 
   const openEdit = (p) => {
-    let feats = "";
-    try { feats = Array.isArray(JSON.parse(p.featuresJson || "[]")) ? JSON.parse(p.featuresJson).join(", ") : ""; } catch { feats = ""; }
+    const featList = Array.isArray(p.features)
+      ? p.features
+      : (() => {
+          try {
+            const parsed = JSON.parse(p.featuresJson || "[]");
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return String(p.featuresJson || "").split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
+          }
+        })();
     setForm({
       code: p.code, name: p.name, tagline: p.tagline || "", price: String(p.price ?? 0),
       annualPrice: String(p.annualPrice ?? 0), validityDays: String(p.validityDays ?? 30),
       maxBranches: String(p.maxBranches ?? 1), maxEmployees: String(p.maxEmployees ?? 5),
-      maxCustomers: String(p.maxCustomers ?? 500), features: feats, isActive: Boolean(p.isActive),
+      maxCustomers: String(p.maxCustomers ?? 500), features: featList.join("\n"), isActive: Boolean(p.isActive),
     });
     setModal({ mode: "EDIT", id: p.id });
   };
 
   const savePlan = async (e) => {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
     try {
       const payload = {
         ...form,
         price: Number(form.price), annualPrice: Number(form.annualPrice), validityDays: Number(form.validityDays),
         maxBranches: Number(form.maxBranches), maxEmployees: Number(form.maxEmployees), maxCustomers: Number(form.maxCustomers),
-        features: form.features.split(",").map((s) => s.trim()).filter(Boolean),
+        features: String(form.features || "").split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean),
       };
       const isEdit = modal?.mode === "EDIT";
       const { res, json } = await fetchJsonWithTimeout(isEdit ? `/api/v1/admin/plans/${modal.id}` : "/api/v1/admin/plans", {
@@ -68,13 +79,50 @@ export function AdminPlanBuilderClient() {
         body: JSON.stringify(payload),
       });
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to save plan.");
+      if (Array.isArray(json.data?.plans)) setPlans(json.data.plans);
+      else load();
       flash.success(isEdit ? "Plan updated (existing subscriptions preserved)." : "Plan created.");
       setModal(null);
-      load();
     } catch (err) {
       flash.error(err.message || "Failed to save plan.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const runConfirmedAction = async () => {
+    if (!confirmAction || actionPlanId) return;
+    const { type, plan } = confirmAction;
+    setActionPlanId(plan.id);
+    try {
+      let res;
+      let json;
+      if (type === "DELETE") {
+        ({ res, json } = await fetchJsonWithTimeout(`/api/v1/admin/plans/${plan.id}`, { method: "DELETE" }));
+      } else {
+        ({ res, json } = await fetchJsonWithTimeout(`/api/v1/admin/plans/${plan.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: type }),
+        }));
+      }
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `Failed to ${type.toLowerCase()} plan.`);
+      }
+      if (Array.isArray(json.data?.plans)) setPlans(json.data.plans);
+      else await load();
+      setConfirmAction(null);
+      flash.success(
+        type === "DELETE"
+          ? `Plan "${plan.name}" permanently deleted.`
+          : type === "ARCHIVE"
+            ? `Plan "${plan.name}" archived. Existing subscribers are unaffected.`
+            : `Plan "${plan.name}" activated for new signups.`
+      );
+    } catch (err) {
+      flash.error(err.message || `Failed to ${type.toLowerCase()} plan.`);
+    } finally {
+      setActionPlanId(null);
     }
   };
 
@@ -94,18 +142,33 @@ export function AdminPlanBuilderClient() {
                     <h3 className="font-display text-base font-bold">{p.name}</h3>
                     <span className="font-mono text-[11px] text-ink-muted">{p.code}</span>
                   </div>
-                  <Badge tone={p.isActive ? "success" : "neutral"}>{p.isActive ? "ACTIVE" : "INACTIVE"}</Badge>
+                  <Badge tone={p.isActive ? "success" : "neutral"}>{p.isActive ? "ACTIVE" : "ARCHIVED"}</Badge>
                 </div>
                 <p className="mt-2 text-xs text-ink-muted">{p.tagline || "SaaS Subscription Plan"}</p>
-                <div className="mt-3 text-xl font-bold font-display text-primary">{formatMoney(p.price)}<span className="text-xs font-normal text-ink-muted"> / mo</span></div>
+                <div className="mt-3 text-xl font-bold font-display text-primary">{formatMoney(p.price)}<span className="text-xs font-normal text-ink-muted"> / {p.validityDays || 30}d</span></div>
                 <div className="text-[11px] text-ink-muted">Annual: {formatMoney(p.annualPrice)} / yr</div>
                 <ul className="mt-3 space-y-1 text-xs text-ink-muted">
                   <li>Branches: {p.maxBranches >= 999999 ? "Unlimited" : p.maxBranches}</li>
                   <li>Employees: {p.maxEmployees >= 999999 ? "Unlimited" : p.maxEmployees}</li>
                   <li>Customers: {p.maxCustomers >= 999999 ? "Unlimited" : p.maxCustomers}</li>
                 </ul>
+                {Array.isArray(p.features) && p.features.length > 0 ? (
+                  <ul className="mt-3 space-y-1 border-t border-border/60 pt-2 text-[11px] text-ink-muted">
+                    {p.features.map((f) => <li key={f}>&bull; {f}</li>)}
+                  </ul>
+                ) : null}
               </div>
-              <button type="button" onClick={() => openEdit(p)} className="mt-4 inline-flex w-full items-center justify-center gap-1 rounded-control border border-border py-1.5 text-xs font-semibold hover:border-primary"><Edit3 className="size-3.5" /> Edit Plan</button>
+              <div className="mt-4 space-y-2">
+                <button type="button" disabled={Boolean(actionPlanId)} onClick={() => openEdit(p)} className="inline-flex w-full items-center justify-center gap-1 rounded-control border border-border py-1.5 text-xs font-semibold hover:border-primary disabled:opacity-50"><Edit3 className="size-3.5" /> Edit Plan</button>
+                <div className="flex gap-2">
+                  {p.isActive ? (
+                    <button type="button" disabled={Boolean(actionPlanId)} onClick={() => setConfirmAction({ type: "ARCHIVE", plan: p })} className="inline-flex flex-1 items-center justify-center gap-1 rounded-control border border-border py-1.5 text-xs font-semibold text-ink-muted hover:border-warning hover:text-warning disabled:opacity-50"><Archive className="size-3.5" /> Archive</button>
+                  ) : (
+                    <button type="button" disabled={Boolean(actionPlanId)} onClick={() => setConfirmAction({ type: "ACTIVATE", plan: p })} className="inline-flex flex-1 items-center justify-center gap-1 rounded-control border border-border py-1.5 text-xs font-semibold text-success hover:border-success disabled:opacity-50"><RotateCcw className="size-3.5" /> Activate</button>
+                  )}
+                  <button type="button" disabled={Boolean(actionPlanId)} onClick={() => setConfirmAction({ type: "DELETE", plan: p })} className="inline-flex flex-1 items-center justify-center gap-1 rounded-control border border-danger-200 py-1.5 text-xs font-semibold text-danger hover:bg-danger-50 disabled:opacity-50"><Trash2 className="size-3.5" /> Delete</button>
+                </div>
+              </div>
             </div>
           ))}
         </div>
@@ -119,15 +182,62 @@ export function AdminPlanBuilderClient() {
             <input value={form.tagline} onChange={(e) => setForm((f) => ({ ...f, tagline: e.target.value }))} placeholder="Tagline / Description" className="sm:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2" />
             <input type="number" min="0" value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} placeholder="Monthly Price" className="rounded-control border border-border bg-porcelain px-3 py-2" />
             <input type="number" min="0" value={form.annualPrice} onChange={(e) => setForm((f) => ({ ...f, annualPrice: e.target.value }))} placeholder="Annual Price" className="rounded-control border border-border bg-porcelain px-3 py-2" />
+            <input type="number" min="1" value={form.validityDays} onChange={(e) => setForm((f) => ({ ...f, validityDays: e.target.value }))} placeholder="Validity Days" className="rounded-control border border-border bg-porcelain px-3 py-2" />
+            <input type="number" min="1" value={form.maxCustomers} onChange={(e) => setForm((f) => ({ ...f, maxCustomers: e.target.value }))} placeholder="Max Customers" className="rounded-control border border-border bg-porcelain px-3 py-2" />
             <input type="number" min="1" value={form.maxBranches} onChange={(e) => setForm((f) => ({ ...f, maxBranches: e.target.value }))} placeholder="Max Branches" className="rounded-control border border-border bg-porcelain px-3 py-2" />
             <input type="number" min="1" value={form.maxEmployees} onChange={(e) => setForm((f) => ({ ...f, maxEmployees: e.target.value }))} placeholder="Max Staff" className="rounded-control border border-border bg-porcelain px-3 py-2" />
-            <input value={form.features} onChange={(e) => setForm((f) => ({ ...f, features: e.target.value }))} placeholder="Features (comma-separated)" className="sm:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2" />
+            <textarea rows={3} value={form.features} onChange={(e) => setForm((f) => ({ ...f, features: e.target.value }))} placeholder="Features (one per line or comma-separated)" className="sm:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2" />
+            <label className="sm:col-span-2 flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={String(form.features || "").split(/[\r\n,]+/).map((f) => f.trim().toUpperCase()).includes("ONLINE_SHOP")}
+                onChange={(e) => {
+                  const list = String(form.features || "").split(/[\r\n,]+/).map((f) => f.trim()).filter(Boolean).filter((f) => f.toUpperCase() !== "ONLINE_SHOP");
+                  if (e.target.checked) list.push("ONLINE_SHOP");
+                  setForm((f) => ({ ...f, features: list.join("\n") }));
+                }}
+              />
+              Enable Public Online Shop (ONLINE_SHOP)
+            </label>
             <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> Active for new signups</label>
             <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setModal(null)} className="rounded-control border border-border px-4 py-2 font-semibold">Cancel</button>
               <button type="submit" disabled={saving} className="rounded-control bg-primary px-4 py-2 font-semibold text-on-primary">{saving ? "Saving..." : "Save"}</button>
             </div>
           </form>
+        </ModalDialog>
+      ) : null}
+      {confirmAction ? (
+        <ModalDialog label={confirmAction.type === "DELETE" ? "Delete Plan" : confirmAction.type === "ARCHIVE" ? "Archive Plan" : "Activate Plan"} onDismiss={() => !actionPlanId && setConfirmAction(null)} className="m-auto w-full max-w-md rounded-card border border-border bg-surface p-6 text-ink shadow-xl backdrop:bg-black/50">
+          <h2 className="font-display text-base font-bold">
+            {confirmAction.type === "DELETE" ? "Permanently Delete Plan?" : confirmAction.type === "ARCHIVE" ? "Archive Subscription Plan?" : "Activate Subscription Plan?"}
+          </h2>
+          <p className="mt-2 text-xs text-ink-muted">
+            {confirmAction.type === "DELETE"
+              ? `This will permanently delete "${confirmAction.plan.name}" (${confirmAction.plan.code}). Deletion is only allowed if no subscriptions, payment records, or promotions reference this plan. This action cannot be undone.`
+              : confirmAction.type === "ARCHIVE"
+                ? `Archiving "${confirmAction.plan.name}" (${confirmAction.plan.code}) hides it from new signups and upgrades while preserving all existing subscriptions and payment history.`
+                : `Activating "${confirmAction.plan.name}" (${confirmAction.plan.code}) makes it available again for new signups and upgrades.`}
+          </p>
+          <div className="mt-5 flex justify-end gap-2 text-xs">
+            <button type="button" disabled={Boolean(actionPlanId)} onClick={() => setConfirmAction(null)} className="rounded-control border border-border px-4 py-2 font-semibold">Cancel</button>
+            <button
+              type="button"
+              disabled={Boolean(actionPlanId)}
+              onClick={runConfirmedAction}
+              className={`rounded-control px-4 py-2 font-semibold text-white disabled:opacity-50 ${
+                confirmAction.type === "DELETE" ? "bg-danger hover:bg-danger/90" : "bg-primary hover:bg-primary/90"
+              }`}
+            >
+              {actionPlanId
+                ? "Processing..."
+                : confirmAction.type === "DELETE"
+                  ? "Confirm Permanent Delete"
+                  : confirmAction.type === "ARCHIVE"
+                    ? "Confirm Archive"
+                    : "Confirm Activate"}
+            </button>
+          </div>
         </ModalDialog>
       ) : null}
     </AdminPageFrame>
@@ -169,7 +279,10 @@ export function AdminFeaturesClient() {
 
   if (loading && !data) return <AdminPageFrame><TableSkeleton rows={6} columns={5} /></AdminPageFrame>;
   if (error && !data) return <ErrorState title="Features Load Failed" message={error} onRetry={load} />;
-  const planCodes = ["FREE", "BASIC", "PREMIUM", "GOLD"];
+  const planCodes =
+    Array.isArray(data?.plans) && data.plans.length > 0
+      ? data.plans.map((p) => String(p.code).toUpperCase())
+      : ["FREE", "BASIC", "PREMIUM", "GOLD"];
 
   return (
     <AdminPageFrame>

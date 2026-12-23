@@ -529,17 +529,24 @@ export function SubscriptionClient() {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-bold text-ink">{formatPlanName(plan.code, plan.name)}</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-lg font-bold text-ink">{formatPlanName(plan.code, plan.name)}</h3>
+                        <span className="font-mono text-[11px] text-ink-muted">{plan.code}</span>
+                      </div>
                       {isCurrent ? (
                         <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                           {ui("navigation.workspace.current")}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-semibold text-success">
+                          {plan.isActive === false ? "ARCHIVED" : "ACTIVE"}
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-xs text-ink-muted">{plan.tagline}</p>
                     <div className="mt-4 text-2xl font-extrabold text-ink">
-                      ₹{price}
+                      {plan.currency && plan.currency !== "INR" ? `${plan.currency} ` : "₹"}{price}
                       <span className="text-xs font-medium text-ink-muted">
                         {" "}
                         / {billingCycle === "ANNUAL" ? "year" : `${plan.validityDays || 30} days`}

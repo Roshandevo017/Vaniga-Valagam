@@ -314,16 +314,36 @@ const M_INSERT_AUDIT = `
   }
 `;
 
-function normalizeDbPlans(rawPlans = []) {
-  return rawPlans
-    .filter((p) => p.isActive !== false)
-    .map((p) => {
-      let features = [];
+export function normalizePlanFeatures(input) {
+  if (Array.isArray(input)) {
+    return input.map((s) => String(s ?? "").trim()).filter(Boolean);
+  }
+  if (typeof input === "string") {
+    const trimmed = input.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
       try {
-        features = JSON.parse(p.featuresJson || "[]");
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed.map((s) => String(s ?? "").trim()).filter(Boolean);
+        }
       } catch {
-        features = [];
+        // fall through to delimiter split
       }
+    }
+    return trimmed
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function normalizeDbPlans(rawPlans = [], { includeInactive = false } = {}) {
+  return rawPlans
+    .filter((p) => includeInactive || p.isActive !== false)
+    .map((p) => {
+      const features = normalizePlanFeatures(p.featuresJson || "[]");
       const monthly = Number(p.price ?? 0);
       const annual = Number(p.annualPrice ?? monthly);
       const maxBranches = Number(p.maxBranches ?? 1);
@@ -336,12 +356,15 @@ function normalizeDbPlans(rawPlans = []) {
         tagline: p.tagline || "",
         monthlyPrice: monthly,
         annualPrice: annual,
+        currency: "INR",
         validityDays: Number(p.validityDays ?? 30),
         maxBranches,
         maxUsers,
+        maxEmployees: maxUsers,
         maxCustomers,
+        isActive: p.isActive !== false,
         limits: `${maxBranches >= 999999 ? "Unlimited" : maxBranches} Branches · ${maxUsers >= 999999 ? "Unlimited" : maxUsers} Users · ${maxCustomers >= 999999 ? "Unlimited" : maxCustomers} Customers`,
-        features: Array.isArray(features) ? features : [],
+        features,
       };
     })
     .sort((a, b) => a.monthlyPrice - b.monthlyPrice);
@@ -363,10 +386,13 @@ export function getConfiguredPlans() {
       tagline: tier.tagline || "",
       monthlyPrice: Number(tier.monthlyPrice ?? 0),
       annualPrice: Number(tier.annualPrice ?? 0),
+      currency: "INR",
       validityDays: 30,
       maxBranches: quota.maxBranches,
       maxUsers: quota.maxUsers,
+      maxEmployees: quota.maxUsers,
       maxCustomers: 500,
+      isActive: true,
       defaultStatus: quota.status,
       limits: tier.limits || `${quota.maxBranches} Branches · ${quota.maxUsers} Users`,
       features: baseFeatures,
@@ -374,20 +400,16 @@ export function getConfiguredPlans() {
   });
 }
 
-function mergePlansWithDefaults(rawDbPlans = []) {
-  const defaults = getConfiguredPlans();
-  if (rawDbPlans.length > 0) {
-    const normalizedDb = normalizeDbPlans(rawDbPlans);
-    const dbCodes = new Set(normalizedDb.map((p) => p.code));
-    const missingDefaults = defaults.filter((d) => !dbCodes.has(d.code));
-    return [...normalizedDb, ...missingDefaults].sort((a, b) => a.monthlyPrice - b.monthlyPrice);
+function mergePlansWithDefaults(rawDbPlans = [], { includeInactive = false } = {}) {
+  if (Array.isArray(rawDbPlans) && rawDbPlans.length > 0) {
+    return normalizeDbPlans(rawDbPlans, { includeInactive });
   }
-  return defaults;
+  return getConfiguredPlans();
 }
 
-export async function getConfiguredPlansFromDb() {
+export async function getConfiguredPlansFromDb({ includeInactive = false } = {}) {
   const data = await executeAdminGraphql(Q_LIST_SUBSCRIPTION_PLANS, {});
-  return mergePlansWithDefaults(data?.subscriptionPlans || []);
+  return mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive });
 }
 
 export function isMockPaymentsEnabled() {
@@ -500,10 +522,10 @@ export async function getActiveSubscriptionForBusiness(businessId) {
     subs.find((s) => s.effectiveStatus === "ACTIVE" || s.effectiveStatus === "TRIAL") || null;
   const latestSub = activeSub || subs[0] || null;
 
-  const plans = mergePlansWithDefaults(data?.subscriptionPlans || []);
+  const allPlans = mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: true });
   const planCode = activeSub?.planCode || latestSub?.planCode || null;
   const planDef = planCode
-    ? plans.find((p) => p.code === String(planCode).toUpperCase()) || null
+    ? allPlans.find((p) => p.code === String(planCode).toUpperCase()) || null
     : null;
 
   if (!latestSub) {
@@ -563,10 +585,11 @@ export async function getSubscriptionOverviewForBusiness(businessId) {
     history[0] ||
     null;
 
-  const plans = mergePlansWithDefaults(data?.subscriptionPlans || []);
+  const plans = mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: false });
+  const allPlans = mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: true });
 
   const currentPlanDef = currentSubscription
-    ? plans.find((p) => p.code === String(currentSubscription.planCode).toUpperCase())
+    ? allPlans.find((p) => p.code === String(currentSubscription.planCode).toUpperCase())
     : null;
 
   const activeBranches = (data?.branches || []).filter((b) => b.isActive).length;
@@ -576,7 +599,14 @@ export async function getSubscriptionOverviewForBusiness(businessId) {
   const totalCustomers = (data?.customers || []).length;
 
   return {
-    currentSubscription,
+    currentSubscription: currentSubscription
+      ? {
+          ...currentSubscription,
+          planName: currentPlanDef?.name || currentSubscription.planCode,
+          isArchivedPlan: currentPlanDef ? currentPlanDef.isActive === false : false,
+          features: currentPlanDef?.features || [],
+        }
+      : null,
     history,
     payments,
     plans,

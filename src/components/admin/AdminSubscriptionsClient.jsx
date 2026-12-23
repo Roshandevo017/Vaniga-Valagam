@@ -21,22 +21,6 @@ export function AdminSubscriptionsClient() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [saving, setSaving] = useState(false);
 
-  // Plan Create/Edit modal
-  const [planModal, setPlanModal] = useState(null);
-  const [planForm, setPlanForm] = useState({
-    code: "",
-    name: "",
-    tagline: "",
-    price: "0",
-    annualPrice: "0",
-    validityDays: "30",
-    maxBranches: "1",
-    maxEmployees: "5",
-    maxCustomers: "500",
-    features: "",
-    isActive: true,
-  });
-
   // Assign/Extend Subscription modal
   const [subModal, setSubModal] = useState(null);
   const { beginRequest, isCurrent } = useLatestRequest();
@@ -77,105 +61,6 @@ export function AdminSubscriptionsClient() {
     loadAll();
   }, [loadAll]);
 
-  function openCreatePlan() {
-    setPlanModal({ mode: "CREATE" });
-    setPlanForm({
-      code: "",
-      name: "",
-      tagline: "",
-      price: "0",
-      annualPrice: "0",
-      validityDays: "30",
-      maxBranches: "1",
-      maxEmployees: "5",
-      maxCustomers: "500",
-      features: "",
-      isActive: true,
-    });
-  }
-
-  function openEditPlan(p) {
-    setPlanModal({ mode: "EDIT", planId: p.id });
-    setPlanForm({
-      code: p.code,
-      name: p.name,
-      tagline: p.tagline || "",
-      price: String(p.price ?? 0),
-      annualPrice: String(p.annualPrice ?? 0),
-      validityDays: String(p.validityDays ?? 30),
-      maxBranches: String(p.maxBranches ?? 1),
-      maxEmployees: String(p.maxEmployees ?? 2),
-      maxCustomers: String(p.maxCustomers ?? 500),
-      features: Array.isArray(p.features) ? p.features.join("\n") : "",
-      isActive: Boolean(p.isActive),
-    });
-  }
-
-  async function handleSavePlan(e) {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-    setFeedback("");
-    try {
-      const isCreate = planModal.mode === "CREATE";
-      const url = isCreate ? "/api/v1/admin/plans" : `/api/v1/admin/plans/${planModal.planId}`;
-      const method = isCreate ? "POST" : "PATCH";
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...planForm,
-          price: Number(planForm.price),
-          annualPrice: Number(planForm.annualPrice),
-          validityDays: Number(planForm.validityDays),
-          maxBranches: Number(planForm.maxBranches),
-          maxEmployees: Number(planForm.maxEmployees),
-          maxCustomers: Number(planForm.maxCustomers),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json?.error?.message || "Failed to save plan.");
-      }
-      setPlanModal(null);
-      const okMsg = isCreate ? "Plan created." : "Plan updated.";
-      setFeedback(okMsg);
-      flash.success(okMsg, { title: isCreate ? "Plan Created" : "Plan Updated" });
-      await loadAll();
-    } catch (err) {
-      const errMsg = err.message || "Failed to save plan.";
-      setError(errMsg);
-      flash.error(errMsg, { title: "Plan Save Failed" });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDeletePlan(p) {
-    if (!window.confirm(`Delete or archive plan "${p.name}"? Referenced plans will be archived safely.`)) {
-      return;
-    }
-    setSaving(true);
-    setError("");
-    try {
-      const res = await fetch(`/api/v1/admin/plans/${p.id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json?.error?.message || "Failed to delete plan.");
-      }
-      const okMsg = json.data.archived ? `Plan "${p.name}" archived.` : `Plan "${p.name}" deleted.`;
-      setFeedback(okMsg);
-      flash.success(okMsg, { title: json.data.archived ? "Plan Archived" : "Plan Deleted" });
-      await loadAll();
-    } catch (err) {
-      const errMsg = err.message || "Failed to delete plan.";
-      setError(errMsg);
-      flash.error(errMsg, { title: "Plan Delete Failed" });
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleSaveSubscriptionModal(e) {
     e.preventDefault();
     setSaving(true);
@@ -212,7 +97,6 @@ export function AdminSubscriptionsClient() {
         <div className="flex flex-wrap gap-1.5 rounded-2xl border border-border bg-surface p-1.5 text-xs font-semibold">
           {[
             { id: "SUBSCRIPTIONS", label: `${ui("navigation.items.subscriptions")} (${data.subscriptions.length})` },
-            { id: "PLANS", label: `${ui("operations.plans")} (${data.plans.length})` },
             { id: "PAYMENTS", label: `${ui("operations.paymentHistory")} (${data.payments.length})` },
             {
               id: "ALERTS",
@@ -236,15 +120,12 @@ export function AdminSubscriptionsClient() {
           ))}
         </div>
 
-        {activeTab === "PLANS" ? (
-          <button
-            type="button"
-            onClick={openCreatePlan}
-            className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-          >
-            + {ui("operations.createPlan")}
-          </button>
-        ) : null}
+        <Link
+          href="/admin/plans"
+          className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-ink hover:border-brand-600 hover:text-brand-700"
+        >
+          Manage Plans in Plan Builder &rarr;
+        </Link>
       </div>
 
       {activeTab === "SUBSCRIPTIONS" ? (
@@ -353,34 +234,6 @@ export function AdminSubscriptionsClient() {
         </div>
       ) : null}
 
-      {activeTab === "PLANS" ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4 [overflow-wrap:anywhere]">
-          {data.plans.map((p) => (
-            <div key={p.id} className="flex flex-col justify-between rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-lg font-bold text-ink">{formatPlanName(p.code, p.name)}</h3>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${p.isActive ? "bg-success-50 text-success" : "bg-surface-subtle text-ink-muted"}`}>
-                    {p.isActive ? ui("statuses.ACTIVE") : ui("statuses.ARCHIVED")}
-                  </span>
-                </div>
-                <div className="mt-2 text-2xl font-extrabold text-ink">₹{p.price} <span className="text-xs font-normal text-ink-subtle">/ {p.validityDays}d</span></div>
-                <div className="mt-1 text-xs text-ink-muted">
-                  {p.maxBranches} branches &bull; {p.maxEmployees} {ui("navigation.items.employees")} • {p.maxCustomers} {ui("navigation.items.customers")}
-                </div>
-                <ul className="mt-3 space-y-1 text-xs text-ink-muted">
-                  {(p.features || []).map((f) => <li key={f}>&bull; {f}</li>)}
-                </ul>
-              </div>
-              <div className="mt-4 flex gap-2">
-                <button type="button" onClick={() => openEditPlan(p)} className="flex-1 rounded-xl border border-border py-1.5 text-xs font-semibold hover:bg-surface-subtle">{ui("common.edit")}</button>
-                <button type="button" onClick={() => handleDeletePlan(p)} className="flex-1 rounded-xl border border-danger-200 py-1.5 text-xs font-semibold text-danger hover:bg-danger-50">Delete / Archive</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
       {activeTab === "PAYMENTS" ? (
         <div tabIndex={0} className="overflow-x-auto rounded-[var(--radius-xl)] border border-border bg-surface shadow-[var(--shadow-card)]">
           <table className="min-w-full divide-y divide-border text-left text-xs">
@@ -453,75 +306,6 @@ export function AdminSubscriptionsClient() {
         </div>
       ) : null}
 
-      {/* Plan Modal */}
-      {planModal ? (
-        <ModalDialog labelledBy="AdminSubscriptionsClient-title-1" onDismiss={() => setPlanModal(null)} className="vv-dialog max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
-          <h3 className="text-lg font-bold text-ink" id="AdminSubscriptionsClient-title-1">{planModal.mode === "CREATE" ? ui("operations.createPlan") : "Edit Plan"}</h3>
-          <form onSubmit={handleSavePlan} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Plan Name *</span>
-                <input required value={planForm.name} onChange={(e) => setPlanForm((p) => ({ ...p, name: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-            </div>
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">{ui("operations.code")} *</span>
-                <input required disabled={planModal.mode === "EDIT"} value={planForm.code} onChange={(e) => setPlanForm((p) => ({ ...p, code: e.target.value.toUpperCase() }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 font-mono text-sm uppercase" />
-              </label>
-            </div>
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Monthly Price (₹)</span>
-                <input type="number" min="0" required value={planForm.price} onChange={(e) => setPlanForm((p) => ({ ...p, price: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-            </div>
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Validity Days</span>
-                <input type="number" min="1" required value={planForm.validityDays} onChange={(e) => setPlanForm((p) => ({ ...p, validityDays: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-            </div>
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Max Branches</span>
-                <input type="number" min="1" required value={planForm.maxBranches} onChange={(e) => setPlanForm((p) => ({ ...p, maxBranches: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-            </div>
-            <div>
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Max Employees</span>
-                <input type="number" min="1" required value={planForm.maxEmployees} onChange={(e) => setPlanForm((p) => ({ ...p, maxEmployees: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Features (one per line)</span>
-                <textarea rows={3} value={planForm.features} onChange={(e) => setPlanForm((p) => ({ ...p, features: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm" />
-              </label>
-              <label className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={planForm.features.split(/\r?\n/).map((f) => f.trim().toUpperCase()).includes("ONLINE_SHOP")}
-                  onChange={(e) => {
-                    const lines = planForm.features.split(/\r?\n/).map((f) => f.trim()).filter(Boolean);
-                    const filtered = lines.filter((f) => f.toUpperCase() !== "ONLINE_SHOP");
-                    if (e.target.checked) filtered.push("ONLINE_SHOP");
-                    setPlanForm((p) => ({ ...p, features: filtered.join("\n") }));
-                  }}
-                  className="h-4 w-4 rounded border-border accent-brand-600"
-                />
-                <span>Enable Public Online Shop (ONLINE_SHOP)</span>
-              </label>
-            </div>
-            <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setPlanModal(null)} className="rounded-xl border border-border px-4 py-2 text-xs font-semibold">{ui("common.cancel")}</button>
-              <button type="submit" disabled={saving} className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white">{saving ? ui("common.saving") : "Save Plan"}</button>
-            </div>
-          </form>
-        </ModalDialog>
-      ) : null}
-
       {/* Assign / Extend Modal */}
       {subModal ? (
         <ModalDialog labelledBy="AdminSubscriptionsClient-title-2" onDismiss={() => setSubModal(null)} className="vv-dialog w-full max-w-md rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-elevated)] sm:p-6">
@@ -542,7 +326,13 @@ export function AdminSubscriptionsClient() {
                   <label className="block min-w-0">
                     <span className="block text-xs font-semibold text-ink-muted">{ui("operations.plan")}</span>
                     <select value={subModal.planCode} onChange={(e) => setSubModal((p) => ({ ...p, planCode: e.target.value }))} className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm">
-                      {data.plans.map((pl) => <option key={pl.code} value={pl.code}>{formatPlanName(pl.code, pl.name)}</option>)}
+                      {data.plans
+                        .filter((pl) => pl.isActive !== false || pl.code === subModal.planCode)
+                        .map((pl) => (
+                          <option key={pl.code} value={pl.code}>
+                            {formatPlanName(pl.code, pl.name)}{pl.isActive === false ? " (Archived)" : ""}
+                          </option>
+                        ))}
                     </select>
                   </label>
                 </div>
