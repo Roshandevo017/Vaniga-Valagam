@@ -6,7 +6,6 @@ import { signOut } from "firebase/auth";
 import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
-import { useTheme } from "@/components/providers/ThemeProvider";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { BrandWordmark } from "@/components/ui/BrandLogo";
 import StorefrontFooter from "./discovery/StorefrontFooter";
@@ -22,7 +21,6 @@ import {
 import { StorefrontLocationSelector } from "./StorefrontLocationSelector";
 import { BranchSelectionDrawer } from "./BranchSelectionDrawer";
 import { resolveCanonicalThemeId } from "@/lib/business-theme/config";
-import { resolveStorefrontCssVars } from "@/lib/business-theme/resolve";
 import { ProductComparisonBar } from "./ProductComparisonDrawer";
 import {
   MAX_COMPARE_ITEMS,
@@ -51,14 +49,8 @@ export default function RetailShell({
   children,
 }) {
   const router = useRouter();
-  const { isDark, mounted: themeMounted } = useTheme();
   const { t, currentLanguage } = useTranslation();
   const canonicalThemeId = resolveCanonicalThemeId(shop.design?.themeId, "nexora");
-  const activeColorMode = themeMounted && isDark ? "dark" : "light";
-  const dynamicStoreStyle = useMemo(() => {
-    const resolved = resolveStorefrontCssVars(shop.design, activeColorMode);
-    return { ...style, ...resolved };
-  }, [shop.design, activeColorMode, style]);
   const [query, setQuery] = useState(initial.q);
   const [view, setView] = useState(
     initial.saved
@@ -537,12 +529,11 @@ export default function RetailShell({
         className="retail"
         dir={currentLanguage?.dir || "ltr"}
         data-theme={canonicalThemeId}
-        data-color-mode={activeColorMode}
         data-header={shop.design.header.style || "standard"}
         data-sticky={shop.design.header.stickyHeader ? "true" : "false"}
         data-buttons={shop.design.components.buttonStyle}
         data-card={shop.design.productCard.cardStyle}
-        style={dynamicStoreStyle}
+        style={style}
       >
         <Header onOpenLogout={() => setLogoutOpen(true)} />
         <main>{children}</main>

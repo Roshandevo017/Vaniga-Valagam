@@ -2755,54 +2755,8 @@ html.dark .retail .largeImage img {
 }
 
 /* ==========================================================================
-   Dynamic Store-Type Light / Dark Mode & Multi-Language (RTL + Responsive)
+   Multi-Language (RTL + Responsive)
    ========================================================================== */
-
-.retail {
-  background-color: var(--vv-store-bg, var(--color-background));
-  color: var(--vv-store-ink, var(--color-ink));
-  transition: background-color 0.22s ease, color 0.22s ease;
-}
-
-.retail[data-color-mode="dark"] .mast,
-.retail[data-color-mode="dark"] .secondary,
-.retail[data-color-mode="dark"] .popover,
-.retail[data-color-mode="dark"] .vv-account-menu,
-.retail[data-color-mode="dark"] .sheet {
-  background-color: var(--vv-store-surface);
-  color: var(--vv-store-ink);
-  border-color: var(--vv-store-border);
-}
-
-.retail[data-color-mode="dark"] .search,
-.retail[data-color-mode="dark"] .search input {
-  background-color: var(--vv-store-surface-alt);
-  color: var(--vv-store-ink);
-  border-color: var(--vv-store-border-strong);
-}
-
-.retail[data-color-mode="dark"] .search input::placeholder {
-  color: var(--vv-store-ink-muted);
-}
-
-.retail[data-color-mode="dark"] .announce {
-  background-color: var(--vv-store-surface-alt);
-  color: var(--vv-store-ink);
-  border-bottom: 1px solid var(--vv-store-border);
-}
-
-.retail[data-color-mode="dark"] .card,
-.retail[data-color-mode="dark"] .line {
-  background-color: var(--vv-store-surface);
-  border-color: var(--vv-store-border);
-  color: var(--vv-store-ink);
-}
-
-.retail[data-color-mode="dark"] .icon:hover,
-.retail[data-color-mode="dark"] .navLinks button:hover,
-.retail[data-color-mode="dark"] .navLinks a:hover {
-  background-color: var(--vv-store-surface-alt);
-}
 
 /* RTL Support (e.g. Arabic) */
 .retail[dir="rtl"] .top,
