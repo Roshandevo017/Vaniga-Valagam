@@ -29,15 +29,16 @@ export function AiContentClient() {
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to load AI Content Studio.");
       setData(json.data);
-      if (!form.productId && json.data.products?.[0]?.id) {
-        setForm((p) => ({ ...p, productId: json.data.products[0].id }));
+      if (json.data.products?.[0]?.id) {
+        const defaultProductId = json.data.products[0].id;
+        setForm((p) => (p.productId ? p : { ...p, productId: defaultProductId }));
       }
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [form.productId]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 

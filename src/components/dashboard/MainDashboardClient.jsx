@@ -1,7 +1,8 @@
 "use client";
+import { validDateRange } from "@/lib/reports/validation";
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -73,6 +74,7 @@ export function MainDashboardClient() {
     setLoading(true);
     setError("");
     try {
+      if (!validDateRange(fromDate, toDate)) throw new Error("Choose a valid date range.");
       const params = new URLSearchParams();
       if (fromDate) params.set("fromDate", fromDate);
       if (toDate) params.set("toDate", toDate);
@@ -88,6 +90,7 @@ export function MainDashboardClient() {
         setData(null);
         throw new Error(json?.error?.message || "Failed to load dashboard data.");
       }
+      if (!json.data?.visibility || !json.data?.filters) throw new Error("Dashboard data unavailable. Please retry.");
       setData(normalizeDashboardPayload(json.data));
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
@@ -168,22 +171,34 @@ export function MainDashboardClient() {
   const branches = data?.filters?.branches || [];
   const categories = data?.filters?.categories || [];
 
-  const salesChartData = (sales?.byDate || []).map((d) => ({
-    label: formatShortDateLabel(d?.date),
-    netSales: Number(d?.netSales || 0),
-    orders: Number(d?.orderCount || 0),
-  }));
+  const salesChartData = useMemo(
+    () =>
+      (sales?.byDate || []).map((d) => ({
+        label: formatShortDateLabel(d?.date),
+        netSales: Number(d?.netSales || 0),
+        orders: Number(d?.orderCount || 0),
+      })),
+    [sales?.byDate]
+  );
 
-  const branchChartData = (sales?.byBranch || []).map((b) => ({
-    label: truncateLabel(b?.branchLabel ?? b?.label, 24, "Unknown Branch"),
-    netSales: Number(b?.netSales || 0),
-    orders: Number(b?.orderCount || 0),
-  }));
+  const branchChartData = useMemo(
+    () =>
+      (sales?.byBranch || []).map((b) => ({
+        label: truncateLabel(b?.branchLabel ?? b?.label, 24, "Unknown Branch"),
+        netSales: Number(b?.netSales || 0),
+        orders: Number(b?.orderCount || 0),
+      })),
+    [sales?.byBranch]
+  );
 
-  const productChartData = (sales?.byProduct || []).slice(0, 6).map((p) => ({
-    name: truncateLabel(p?.productName ?? p?.name, 18, "Deleted or Unknown Product"),
-    value: Number(p?.revenue || 0),
-  }));
+  const productChartData = useMemo(
+    () =>
+      (sales?.byProduct || []).slice(0, 6).map((p) => ({
+        name: truncateLabel(p?.productName ?? p?.name, 18, "Deleted or Unknown Product"),
+        value: Number(p?.revenue || 0),
+      })),
+    [sales?.byProduct]
+  );
 
   return (
     <div className="space-y-6">

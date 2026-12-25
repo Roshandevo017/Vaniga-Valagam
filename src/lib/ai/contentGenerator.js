@@ -71,11 +71,21 @@ function buildStructuredDraftFallback({ product, contentType, targetLanguage, cu
 
 export async function generateContentDraft(session, { productId = null, contentType = "PRODUCT", targetLanguage = "en", customPrompt = "", imageUrl = null }) {
   const businessId = session.business?.id;
-  const langCode = isSupportedLanguage(targetLanguage) ? targetLanguage : "en";
+  const rawLang = targetLanguage == null ? "en" : String(targetLanguage).trim();
+  if (!isSupportedLanguage(rawLang)) {
+    return { ok: false, status: 422, message: `Unsupported targetLanguage: ${rawLang}` };
+  }
+  const langCode = rawLang;
   const lang = LANGUAGE_MAP[langCode];
-  const type = ["PRODUCT", "STOREFRONT_BANNER", "CATEGORY_DESCRIPTION", "PROMO_COPY"].includes(String(contentType).toUpperCase())
-    ? String(contentType).toUpperCase()
-    : "PRODUCT";
+  const rawType = contentType == null ? "PRODUCT" : String(contentType).trim().toUpperCase();
+  if (!["PRODUCT", "STOREFRONT_BANNER", "CATEGORY_DESCRIPTION", "PROMO_COPY"].includes(rawType)) {
+    return { ok: false, status: 422, message: `Unsupported contentType: ${rawType}` };
+  }
+  const type = rawType;
+  const rawPrompt = String(customPrompt || "");
+  if (rawPrompt.length > 300) {
+    return { ok: false, status: 422, message: "Custom prompt must be 300 characters or fewer." };
+  }
 
   let product = null;
   if (productId && isValidUuid(productId)) {
@@ -195,15 +205,37 @@ export async function updateContentDraft(session, { draftId, status = null, cont
     return { ok: false, status: 404, message: "Content draft not found." };
   }
   const meta = parseJsonSafe(row.metadataJson, {});
+  const currentStatus = String(row.result || meta.status || "DRAFT").toUpperCase();
+  if (currentStatus === "APPROVED" || currentStatus === "REJECTED") {
+    return { ok: false, status: 409, message: `Cannot modify a ${currentStatus.toLowerCase()} content draft.` };
+  }
   const nextStatus = status && ["DRAFT", "APPROVED", "REJECTED"].includes(String(status).toUpperCase())
     ? String(status).toUpperCase()
     : row.result;
+
+  let nextContent = meta.content;
+  if (content && typeof content === "object") {
+    const prev = meta.content || {};
+    nextContent = {
+      title: content.title !== undefined ? String(content.title || "").slice(0, 160) : prev.title,
+      description: content.description !== undefined ? String(content.description || "").slice(0, 2000) : prev.description,
+      highlights: content.highlights !== undefined
+        ? (Array.isArray(content.highlights) ? content.highlights.slice(0, 6).map((v) => String(v).slice(0, 200)) : prev.highlights)
+        : prev.highlights,
+      seoTitle: content.seoTitle !== undefined ? String(content.seoTitle || "").slice(0, 100) : prev.seoTitle,
+      seoDescription: content.seoDescription !== undefined ? String(content.seoDescription || "").slice(0, 200) : prev.seoDescription,
+      keywords: content.keywords !== undefined
+        ? (Array.isArray(content.keywords) ? content.keywords.slice(0, 12).map((v) => String(v).slice(0, 60)) : prev.keywords)
+        : prev.keywords,
+      suggestedCategory: content.suggestedCategory !== undefined ? String(content.suggestedCategory || "").slice(0, 80) : prev.suggestedCategory,
+    };
+  }
 
   const nextMeta = {
     ...meta,
     status: nextStatus,
     version: Number(meta.version || 1) + (content ? 1 : 0),
-    content: content ? { ...meta.content, ...content } : meta.content,
+    content: nextContent,
     updatedAt: new Date().toISOString(),
     ...(nextStatus === "APPROVED" ? { approvedByUserId: session.user.id, approvedAt: new Date().toISOString() } : {}),
   };

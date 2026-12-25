@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { Button } from "@/components/ui/Button";

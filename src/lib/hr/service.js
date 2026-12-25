@@ -104,14 +104,20 @@ export async function saveShift(session, body) {
   const businessId = session.business?.id;
   const name = String(body?.name || "").trim().slice(0, 80);
   if (!name) return { ok: false, status: 422, message: "Shift name is required." };
+  const startTime = String(body?.startTime || "09:00");
+  const endTime = String(body?.endTime || "18:00");
+  const graceMinutes = Number(body?.graceMinutes ?? 15);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || !Number.isFinite(graceMinutes) || graceMinutes < 0 || graceMinutes > 120) {
+    return { ok: false, status: 422, message: "Valid shift times and grace minutes (0–120) are required." };
+  }
   const shifts = await getShifts(businessId);
   const id = body?.id ? String(body.id) : `shift-${crypto.randomBytes(3).toString("hex")}`;
   const item = {
     id,
     name,
-    startTime: String(body?.startTime || "09:00").slice(0, 5),
-    endTime: String(body?.endTime || "18:00").slice(0, 5),
-    graceMinutes: Math.max(0, Math.min(120, Number(body?.graceMinutes ?? 15))),
+    startTime,
+    endTime,
+    graceMinutes,
     branchId: body?.branchId || null,
   };
   const idx = shifts.findIndex((s) => s.id === id);
@@ -131,12 +137,26 @@ export async function getSalaryStructures(businessId) {
   return rec.value?.structures || {};
 }
 
+async function activeEmployee(businessId, userId) {
+  const data = await executeAdminGraphql(
+    `query PayrollMember($businessId: UUID!, $userId: UUID!) {
+      businessMemberships(where: { businessId: { eq: $businessId }, userId: { eq: $userId }, isActive: { eq: true } }, limit: 1) { userId }
+    }`, { businessId, userId }
+  );
+  return data?.businessMemberships?.[0]?.userId;
+}
+
 export async function saveSalaryStructure(session, body) {
   const businessId = session.business?.id;
   const userId = String(body?.userId || "").trim();
   if (!isValidUuid(userId)) return { ok: false, status: 422, message: "Valid employee userId required." };
+  if (["basicSalary", "allowances", "deductions", "overtimeRatePerHour", "commissionPercent"].some((field) => body?.[field] != null && !Number.isFinite(Number(body[field])))) {
+    return { ok: false, status: 422, message: "Salary amounts must be finite numbers." };
+  }
+  const memberId = await activeEmployee(businessId, userId);
+  if (!memberId) return { ok: false, status: 404, message: "Active employee not found." };
   const current = await getSalaryStructures(businessId);
-  current[userId] = {
+  current[memberId] = {
     designation: String(body?.designation || "Staff").trim().slice(0, 80),
     department: String(body?.department || "Operations").trim().slice(0, 80),
     basicSalary: Math.max(0, round2(body?.basicSalary)),
@@ -209,6 +229,10 @@ export async function applyLeave(session, body) {
   if (!startDate || !reason) {
     return { ok: false, status: 422, message: "Start date and reason are required." };
   }
+  const validDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  if (!validDate(startDate) || !validDate(endDate) || endDate < startDate) {
+    return { ok: false, status: 422, message: "Valid ordered leave dates are required." };
+  }
 
   const res = await executeAdminGraphql(
     `mutation InsertLeave($actorUserId: UUID!, $targetId: UUID!, $reason: String!, $summary: String!, $metadataJson: String!) {
@@ -238,17 +262,19 @@ export async function applyLeave(session, body) {
 
 export async function decideLeave(session, { leaveId, decision, note = "" }) {
   const businessId = session.business?.id;
-  const status = String(decision || "").toUpperCase() === "APPROVED" ? "APPROVED" : "REJECTED";
+  const status = String(decision || "").toUpperCase();
+  if (!["APPROVED", "REJECTED"].includes(status)) return { ok: false, status: 422, message: "Invalid leave decision." };
   if (!isValidUuid(leaveId)) return { ok: false, status: 422, message: "Invalid leaveId." };
 
   const data = await executeAdminGraphql(
-    `query GetLeave($id: UUID!) { platformAuditLog(id: $id) { id targetType targetId metadataJson } }`,
+    `query GetLeave($id: UUID!) { platformAuditLog(id: $id) { id targetType targetId result metadataJson } }`,
     { id: leaveId }
   );
   const row = data?.platformAuditLog;
   if (!row || row.targetType !== "HR_LEAVE" || row.targetId !== businessId) {
     return { ok: false, status: 404, message: "Leave request not found." };
   }
+  if (row.result !== "PENDING") return { ok: false, status: 409, message: "Leave request has already been decided." };
   const m = parseJsonSafe(row.metadataJson, {});
   await executeAdminGraphql(
     `mutation UpdateLeave($id: UUID!, $result: String!, $metadataJson: String!) {
@@ -271,6 +297,17 @@ export async function generatePayroll(session, { userId, monthKey, overtimeHours
   const businessId = session.business?.id;
   if (!isValidUuid(userId)) return { ok: false, status: 422, message: "Valid employee userId required." };
   const targetMonth = String(monthKey || new Date().toISOString().slice(0, 7));
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth) || !Number.isFinite(Number(overtimeHours)) || Number(overtimeHours) < 0) {
+    return { ok: false, status: 422, message: "Invalid payroll month or overtime hours." };
+  }
+  userId = await activeEmployee(businessId, userId);
+  if (!userId) return { ok: false, status: 404, message: "Active employee not found." };
+  const existing = await executeAdminGraphql(
+    `query ExistingPayroll($businessId: UUID!, $reason: String!) {
+      platformAuditLogs(where: { targetId: { eq: $businessId }, targetType: { eq: "HR_PAYROLL" }, reason: { eq: $reason } }, limit: 1) { id }
+    }`, { businessId, reason: `${targetMonth}:${userId}` }
+  );
+  if (existing?.platformAuditLogs?.length) return { ok: false, status: 409, message: "Payroll already generated for this month." };
 
   const [structures, empData] = await Promise.all([
     getSalaryStructures(businessId),
@@ -415,6 +452,14 @@ export async function closeCashDrawer(session, { drawerId, actualCash }) {
 export async function approveCashDrawer(session, drawerId) {
   const businessId = session.business?.id;
   if (!isValidUuid(drawerId)) return { ok: false, status: 422, message: "Invalid drawerId." };
+  const data = await executeAdminGraphql(
+    `query GetDrawerForApproval($id: UUID!) { platformAuditLog(id: $id) { id targetType targetId } }`,
+    { id: drawerId }
+  );
+  const row = data?.platformAuditLog;
+  if (!row || row.targetType !== "HR_CASH_DRAWER" || row.targetId !== businessId) {
+    return { ok: false, status: 404, message: "Cash drawer session not found." };
+  }
   await executeAdminGraphql(
     `mutation ApproveDrawer($id: UUID!) { platformAuditLog_update(id: $id, data: { result: "APPROVED" }) }`,
     { id: drawerId }
@@ -426,11 +471,11 @@ export async function approveCashDrawer(session, drawerId) {
 // 6. Overview Builders
 // ---------------------------------------------------------------------------
 
-export async function getHrDashboardOverview(session) {
+export async function getHrDashboardOverview(session, entitlement = null) {
   const businessId = session.business?.id;
   const perms = getHrPermissions(session);
-  const [entitlement, shifts, salaries, attendance, leaves, payrolls, drawers, baseData] = await Promise.all([
-    checkHrEntitlement(businessId),
+  entitlement ??= await checkHrEntitlement(businessId);
+  const [shifts, salaries, attendance, leaves, payrolls, drawers, baseData] = await Promise.all([
     getShifts(businessId),
     perms.canViewSalaries ? getSalaryStructures(businessId) : Promise.resolve({}),
     listAuditByType("HR_ATTENDANCE", businessId),

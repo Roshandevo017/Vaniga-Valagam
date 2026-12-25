@@ -220,15 +220,17 @@ export async function reverseSaleLoyaltyPoints({
   actorUserId = null,
   reason = "Sales return points reversal",
 }) {
-  if (!businessId || !customerId || !saleOrderId) return { ok: false, reversedPoints: 0 };
+  if (!isValidUuid(businessId) || !isValidUuid(customerId) || !isValidUuid(saleOrderId)) {
+    return { ok: false, reversedPoints: 0 };
+  }
   const data = await executeAdminGraphql(
-    `query GetLoyaltyTxForReversal($businessId: UUID!, $saleOrderId: UUID!) {
+    `query GetLoyaltyTxForReversal($businessId: UUID!, $customerId: UUID!, $saleOrderId: UUID!) {
       customer(id: $customerId) { id businessId loyaltyPoints }
       loyaltyTransactions(where: { _and: [{ businessId: { eq: $businessId } }, { saleOrderId: { eq: $saleOrderId } }] }) {
         id type points
       }
-    }`.replace("$customerId", `"${customerId}"`),
-    { businessId, saleOrderId }
+    }`,
+    { businessId, customerId, saleOrderId }
   ).catch(() => null);
 
   if (!data?.customer || data.customer.businessId !== businessId) return { ok: false, reversedPoints: 0 };
@@ -345,9 +347,16 @@ export async function postWalletTransaction({
   actorUserId = null,
   idempotencyKey = null,
 }) {
-  const absAmt = round2(Math.abs(Number(amount || 0)));
-  if (!isValidUuid(businessId) || !isValidUuid(customerId) || absAmt <= 0) {
+  const absAmt = round2(Number(amount));
+  if (!isValidUuid(businessId) || !isValidUuid(customerId) || !["number", "string"].includes(typeof amount) || !Number.isFinite(absAmt) || absAmt <= 0) {
     return { ok: false, status: 422, message: "Valid business, customer, and positive amount are required." };
+  }
+  const owner = await executeAdminGraphql(
+    `query WalletCustomer($id: UUID!) { customer(id: $id) { businessId } }`,
+    { id: customerId }
+  );
+  if (owner?.customer?.businessId !== businessId) {
+    return { ok: false, status: 404, message: "Customer not found." };
   }
   const dir = direction === "DEBIT" ? "DEBIT" : "CREDIT";
   const kind = creditKind === "PROMOTIONAL" ? "PROMOTIONAL" : "MONETARY";

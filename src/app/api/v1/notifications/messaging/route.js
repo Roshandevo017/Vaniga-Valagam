@@ -19,6 +19,7 @@ export async function GET() {
   }
 
   try {
+    if (!canManageMessaging(session)) return apiError("FORBIDDEN", "Messaging access required.", 403);
     const data = await getBusinessMessagingOverview(session.business.id);
     return apiSuccess({
       ...data,

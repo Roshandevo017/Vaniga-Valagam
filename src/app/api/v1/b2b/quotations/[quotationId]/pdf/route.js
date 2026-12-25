@@ -3,11 +3,14 @@ import { apiError, getServerSession } from "@/lib/auth/session";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { isValidUuid } from "@/lib/branch/service";
 import { buildQuotationPdf } from "@/lib/b2b/quotationPdf";
+import { getB2bPermissions } from "@/lib/b2b/service";
 
 export async function GET(_request, { params }) {
   const session = await getServerSession();
   if (!session.authenticated) return apiError("UNAUTHORIZED", "Authentication required.", 401);
   if (!session.business?.id) return apiError("FORBIDDEN", "Active business context required.", 403);
+  const perms = getB2bPermissions(session);
+  if (!perms.canView) return apiError("FORBIDDEN", "Not authorized to view B2B quotations.", 403);
   const { quotationId } = await params;
   if (!isValidUuid(quotationId)) return apiError("VALIDATION_ERROR", "Invalid quotationId.", 422);
 

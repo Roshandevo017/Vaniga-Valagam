@@ -2,13 +2,18 @@
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
 import { CardSkeleton, Spinner, TableSkeleton } from "@/components/ui/LoadingState";
-import { SubscriptionInvoiceView } from "@/components/subscription/SubscriptionInvoiceView";
+
+const SubscriptionInvoiceView = dynamic(
+  () => import("@/components/subscription/SubscriptionInvoiceView").then((m) => m.SubscriptionInvoiceView),
+  { ssr: false }
+);
 
 const STATUS_BADGE = {
   ACTIVE: "bg-success-50 text-success",
@@ -508,7 +513,13 @@ export function SubscriptionClient() {
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">
-            {plans.map((plan) => {
+            {plans
+              .filter(
+                (p) =>
+                  p.isActive !== false &&
+                  !/^(FREE_\d+|UPG_\d+|UNLIM_\d+|TRAIL|TR12|CST70)$/i.test(String(p.code || ""))
+              )
+              .map((plan) => {
               const price =
                 billingCycle === "ANNUAL"
                   ? plan.annualPrice > plan.monthlyPrice * 2
@@ -519,6 +530,10 @@ export function SubscriptionClient() {
                 current?.planCode === plan.code &&
                 ["ACTIVE", "TRIAL"].includes(current?.effectiveStatus || current?.status) &&
                 current?.billingCycle === billingCycle;
+              const daysCount = Number(plan.validityDays || 30);
+              const limitsText = String(plan.limits || "")
+                .replace(/\b1 Branches\b/g, "1 Branch")
+                .replace(/\b1 Users\b/g, "1 User");
               return (
                 <div
                   key={plan.code}
@@ -549,11 +564,11 @@ export function SubscriptionClient() {
                       {plan.currency && plan.currency !== "INR" ? `${plan.currency} ` : "₹"}{price}
                       <span className="text-xs font-medium text-ink-muted">
                         {" "}
-                        / {billingCycle === "ANNUAL" ? "year" : `${plan.validityDays || 30} days`}
+                        / {billingCycle === "ANNUAL" ? "year" : daysCount === 1 ? "1 day" : `${daysCount} days`}
                       </span>
                     </div>
                     <div className="mt-1 text-xs font-semibold text-brand-700">
-                      {plan.limits}
+                      {limitsText}
                     </div>
                     <ul className="mt-4 space-y-1.5 text-xs text-ink-muted">
                       {plan.features.map((f) => (

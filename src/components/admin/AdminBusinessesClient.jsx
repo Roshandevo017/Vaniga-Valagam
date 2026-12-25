@@ -316,7 +316,7 @@ export function AdminBusinessesClient() {
             <option value="BLOCKED">{ui("statuses.BLOCKED")}</option>
             <option value="ARCHIVED">{ui("statuses.ARCHIVED")}</option>
           </select>
-          <select
+          <select aria-label="Subscription plan"
             value={planFilter}
             onChange={(e) => {
               setPage(1);
@@ -329,7 +329,7 @@ export function AdminBusinessesClient() {
             <option value="BASIC">{ui("landing.registration.basic")}</option>
             <option value="PREMIUM">{ui("landing.registration.premium")}</option>
           </select>
-          <select
+          <select aria-label="City"
             value={cityFilter}
             onChange={(e) => {
               setPage(1);
@@ -342,7 +342,7 @@ export function AdminBusinessesClient() {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-          <input
+          <input aria-label="Start date"
             type="date"
             value={fromDate}
             onChange={(e) => {
@@ -351,7 +351,7 @@ export function AdminBusinessesClient() {
             }}
             className="rounded-xl border border-border bg-surface px-2.5 py-2 text-xs"
           />
-          <input
+          <input aria-label="End date"
             type="date"
             value={toDate}
             onChange={(e) => {

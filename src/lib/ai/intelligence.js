@@ -323,8 +323,9 @@ function buildDeterministicAnswer(question, intel) {
 
 export async function answerBusinessQuestion(session, question) {
   const businessId = session.business?.id;
-  const cleanQ = String(question || "").trim().slice(0, 400);
+  const cleanQ = String(question || "").trim();
   if (!cleanQ) return { ok: false, status: 422, message: "Enter a question." };
+  if (cleanQ.length > 400) return { ok: false, status: 422, message: "Question must be 400 characters or fewer." };
 
   const intel = await buildBusinessIntelligence(businessId, {
     authorizedBranchIds: (session.authorizedBranches || []).map((b) => b.id),

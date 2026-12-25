@@ -70,25 +70,25 @@ export function GstHubClient({ initialSection = "overview" }) {
       if (fromDate) params.set("fromDate", fromDate);
       if (toDate) params.set("toDate", toDate);
 
+      const needsHsn = initialSection === "hsn-sac" || initialSection === "tax-rates";
+      const needsCompliance = ["overview", "returns", "einvoice", "eway-bill", "reconciliation"].includes(initialSection);
+
       const [repOut, hsnOut, compOut] = await Promise.all([
         fetchJsonWithTimeout(`/api/v1/gst/reports?${params.toString()}`, { signal }),
-        fetchJsonWithTimeout("/api/v1/gst/hsn-rates", { signal }),
-        fetchJsonWithTimeout("/api/v1/gst/compliance", { signal }),
+        needsHsn ? fetchJsonWithTimeout("/api/v1/gst/hsn-rates", { signal }) : Promise.resolve(null),
+        needsCompliance ? fetchJsonWithTimeout("/api/v1/gst/compliance", { signal }) : Promise.resolve(null),
       ]);
       if (!isCurrent(requestId)) return;
 
       const { res: repRes, json: repJson } = repOut;
-      const { res: hsnRes, json: hsnJson } = hsnOut;
-      const { res: compRes, json: compJson } = compOut;
-
       if (!repRes.ok || !repJson?.success) {
         setError(repJson?.error?.message || "Unable to load GST reports.");
         return;
       }
       setReport(repJson.data.report);
       setCanManage(Boolean(repJson.data.canManage));
-      if (hsnRes.ok && hsnJson?.success) setHsnData(hsnJson.data);
-      if (compRes.ok && compJson?.success) setComplianceRecords(compJson.data.records || []);
+      if (hsnOut?.res?.ok && hsnOut?.json?.success) setHsnData(hsnOut.json.data);
+      if (compOut?.res?.ok && compOut?.json?.success) setComplianceRecords(compOut.json.data.records || []);
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
       setError(err.message || "Network error while loading GST compliance hub.");
@@ -97,7 +97,7 @@ export function GstHubClient({ initialSection = "overview" }) {
         setLoading(false);
       }
     }
-  }, [branchFilter, gstinFilter, fromDate, toDate, beginRequest, isCurrent]);
+  }, [initialSection, branchFilter, gstinFilter, fromDate, toDate, beginRequest, isCurrent]);
 
   useEffect(() => {
     loadAll();

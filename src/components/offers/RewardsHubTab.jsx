@@ -33,15 +33,16 @@ export default function RewardsHubTab() {
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to load rewards hub.");
       setData(json.data);
       setConfigDraft(json.data.config);
-      if (!walletForm.customerId && json.data.customers?.[0]?.id) {
-        setWalletForm((p) => ({ ...p, customerId: json.data.customers[0].id }));
+      if (json.data.customers?.[0]?.id) {
+        const defaultCustomerId = json.data.customers[0].id;
+        setWalletForm((p) => (p.customerId ? p : { ...p, customerId: defaultCustomerId }));
       }
     } catch (err) {
       setError(err.message || "Unable to load rewards hub.");
     } finally {
       setLoading(false);
     }
-  }, [walletForm.customerId]);
+  }, []);
 
   useEffect(() => {
     load();

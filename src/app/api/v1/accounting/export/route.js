@@ -17,6 +17,9 @@ export async function GET(request) {
 
   const { searchParams } = new URL(request.url);
   const format = String(searchParams.get("format") || "zoho_csv").toLowerCase();
+  if (!["zoho_csv", "tally_xml", "tally", "json"].includes(format)) {
+    return apiError("VALIDATION_ERROR", `Unsupported export format: ${format}`, 422);
+  }
 
   try {
     const journals = await listManualJournals(session.business.id);

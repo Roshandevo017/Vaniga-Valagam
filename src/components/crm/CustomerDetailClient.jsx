@@ -317,14 +317,35 @@ export function CustomerDetailClient({ customerId }) {
               {formatDecimal(purchaseHistory.filter(p => p.transactionType === "ONLINE_SHOP" && p.status !== "CANCELLED" && p.fulfillmentStatus !== "CANCELLED").reduce((sum, p) => sum + Math.max(0, Number(p.totalAmount) - Number(p.refundedAmount || 0)), 0))}
             </strong>
           </p>
-          {purchaseHistory.length === 0 ? (
-            <p className="mt-2 text-xs text-ink-muted">
-              No sales transactions recorded yet. POS &amp; invoice orders will appear here automatically.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2 text-xs text-ink">
-              {purchaseHistory.filter(p => !onlineOnly || p.transactionType === "ONLINE_SHOP").map((p) => (
-                <li key={p.id} className="space-y-1.5 rounded-lg border border-border p-3">
+          {(() => {
+            const visiblePurchases = purchaseHistory.filter(
+              (p) => !onlineOnly || p.transactionType === "ONLINE_SHOP"
+            );
+            if (purchaseHistory.length === 0) {
+              return (
+                <p className="mt-2 text-xs text-ink-muted">
+                  No sales transactions recorded yet. POS &amp; invoice orders will appear here automatically.
+                </p>
+              );
+            }
+            if (visiblePurchases.length === 0) {
+              return (
+                <div className="mt-3 rounded-lg border border-dashed border-border p-4 text-center text-xs text-ink-muted">
+                  <p>No online orders found for this customer.</p>
+                  <button
+                    type="button"
+                    onClick={() => setOnlineOnly(false)}
+                    className="mt-2 font-semibold text-brand-700 hover:underline"
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              );
+            }
+            return (
+              <ul className="mt-3 space-y-2 text-xs text-ink">
+                {visiblePurchases.map((p) => (
+                  <li key={p.id} className="space-y-1.5 rounded-lg border border-border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
                     <span>{p.invoiceNumber} · {p.transactionType === "ONLINE_SHOP" ? "Online" : "In store"}</span>
                     <span className="tabular-nums">{formatDecimal(Number(p.totalAmount || 0))}</span>
@@ -353,7 +374,8 @@ export function CustomerDetailClient({ customerId }) {
                 </li>
               ))}
             </ul>
-          )}
+            );
+          })()}
         </div>
 
         <div className="rounded-[var(--radius-xl)] border border-border bg-surface p-5 shadow-[var(--shadow-card)]">

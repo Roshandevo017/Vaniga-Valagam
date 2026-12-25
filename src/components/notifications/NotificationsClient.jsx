@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
@@ -59,6 +60,7 @@ const PREF_ITEMS = [
 ];
 
 export function NotificationsClient() {
+  const router = useRouter();
   const { currentLanguage: uiLanguage, t: ui } = useTranslation();
   const [activeTab, setActiveTab] = useState("LIST");
   const [notifications, setNotifications] = useState([]);
@@ -116,8 +118,17 @@ export function NotificationsClient() {
     }
   }, [search, typeFilter, statusFilter, beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
-    loadData();
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadData();
+      return;
+    }
+    const timer = setTimeout(() => {
+      loadData();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   async function handleToggleRead(n) {
@@ -193,7 +204,7 @@ export function NotificationsClient() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 rounded-xl border border-border-strong bg-white p-1">
+        <div className="flex max-w-full flex-wrap items-center gap-2 rounded-xl border border-border-strong bg-white p-1">
           <button aria-pressed={activeTab === "LIST"}
             type="button"
             onClick={() => setActiveTab("LIST")}
@@ -254,7 +265,10 @@ export function NotificationsClient() {
       {activeTab === "MESSAGING_ENGINE" ? (
         <MessagingEngineTab />
       ) : activeTab === "STORE_NOTIFICATIONS" ? (
-        <StoreNotificationsTab permissions={{ canManageSettings: true, canRead: true }} />
+        <StoreNotificationsTab
+          permissions={{ canManageSettings: true, canRead: true }}
+          onNavigateTab={() => router.push("/dashboard/shop")}
+        />
       ) : activeTab === "LIST" ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border-strong bg-white p-4">

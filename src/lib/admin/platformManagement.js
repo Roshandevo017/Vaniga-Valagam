@@ -1,3 +1,4 @@
+import { validateBooleans } from "@/lib/admin/inputValidation";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -760,6 +761,8 @@ export async function listBusinessCategories({ search = "", status = "ALL" } = {
 }
 
 export async function createBusinessCategory(session, body) {
+  const invalid = validateBooleans(body, ["isActive"]);
+  if (invalid) return invalid;
   const name = String(body?.name || "").trim();
   const description = body?.description ? String(body.description).trim().slice(0, 300) : null;
   const icon = body?.icon ? String(body.icon).trim().slice(0, 60) : "Store";
@@ -867,6 +870,8 @@ export async function createBusinessCategory(session, body) {
 }
 
 export async function updateBusinessCategory(session, categoryId, body) {
+  const invalid = validateBooleans(body, ["isActive"]);
+  if (invalid) return invalid;
   if (!isValidUuid(categoryId)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid categoryId." };
   }

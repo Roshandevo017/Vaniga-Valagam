@@ -163,6 +163,11 @@ export async function saveBankCashAccount(session, body) {
   const name = String(body?.name || "").trim().slice(0, 100);
   const type = String(body?.type || "BANK").toUpperCase() === "CASH" ? "CASH" : "BANK";
   if (!name) return { ok: false, status: 422, message: "Account name is required." };
+  const openingRaw = body?.openingBalance !== undefined && body?.openingBalance !== null && body?.openingBalance !== "" ? Number(body.openingBalance) : 0;
+  const statementRaw = body?.statementBalance !== undefined && body?.statementBalance !== null && body?.statementBalance !== "" ? Number(body.statementBalance) : 0;
+  if (!Number.isFinite(openingRaw) || !Number.isFinite(statementRaw)) {
+    return { ok: false, status: 422, message: "Opening balance and statement balance must be finite numbers." };
+  }
   const accounts = await getBankCashAccounts(businessId);
   const id = body?.id ? String(body.id) : `${type.toLowerCase()}-${crypto.randomBytes(3).toString("hex")}`;
   const idx = accounts.findIndex((a) => a.id === id);
@@ -173,8 +178,8 @@ export async function saveBankCashAccount(session, body) {
     branchId: body?.branchId || null,
     accountNumberMasked: String(body?.accountNumberMasked || "").slice(0, 30),
     ifscCode: String(body?.ifscCode || "").slice(0, 20),
-    openingBalance: round2(body?.openingBalance ?? 0),
-    statementBalance: round2(body?.statementBalance ?? 0),
+    openingBalance: round2(openingRaw),
+    statementBalance: round2(statementRaw),
     lastReconciledAt: body?.markReconciled ? new Date().toISOString() : accounts[idx]?.lastReconciledAt || null,
   };
   if (idx >= 0) accounts[idx] = { ...accounts[idx], ...record };
@@ -234,8 +239,10 @@ export async function createJournalEntry(session, body) {
     return { ok: false, status: 422, message: "Provide a narration and at least two debit/credit lines." };
   }
 
-  // Enforce financial period lock
-  const periods = await getFinancialPeriods(businessId);
+  const [periods, coa] = await Promise.all([
+    getFinancialPeriods(businessId),
+    getChartOfAccounts(businessId),
+  ]);
   const closedMatch = periods.find(
     (p) => p.status === "CLOSED" && entryDate >= p.startDate && entryDate <= p.endDate
   );
@@ -243,17 +250,38 @@ export async function createJournalEntry(session, body) {
     return { ok: false, status: 422, message: `Financial period ${closedMatch.name} is CLOSED for posting.` };
   }
 
-  const lines = rawLines.map((l) => ({
-    accountCode: String(l.accountCode || "").trim(),
-    accountName: String(l.accountName || l.accountCode || "").trim(),
-    debit: round2(Math.max(0, Number(l.debit || 0))),
-    credit: round2(Math.max(0, Number(l.credit || 0))),
-    branchId: l.branchId || body?.branchId || null,
-  }));
+  const coaMap = new Map(coa.map((c) => [c.code, c]));
+  const lines = [];
+  for (const l of rawLines) {
+    const accountCode = String(l.accountCode || "").trim();
+    const coaEntry = coaMap.get(accountCode);
+    if (!accountCode || !coaEntry) {
+      return { ok: false, status: 422, message: `Unknown account code: ${accountCode || "(empty)"}.` };
+    }
+    const rawDebit = l.debit === undefined || l.debit === null || l.debit === "" ? 0 : Number(l.debit);
+    const rawCredit = l.credit === undefined || l.credit === null || l.credit === "" ? 0 : Number(l.credit);
+    if (!Number.isFinite(rawDebit) || !Number.isFinite(rawCredit) || rawDebit < 0 || rawCredit < 0) {
+      return { ok: false, status: 422, message: "Debit and credit amounts must be non-negative finite numbers." };
+    }
+    lines.push({
+      accountCode,
+      accountName: coaEntry.name || String(l.accountName || accountCode).trim(),
+      debit: round2(rawDebit),
+      credit: round2(rawCredit),
+      branchId: l.branchId || body?.branchId || null,
+    });
+  }
 
   const totalDebit = round2(lines.reduce((s, l) => s + l.debit, 0));
   const totalCredit = round2(lines.reduce((s, l) => s + l.credit, 0));
-  if (totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.01) {
+  if (totalDebit <= 0 && totalCredit <= 0) {
+    return {
+      ok: false,
+      status: 422,
+      message: "Total Debit and Total Credit must be greater than zero.",
+    };
+  }
+  if (Math.abs(totalDebit - totalCredit) > 0.01) {
     return {
       ok: false,
       status: 422,
@@ -325,6 +353,12 @@ export async function reverseJournalEntry(session, journalId, reason = "") {
   const journals = await listManualJournals(businessId);
   const orig = journals.find((j) => j.id === journalId);
   if (!orig) return { ok: false, status: 404, message: "Journal entry not found." };
+  if (orig.source === "REVERSAL") {
+    return { ok: false, status: 409, message: "Cannot reverse a reversal journal entry." };
+  }
+  if (journals.some((j) => j.reversesJournalId === orig.id)) {
+    return { ok: false, status: 409, message: "This journal entry has already been reversed." };
+  }
   const flipped = orig.lines.map((l) => ({
     ...l,
     debit: l.credit,
@@ -411,7 +445,7 @@ export async function buildFinancialDashboard(businessId) {
   const netCashInflow = round2(totalSalesPaid - totalPurchasesPaid - totalExpenses);
   const estimatedCashAndBank = round2(openingCash + openingBank + netCashInflow);
 
-  const trialBalance = [
+  const baseRows = [
     { code: "1000", name: "Cash & Bank Equivalents", type: "ASSET", debit: Math.max(0, estimatedCashAndBank), credit: Math.max(0, -estimatedCashAndBank) },
     { code: "1100", name: "Accounts Receivable", type: "ASSET", debit: receivables, credit: 0 },
     { code: "1200", name: "Input GST Credit (ITC)", type: "ASSET", debit: inputGst, credit: 0 },
@@ -421,7 +455,22 @@ export async function buildFinancialDashboard(businessId) {
     { code: "4100", name: "Sales Returns", type: "INCOME", debit: salesReturns, credit: 0 },
     { code: "5000", name: "Purchases / COGS", type: "EXPENSE", debit: totalPurchases, credit: 0 },
     { code: "5100", name: "Operating Expenses", type: "EXPENSE", debit: totalExpenses, credit: 0 },
-  ].map((row) => {
+  ];
+  const baseCodes = new Set(baseRows.map((r) => r.code));
+  const coaByCode = new Map(coa.map((c) => [c.code, c]));
+  for (const code of manualByAccount.keys()) {
+    if (!baseCodes.has(code)) {
+      const acc = coaByCode.get(code);
+      baseRows.push({
+        code,
+        name: acc?.name || `Account ${code}`,
+        type: acc?.type || "ASSET",
+        debit: 0,
+        credit: 0,
+      });
+    }
+  }
+  const trialBalance = baseRows.map((row) => {
     const m = manualByAccount.get(row.code) || { debit: 0, credit: 0 };
     return { ...row, debit: round2(row.debit + m.debit), credit: round2(row.credit + m.credit) };
   });
@@ -539,7 +588,11 @@ ${vouchers}
 }
 
 export function buildZohoBooksCsv({ journals = [] }) {
-  const csv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = (v) => {
+    const raw = String(v ?? "");
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const rows = [
     ["Journal Number", "Journal Date", "Status", "Notes", "Account Name", "Account Code", "Debit", "Credit"],
   ];

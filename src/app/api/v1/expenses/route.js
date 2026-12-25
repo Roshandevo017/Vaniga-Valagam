@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getServerSession, resolveEffectiveBranchScope } from "@/lib/auth/session";
+import { validDateRange } from "@/lib/reports/validation";
 import {
   createExpenseRecord,
   getExpensePermissionsForSession,
@@ -23,6 +24,11 @@ export async function GET(request) {
 
   try {
     const { searchParams } = new URL(request.url);
+    const fromDate = searchParams.get("fromDate") || "";
+    const toDate = searchParams.get("toDate") || "";
+    if (!validDateRange(fromDate, toDate)) {
+      return apiError("VALIDATION_ERROR", "Choose a valid date range.", 422);
+    }
     const scope = resolveEffectiveBranchScope(session, searchParams.get("branchId"));
     if (!scope.ok) {
       return apiError(scope.code, scope.message, scope.status);

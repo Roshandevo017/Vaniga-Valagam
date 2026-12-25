@@ -131,16 +131,16 @@ export function AdminErrorLogsClient() {
 
       <div className="grid gap-2.5 rounded-card border border-border bg-surface p-4 shadow-card sm:grid-cols-4">
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search error message or path..." className="sm:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2 text-xs" />
-        <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
+        <select aria-label="Error severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
           <option value="ALL">All Severities</option>
           <option value="CRITICAL">Critical</option><option value="ERROR">Error</option><option value="WARNING">Warning</option>
         </select>
         <div className="flex gap-2">
-          <select value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
+          <select aria-label="Module" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value)} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
             <option value="ALL">All Modules</option>
             {(data?.modules || []).map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5"><RefreshCw className="size-3.5" /></button>
+          <button aria-label="Refresh error logs" type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5"><RefreshCw className="size-3.5" /></button>
         </div>
       </div>
 
@@ -433,18 +433,18 @@ export function AdminAuditLogsClient() {
     <AdminPageFrame>
       <div className="grid gap-2.5 rounded-card border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-6">
         <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search summary, actor, hash..." className="lg:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2 text-xs" />
-        <select value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
+        <select aria-label="Audit action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
           <option value="ALL">All Actions</option>
           {(data?.actions || []).map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
-        <select value={targetType} onChange={(e) => { setTargetType(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
+        <select aria-label="Target type" value={targetType} onChange={(e) => { setTargetType(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
           <option value="ALL">All Targets</option>
           {(data?.targetTypes || []).map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
-        <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
+        <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
         <div className="flex gap-1.5">
-          <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
-          <button type="button" onClick={() => exportCsvFile("audit-logs.csv", ["Time", "Action", "Target", "Actor", "Summary", "SHA256"], logs.map((l) => [l.createdAt, l.action, l.targetType, l.actor?.email || "System", l.summary, l.integrityHash]))} className="rounded-control bg-primary px-2.5 text-on-primary"><Download className="size-3.5" /></button>
+          <input aria-label="End date" type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
+          <button aria-label="Download audit logs as CSV" type="button" onClick={() => exportCsvFile("audit-logs.csv", ["Time", "Action", "Target", "Actor", "Summary", "SHA256"], logs.map((l) => [l.createdAt, l.action, l.targetType, l.actor?.email || "System", l.summary, l.integrityHash]))} className="rounded-control bg-primary px-2.5 text-on-primary"><Download className="size-3.5" /></button>
         </div>
       </div>
 
@@ -620,9 +620,9 @@ export function AdminApiMonitoringClient() {
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2 rounded-card border border-border bg-surface p-4 shadow-card text-xs">
-        <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
+        <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
         <span className="text-ink-muted">to</span>
-        <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
+        <input aria-label="End date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
         <button type="button" onClick={load} className="inline-flex items-center gap-1 rounded-control border border-border bg-surface-muted px-3 py-1.5 font-semibold"><RefreshCw className="size-3.5" /> Refresh</button>
       </div>
 

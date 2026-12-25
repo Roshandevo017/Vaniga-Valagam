@@ -77,11 +77,12 @@ export default async function StoreFrame({
     deliveryConfig,
   } = shop;
 
+  const needsCatalog = Boolean(home || detail);
   const [account, globalPickupPolicy, pickupSettings, pickupEntitlement] = await Promise.all([
     shopper(shop.businessId).catch(() => ({ unavailable: true })),
-    getGlobalPickupPolicy().catch(() => ({ enabled: false })),
-    getBusinessPickupSettings(shop.businessId).catch(() => ({ enabled: false })),
-    checkPickupEntitlement(shop.businessId).catch(() => ({ allowed: false, planCode: "FREE" })),
+    needsCatalog ? getGlobalPickupPolicy().catch(() => ({ enabled: false })) : Promise.resolve({ enabled: false }),
+    needsCatalog ? getBusinessPickupSettings(shop.businessId).catch(() => ({ enabled: false })) : Promise.resolve({ enabled: false }),
+    needsCatalog ? checkPickupEntitlement(shop.businessId).catch(() => ({ allowed: false, planCode: "FREE" })) : Promise.resolve({ allowed: false, planCode: "FREE" }),
   ]);
   const pickup = {
     enabled: Boolean(globalPickupPolicy?.enabled && pickupSettings?.enabled && pickupEntitlement?.allowed),
@@ -104,7 +105,13 @@ export default async function StoreFrame({
     saved: params?.saved === "1",
   };
 
-  const catalog = products.map(
+  const sourceProducts = !needsCatalog
+    ? []
+    : detail
+      ? products.filter((p) => p.id === detail)
+      : products;
+
+  const catalog = sourceProducts.map(
     ({
       id,
       name,

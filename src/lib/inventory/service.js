@@ -936,6 +936,13 @@ export async function processStockTransferAction(session, transferId, action) {
   if (transfer.businessId !== businessId) {
     return { ok: false, status: 403, code: "FORBIDDEN", message: "You do not have access to this stock transfer." };
   }
+  const perms = getInventoryPermissionsForSession(session);
+  if (!perms.isBusinessWide) {
+    const allowed = new Set((session.authorizedBranches || []).map((b) => b.id));
+    if (!allowed.has(transfer.sourceBranchId) && !allowed.has(transfer.destinationBranchId)) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "You do not have branch access to this stock transfer." };
+    }
+  }
   if (transfer.status !== "PENDING") {
     return {
       ok: false,

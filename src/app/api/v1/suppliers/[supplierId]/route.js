@@ -1,5 +1,6 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { isValidUuid } from "@/lib/branch/service";
+import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
   canAccessSupplierForSession,
   findDuplicateSupplier,
@@ -38,9 +39,27 @@ export async function GET(_request, context) {
       return apiError("FORBIDDEN", "You do not have access to this supplier.", 403);
     }
 
+    const poData = await executeAdminGraphql(
+      `query GetSupplierPurchaseHistory($businessId: UUID!, $supplierId: UUID!) {
+        purchaseOrders(
+          where: { _and: [{ businessId: { eq: $businessId } }, { supplierId: { eq: $supplierId } }] }
+          orderBy: [{ createdAt: DESC }]
+          limit: 50
+        ) {
+          id purchaseNumber referenceNumber branchId status paymentStatus totalAmount paidAmount createdAt
+          branch { id name }
+        }
+      }`,
+      { businessId: session.business.id, supplierId }
+    ).catch(() => null);
+    const allowedBranches = new Set((session.authorizedBranches || []).map((b) => b.id));
+    const purchaseHistory = (poData?.purchaseOrders || []).filter(
+      (po) => perms.isBusinessWide || allowedBranches.has(po.branchId)
+    );
+
     return apiSuccess({
       supplier,
-      purchaseHistory: [],
+      purchaseHistory,
       permissions: perms,
     });
   } catch {

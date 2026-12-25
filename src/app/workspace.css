@@ -13,14 +13,15 @@
     min-height: 44px;
   }
 
-  .vv-metrics,
+  .vv-metrics {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  }
   .vv-filters {
     display: grid;
     gap: 1rem;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  }
-  .vv-metrics:has(> :nth-child(5)) {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   }
   .vv-metrics > * {
     min-width: 0;

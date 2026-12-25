@@ -149,7 +149,7 @@ export function AdminRefundsClient() {
                           <button type="button" onClick={() => { setNote(""); setReviewModal({ refund: r, decision: "REJECT" }); }} className="rounded-control border border-danger/30 px-2.5 py-1 font-semibold text-danger">Reject</button>
                         </>
                       ) : r.status === "APPROVED" ? (
-                        <button type="button" onClick={() => { setNote(""); setReviewModal({ refund: r, decision: "PROCESS" }); }} className="rounded-control border border-primary/40 px-2.5 py-1 font-semibold text-primary">Dispatch Gateway</button>
+                        <button type="button" onClick={() => { setNote(""); setReviewModal({ refund: r, decision: "PROCESS" }); }} className="rounded-control border border-primary/40 px-2.5 py-1 font-semibold text-primary">{r.gatewayProvider === "MOCK_SANDBOX" ? "Simulate Refund" : "Dispatch Gateway"}</button>
                       ) : null}
                     </div>
                   </td>
@@ -194,7 +194,9 @@ export function AdminRefundsClient() {
           <h2 className="font-display text-base font-bold">Confirm Refund Action: {reviewModal.decision}</h2>
           <p className="mt-1 text-xs text-ink-muted">
             {reviewModal.decision === "PROCESS"
-              ? "Refund dispatch strictly requires an active live payment gateway integration."
+              ? reviewModal.refund.gatewayProvider === "MOCK_SANDBOX"
+                ? "Simulate this sandbox refund? No money will be transferred."
+                : "Refund dispatch requires an active live payment gateway integration."
               : `Update refund of ${formatMoney(reviewModal.refund.refundAmount, reviewModal.refund.currency)}.`}
           </p>
           <form onSubmit={handleReview} className="mt-4 space-y-3 text-xs">

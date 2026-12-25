@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
@@ -57,16 +57,20 @@ export function SupplierManagementClient() {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams();
-      if (qVal.trim()) params.set("q", qVal.trim());
-      if (brVal && brVal !== "all") params.set("branchId", brVal);
-      if (stVal && stVal !== "all") params.set("status", stVal);
-      params.set("page", String(pageVal));
-      params.set("pageSize", "10");
-
       const { res, json } = await fetchJsonWithTimeout(
-        `/api/v1/suppliers?${params.toString()}`,
-        { signal }
+        "/api/v1/suppliers/search",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            q: qVal.trim(),
+            branchId: brVal && brVal !== "all" ? brVal : "all",
+            status: stVal && stVal !== "all" ? stVal : "all",
+            page: pageVal,
+            pageSize: 10,
+          }),
+          signal,
+        }
       );
       if (!isCurrent(requestId)) return;
       if (!res.ok || !json?.success) {
@@ -89,7 +93,13 @@ export function SupplierManagementClient() {
     }
   }, [beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadSuppliers(search, branchFilter, statusFilter, page);
+      return;
+    }
     const timer = setTimeout(() => {
       loadSuppliers(search, branchFilter, statusFilter, page);
     }, 200);

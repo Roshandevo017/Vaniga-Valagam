@@ -1,3 +1,5 @@
+import { validCalendarDate, validateBooleans } from "@/lib/admin/inputValidation";
+import { isMockPaymentsEnabled } from "@/lib/payments/config";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { recordPlatformAudit } from "@/lib/admin/service";
 import {
@@ -168,6 +170,7 @@ function buildRevenueAnalyticsQuery({ hasFrom, hasTo }) {
     }
     subscriptionRefunds(${refundWhere}limit: ${FINANCIAL_LIST_LIMIT}) {
       status
+      gatewayProvider
       refundAmount
       processedAt
       createdAt
@@ -311,7 +314,7 @@ export async function getRevenueAnalytics({
   ).length;
 
   const processedRefunds = filterByDate(
-    refunds.filter((r) => String(r.status || "").toUpperCase() === "PROCESSED"),
+    refunds.filter((r) => String(r.status || "").toUpperCase() === "PROCESSED" && !isSimulatedPaymentProvider(r.gatewayProvider)),
     (r) => r.processedAt || r.createdAt,
     fromDate,
     toDate
@@ -535,7 +538,7 @@ function getDetectedGatewayCatalog() {
       mode: "SANDBOX",
       envConfigured: safeCfg.mockEnabled,
       requiredEnvKeys: ["ENABLE_MOCK_PAYMENTS"],
-      supportsRefunds: false,
+      supportsRefunds: safeCfg.mockEnabled,
       description: "Development-only simulated gateway. Disabled in LIVE mode and never counted as real SaaS revenue.",
     },
   ];
@@ -572,6 +575,8 @@ export async function listPaymentGateways() {
 }
 
 export async function updatePaymentGateway(session, body) {
+  const invalid = validateBooleans(body, ["isActive"]);
+  if (invalid) return invalid;
   const gatewayId = String(body?.gatewayId || "").trim().toUpperCase();
   const catalog = getDetectedGatewayCatalog();
   const match = catalog.find((g) => g.id === gatewayId);
@@ -794,7 +799,7 @@ export async function reviewRefundRequest(session, refundId, body) {
   const data = await executeAdminGraphql(
     `query GetRefundById($id: UUID!) {
       subscriptionRefund(id: $id) {
-        id paymentId businessId refundAmount currency status gatewayProvider
+        id paymentId businessId refundAmount currency status gatewayProvider payment { provider status }
       }
     }`,
     { id: refundId }
@@ -804,19 +809,27 @@ export async function reviewRefundRequest(session, refundId, body) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "Refund request not found." };
   }
 
+  const expectedStatus = decision === "PROCESS" ? "APPROVED" : "PENDING";
+  if (refund.status !== expectedStatus) {
+    return { ok: false, status: 409, code: "INVALID_REFUND_STATUS", message: "Refund status changed. Refresh and retry." };
+  }
+
   if (decision === "REJECT") {
     if (!note) {
       return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "A reason is required to reject a refund." };
     }
-    await executeAdminGraphql(
+    const result = await executeAdminGraphql(
       `mutation RejectRefund($id: UUID!, $approvedByUserId: UUID, $note: String, $updatedAt: Timestamp!) {
-        subscriptionRefund_update(
-          id: $id
+        subscriptionRefund_updateMany(
+          where: { id: { eq: $id }, status: { eq: "PENDING" } }
           data: { status: "REJECTED", approvedByUserId: $approvedByUserId, gatewayResponseNote: $note, updatedAt: $updatedAt }
         )
       }`,
       { id: refundId, approvedByUserId: session.user.id, note, updatedAt: new Date().toISOString() }
     );
+    if (result.subscriptionRefund_updateMany !== 1) {
+      return { ok: false, status: 409, code: "INVALID_REFUND_STATUS", message: "Refund is no longer pending." };
+    }
     await recordPlatformAudit({
       actorUserId: session.user.id,
       action: "REFUND_REJECTED",
@@ -829,20 +842,23 @@ export async function reviewRefundRequest(session, refundId, body) {
   }
 
   if (decision === "APPROVE") {
-    await executeAdminGraphql(
+    const result = await executeAdminGraphql(
       `mutation ApproveRefund($id: UUID!, $approvedByUserId: UUID, $note: String, $updatedAt: Timestamp!) {
-        subscriptionRefund_update(
-          id: $id
+        subscriptionRefund_updateMany(
+          where: { id: { eq: $id }, status: { eq: "PENDING" } }
           data: { status: "APPROVED", approvedByUserId: $approvedByUserId, gatewayResponseNote: $note, updatedAt: $updatedAt }
         )
       }`,
       {
         id: refundId,
         approvedByUserId: session.user.id,
-        note: note || "Approved by Super Admin — awaiting live payment gateway refund execution.",
+        note: note || "Approved by Super Admin — awaiting processing.",
         updatedAt: new Date().toISOString(),
       }
     );
+    if (result.subscriptionRefund_updateMany !== 1) {
+      return { ok: false, status: 409, code: "INVALID_REFUND_STATUS", message: "Refund is no longer pending." };
+    }
     await recordPlatformAudit({
       actorUserId: session.user.id,
       action: "REFUND_APPROVED",
@@ -854,7 +870,31 @@ export async function reviewRefundRequest(session, refundId, body) {
     return { ok: true, ...(await listRefundManagement()) };
   }
 
-  // decision === "PROCESS": Strictly refuse simulated/fake gateway execution!
+  if (refund.gatewayProvider === "MOCK_SANDBOX") {
+    if (!isMockPaymentsEnabled() || refund.payment?.provider !== "MOCK_SANDBOX" ||
+        refund.payment.status !== "VERIFIED") {
+      return { ok: false, status: 409, code: "MOCK_REFUND_UNAVAILABLE", message: "A verified sandbox payment and development mock mode are required." };
+    }
+    const result = await executeAdminGraphql(
+      `mutation ProcessMockRefund($id: UUID!, $reference: String!, $now: Timestamp!) {
+        subscriptionRefund_updateMany(
+          where: { id: { eq: $id }, status: { eq: "APPROVED" }, gatewayProvider: { eq: "MOCK_SANDBOX" } }
+          data: { status: "PROCESSED", gatewayRefundId: $reference, processedAt: $now, updatedAt: $now,
+                  gatewayResponseNote: "Simulated refund. No money transferred." }
+        )
+      }`,
+      { id: refundId, reference: "mock_refund_" + refundId, now: new Date().toISOString() }
+    );
+    if (result.subscriptionRefund_updateMany !== 1) {
+      return { ok: false, status: 409, code: "INVALID_REFUND_STATUS", message: "Refund is no longer approved." };
+    }
+    await recordPlatformAudit({
+      actorUserId: session.user.id, action: "MOCK_REFUND_PROCESSED", targetType: "REFUND",
+      targetId: refundId, summary: "Simulated a sandbox refund without money movement.",
+    });
+    return { ok: true, ...(await listRefundManagement()) };
+  }
+
   const gwCatalog = getDetectedGatewayCatalog();
   const matchedGw = gwCatalog.find((g) => g.id === String(refund.gatewayProvider || "").toUpperCase());
   if (!matchedGw || !matchedGw.supportsRefunds) {
@@ -922,9 +962,11 @@ export async function getTaxManagement() {
 }
 
 export async function addTaxRateConfig(session, body) {
+  const invalid = validateBooleans(body, ["isActive"]);
+  if (invalid) return invalid;
   const label = String(body?.label || "").trim().slice(0, 80);
   const taxCode = String(body?.taxCode || "GST").trim().toUpperCase().slice(0, 30);
-  const ratePercent = Number(body?.ratePercent);
+  const ratePercent = body?.ratePercent;
   const effectiveFrom = String(body?.effectiveFrom || "").trim();
   const hsnSacCode = body?.hsnSacCode ? String(body.hsnSacCode).trim().slice(0, 20) : null;
 
@@ -936,8 +978,8 @@ export async function addTaxRateConfig(session, body) {
       message: "Valid tax label and rate percentage (0–100) are required.",
     };
   }
-  if (!effectiveFrom) {
-    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Effective date is required." };
+  if (!validCalendarDate(effectiveFrom)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "A valid effective date (YYYY-MM-DD) is required." };
   }
 
   const current = await getPlatformConfigRecord("TAX_SETTINGS", { rates: [] });

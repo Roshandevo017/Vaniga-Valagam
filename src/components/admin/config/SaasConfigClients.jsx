@@ -120,6 +120,7 @@ export function AdminPlanBuilderClient() {
             : `Plan "${plan.name}" activated for new signups.`
       );
     } catch (err) {
+      setConfirmAction(null);
       flash.error(err.message || `Failed to ${type.toLowerCase()} plan.`);
     } finally {
       setActionPlanId(null);
@@ -214,7 +215,7 @@ export function AdminPlanBuilderClient() {
           </h2>
           <p className="mt-2 text-xs text-ink-muted">
             {confirmAction.type === "DELETE"
-              ? `This will permanently delete "${confirmAction.plan.name}" (${confirmAction.plan.code}). Deletion is only allowed if no subscriptions, payment records, or promotions reference this plan. This action cannot be undone.`
+              ? `This will permanently delete "${confirmAction.plan.name}" (${confirmAction.plan.code}) from the plan catalog. Existing historical records will keep their plan code, and this action cannot be undone.`
               : confirmAction.type === "ARCHIVE"
                 ? `Archiving "${confirmAction.plan.name}" (${confirmAction.plan.code}) hides it from new signups and upgrades while preserving all existing subscriptions and payment history.`
                 : `Activating "${confirmAction.plan.name}" (${confirmAction.plan.code}) makes it available again for new signups and upgrades.`}
@@ -381,9 +382,9 @@ export function AdminUsageLimitsClient() {
   return (
     <AdminPageFrame>
       <form onSubmit={savePolicy} className="grid gap-3 rounded-card border border-border bg-surface p-4 shadow-card sm:grid-cols-4 text-xs items-end">
-        <div><label className="font-semibold text-ink-muted">Warning Threshold %</label><input type="number" min="50" max="100" value={policy.warningThresholdPercent} onChange={(e) => setPolicy((p) => ({ ...p, warningThresholdPercent: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
-        <div><label className="font-semibold text-ink-muted">Default Max Products</label><input type="number" min="10" value={policy.defaultMaxProducts} onChange={(e) => setPolicy((p) => ({ ...p, defaultMaxProducts: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
-        <div><label className="font-semibold text-ink-muted">Storage Quota (MB)</label><input type="number" min="50" value={policy.defaultStorageMb} onChange={(e) => setPolicy((p) => ({ ...p, defaultStorageMb: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+        <div><label htmlFor="admin-threshold" className="font-semibold text-ink-muted">Warning Threshold %</label><input id="admin-threshold" type="number" min="0" max="100" value={policy.warningThresholdPercent} onChange={(e) => setPolicy((p) => ({ ...p, warningThresholdPercent: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+        <div><label htmlFor="admin-products" className="font-semibold text-ink-muted">Default Max Products</label><input id="admin-products" type="number" min="10" value={policy.defaultMaxProducts} onChange={(e) => setPolicy((p) => ({ ...p, defaultMaxProducts: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+        <div><label htmlFor="admin-storage" className="font-semibold text-ink-muted">Storage Quota (MB)</label><input id="admin-storage" type="number" min="50" value={policy.defaultStorageMb} onChange={(e) => setPolicy((p) => ({ ...p, defaultStorageMb: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
         <button type="submit" className="inline-flex items-center justify-center gap-1 rounded-control bg-primary px-4 py-2 font-semibold text-on-primary"><Save className="size-3.5" /> Save Policy</button>
       </form>
 
@@ -446,20 +447,20 @@ export function AdminSettingsClient() {
     <AdminPageFrame>
       <form onSubmit={save} className="max-w-2xl rounded-card border border-border bg-surface p-6 shadow-card space-y-4 text-xs">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="font-semibold text-ink-muted">Platform Name</label><input required value={settings.platformName} onChange={(e) => setSettings((s) => ({ ...s, platformName: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
-          <div><label className="font-semibold text-ink-muted">Support Email</label><input type="email" value={settings.supportEmail} onChange={(e) => setSettings((s) => ({ ...s, supportEmail: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+          <div><label htmlFor="admin-platform-name" className="font-semibold text-ink-muted">Platform Name</label><input id="admin-platform-name" required value={settings.platformName} onChange={(e) => setSettings((s) => ({ ...s, platformName: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+          <div><label htmlFor="admin-support-email" className="font-semibold text-ink-muted">Support Email</label><input id="admin-support-email" type="email" value={settings.supportEmail} onChange={(e) => setSettings((s) => ({ ...s, supportEmail: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
         </div>
-        <div><label className="font-semibold text-ink-muted">Platform Tagline</label><input value={settings.tagline} onChange={(e) => setSettings((s) => ({ ...s, tagline: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+        <div><label htmlFor="admin-tagline" className="font-semibold text-ink-muted">Platform Tagline</label><input id="admin-tagline" value={settings.tagline} onChange={(e) => setSettings((s) => ({ ...s, tagline: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="font-semibold text-ink-muted">Default Trial Days</label><input type="number" min="0" max="90" value={settings.defaultTrialDays} onChange={(e) => setSettings((s) => ({ ...s, defaultTrialDays: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
-          <div><label className="font-semibold text-ink-muted">Primary Brand Color</label><input type="text" value={settings.primaryBrandColor} onChange={(e) => setSettings((s) => ({ ...s, primaryBrandColor: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2 font-mono" /></div>
+          <div><label htmlFor="admin-trial-days" className="font-semibold text-ink-muted">Default Trial Days</label><input id="admin-trial-days" type="number" min="0" max="90" value={settings.defaultTrialDays} onChange={(e) => setSettings((s) => ({ ...s, defaultTrialDays: Number(e.target.value) }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+          <div><label htmlFor="admin-brand-color" className="font-semibold text-ink-muted">Primary Brand Color</label><input id="admin-brand-color" type="text" value={settings.primaryBrandColor} onChange={(e) => setSettings((s) => ({ ...s, primaryBrandColor: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2 font-mono" /></div>
         </div>
         <div className="space-y-2 rounded-control border border-border bg-porcelain p-3">
           <label className="flex items-center gap-2"><input type="checkbox" checked={settings.allowPublicRegistration} onChange={(e) => setSettings((s) => ({ ...s, allowPublicRegistration: e.target.checked }))} /> Allow Public Business Registration</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={settings.requireEmailVerification} onChange={(e) => setSettings((s) => ({ ...s, requireEmailVerification: e.target.checked }))} /> Require Email Verification for Paid Actions</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={settings.requireAdminApprovalForNewBusinesses} onChange={(e) => setSettings((s) => ({ ...s, requireAdminApprovalForNewBusinesses: e.target.checked }))} /> Require Manual Super Admin Approval for New Businesses</label>
         </div>
-        <div><label className="font-semibold text-ink-muted">Global Maintenance Notice (Optional)</label><textarea rows={2} value={settings.maintenanceNotice} onChange={(e) => setSettings((s) => ({ ...s, maintenanceNotice: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
+        <div><label htmlFor="admin-maintenance-notice" className="font-semibold text-ink-muted">Global Maintenance Notice (Optional)</label><textarea id="admin-maintenance-notice" rows={2} value={settings.maintenanceNotice} onChange={(e) => setSettings((s) => ({ ...s, maintenanceNotice: e.target.value }))} className="mt-1 w-full rounded-control border border-border bg-porcelain px-3 py-2" /></div>
         <button type="submit" disabled={saving} className="inline-flex items-center gap-1.5 rounded-control bg-primary px-5 py-2 font-semibold text-on-primary"><Save className="size-3.5" /> {saving ? "Saving..." : "Save Global Settings"}</button>
       </form>
     </AdminPageFrame>

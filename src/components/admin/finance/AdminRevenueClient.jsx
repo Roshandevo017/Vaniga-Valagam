@@ -95,9 +95,9 @@ export function AdminRevenueClient() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-ink" />
+          <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-ink" />
           <span className="text-ink-muted">to</span>
-          <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-ink" />
+          <input aria-label="End date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-ink" />
           <button type="button" onClick={load} className="inline-flex items-center gap-1 rounded-control border border-border bg-surface-muted px-3 py-1.5 font-semibold text-ink">
             <RefreshCw className="size-3.5" /> Refresh
           </button>

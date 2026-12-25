@@ -7,6 +7,11 @@ import {
 import { isPlatformFeatureEnabledForBusiness } from "@/lib/admin/saasConfigService";
 import { isValidUuid } from "@/lib/branch/service";
 import { USER_ROLES } from "@/lib/auth/rbac";
+import { calculateGstLine } from "@/lib/gst/gst-calculator";
+import { determinePlaceOfSupply } from "@/lib/gst/gst-place-of-supply";
+import { normalizeIndianState } from "@/lib/gst/gst-validator";
+
+const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 export const B2B_FEATURE_KEY = "B2B_WHOLESALE_PORTAL";
 export const QUOTATION_TARGET_TYPE = "B2B_QUOTATION";
@@ -75,6 +80,16 @@ export async function upsertDealerAccount({ businessId, customerId, body, actorU
   }
   const existingRec = await getPlatformConfigRecord(dealerKey(customerId), null);
   const existing = existingRec.value || {};
+  const gstin = String(body?.gstin ?? existing.gstin ?? "").trim().toUpperCase();
+  if (gstin && !GSTIN_REGEX.test(gstin)) {
+    return { ok: false, status: 422, message: "Invalid GSTIN format." };
+  }
+  if (body?.creditTermDays !== undefined && (!Number.isFinite(Number(body.creditTermDays)) || Number(body.creditTermDays) < 0 || Number(body.creditTermDays) > 180)) {
+    return { ok: false, status: 422, message: "Credit term days must be a finite number between 0 and 180." };
+  }
+  if (body?.discountPercent !== undefined && (!Number.isFinite(Number(body.discountPercent)) || Number(body.discountPercent) < 0 || Number(body.discountPercent) > 50)) {
+    return { ok: false, status: 422, message: "Dealer discount percent must be between 0 and 50." };
+  }
   const status = isAdmin && ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"].includes(String(body?.status || "").toUpperCase())
     ? String(body.status).toUpperCase()
     : existing.status || "PENDING";
@@ -86,7 +101,7 @@ export async function upsertDealerAccount({ businessId, customerId, body, actorU
     phone: customer.phone,
     email: customer.email || "",
     companyName: String(body?.companyName ?? existing.companyName ?? customer.fullName).trim().slice(0, 140),
-    gstin: String(body?.gstin ?? existing.gstin ?? "").trim().toUpperCase().slice(0, 20),
+    gstin: gstin.slice(0, 20),
     creditTermDays: Math.max(0, Math.min(180, Math.floor(Number(body?.creditTermDays ?? existing.creditTermDays ?? 15)))),
     discountPercent: Math.max(0, Math.min(50, round2(body?.discountPercent ?? existing.discountPercent ?? 0))),
     status,
@@ -141,6 +156,31 @@ export async function saveWholesalePricingRule(session, body) {
     : "PRODUCT";
   const scopeValue = String(body?.scopeValue || "").trim();
   if (!scopeValue) return { ok: false, status: 422, message: "Select a product, category, or brand." };
+  if (scopeType === "PRODUCT" || scopeType === "CATEGORY") {
+    if (!isValidUuid(scopeValue)) {
+      return { ok: false, status: 422, message: `Valid ${scopeType.toLowerCase()} ID is required.` };
+    }
+    const queryStr = scopeType === "PRODUCT"
+      ? `query VerifyB2bProduct($id: UUID!) { product(id: $id) { id businessId } }`
+      : `query VerifyB2bCategory($id: UUID!) { category(id: $id) { id businessId } }`;
+    const check = await executeAdminGraphql(queryStr, { id: scopeValue });
+    const entity = scopeType === "PRODUCT" ? check?.product : check?.category;
+    if (!entity || entity.businessId !== businessId) {
+      return { ok: false, status: 404, message: `${scopeType === "PRODUCT" ? "Product" : "Category"} not found in this business.` };
+    }
+  }
+  const moqRaw = body?.moq !== undefined ? Number(body.moq) : 5;
+  if (!Number.isFinite(moqRaw) || moqRaw < 1) {
+    return { ok: false, status: 422, message: "MOQ must be a finite number of at least 1." };
+  }
+  const bulkDiscRaw = body?.bulkDiscountPercent !== undefined ? Number(body.bulkDiscountPercent) : 0;
+  if (!Number.isFinite(bulkDiscRaw) || bulkDiscRaw < 0 || bulkDiscRaw > 80) {
+    return { ok: false, status: 422, message: "Bulk discount percent must be between 0 and 80." };
+  }
+  const tierPriceRaw = body?.tierUnitPrice !== undefined && body?.tierUnitPrice !== null && body?.tierUnitPrice !== "" ? Number(body.tierUnitPrice) : null;
+  if (tierPriceRaw !== null && (!Number.isFinite(tierPriceRaw) || tierPriceRaw <= 0)) {
+    return { ok: false, status: 422, message: "Tier unit price must be a positive finite number." };
+  }
 
   const id = body?.id ? String(body.id) : `rule-${crypto.randomBytes(3).toString("hex")}`;
   const rule = {
@@ -148,9 +188,9 @@ export async function saveWholesalePricingRule(session, body) {
     scopeType,
     scopeValue,
     label: String(body?.label || scopeValue).slice(0, 120),
-    moq: Math.max(1, Math.floor(Number(body?.moq || 5))),
-    bulkDiscountPercent: Math.max(0, Math.min(80, round2(body?.bulkDiscountPercent || 0))),
-    tierUnitPrice: body?.tierUnitPrice ? round2(body.tierUnitPrice) : null,
+    moq: Math.max(1, Math.floor(moqRaw)),
+    bulkDiscountPercent: Math.max(0, Math.min(80, round2(bulkDiscRaw))),
+    tierUnitPrice: tierPriceRaw !== null ? round2(tierPriceRaw) : null,
     expiresAt: body?.expiresAt || null,
     isActive: body?.isActive !== undefined ? Boolean(body.isActive) : true,
   };
@@ -199,14 +239,23 @@ export function resolveWholesalePrice({ product, rules = [], quantity = 1, deale
 // ---------------------------------------------------------------------------
 
 async function listLogs(targetType, businessId = null) {
-  const data = await executeAdminGraphql(
-    `query ListB2bLogs($targetType: String!) {
-      platformAuditLogs(where: { targetType: { eq: $targetType } }, orderBy: [{ createdAt: DESC }], limit: 300) {
-        id actorUserId action targetId reason result summary metadataJson createdAt
-      }
-    }`,
-    { targetType }
-  );
+  const data = businessId
+    ? await executeAdminGraphql(
+        `query ListB2bLogsScoped($targetType: String!, $businessId: UUID!) {
+          platformAuditLogs(where: { _and: [{ targetType: { eq: $targetType } }, { targetId: { eq: $businessId } }] }, orderBy: [{ createdAt: DESC }], limit: 300) {
+            id actorUserId action targetId reason result summary metadataJson createdAt
+          }
+        }`,
+        { targetType, businessId }
+      )
+    : await executeAdminGraphql(
+        `query ListB2bLogs($targetType: String!) {
+          platformAuditLogs(where: { targetType: { eq: $targetType } }, orderBy: [{ createdAt: DESC }], limit: 300) {
+            id actorUserId action targetId reason result summary metadataJson createdAt
+          }
+        }`,
+        { targetType }
+      );
   return (data?.platformAuditLogs || [])
     .map((r) => ({
       id: r.id,
@@ -233,26 +282,40 @@ export async function createQuotationOrOrder({
     return { ok: false, status: 422, message: "Valid business, branch, and at least one item are required." };
   }
 
-  const [rules, data] = await Promise.all([
+  const [rules, data, dealerRec] = await Promise.all([
     getWholesalePricingRules(businessId),
     executeAdminGraphql(
       `query GetB2bCatalog($businessId: UUID!, $branchId: UUID!) {
-        branch(id: $branchId) { id businessId name isActive }
-        products(where: { businessId: { eq: $businessId } }) { id name sku brand categoryId sellingPrice isActive }
+        branch(id: $branchId) { id businessId name state isActive }
+        products(where: { businessId: { eq: $businessId } }) { id name sku brand categoryId sellingPrice taxRate taxInclusive isActive }
         inventoryItems(where: { _and: [{ businessId: { eq: $businessId } }, { branchId: { eq: $branchId } }] }) {
-          productId quantityOnHand reservedQuantity
+          id productId quantityOnHand reservedQuantity
         }
       }`,
       { businessId, branchId }
     ),
+    isValidUuid(dealer?.customerId) ? getPlatformConfigRecord(dealerKey(dealer.customerId), null) : Promise.resolve({ value: null }),
   ]);
 
   const branch = data?.branch;
   if (!branch || branch.businessId !== businessId) return { ok: false, status: 404, message: "Branch not found." };
+  const verifiedDealer = dealerRec?.value && dealerRec.value.businessId === businessId ? dealerRec.value : null;
+  const authoritativeDiscountPercent = verifiedDealer ? Number(verifiedDealer.discountPercent || 0) : 0;
+  const effectiveGstin = verifiedDealer?.gstin || dealer?.gstin || "";
+  const supply = determinePlaceOfSupply({
+    transactionType: "SALE",
+    businessState: normalizeIndianState(branch.state),
+    customerState: normalizeIndianState(null, effectiveGstin),
+  });
   const prodMap = new Map((data?.products || []).map((p) => [p.id, p]));
   const invMap = new Map((data?.inventoryItems || []).map((i) => [i.productId, i]));
 
   const pricedItems = [];
+  let subtotal = 0;
+  let taxAmount = 0;
+  let cgstAmount = 0;
+  let sgstAmount = 0;
+  let igstAmount = 0;
   let grandTotal = 0;
 
   for (const raw of items) {
@@ -265,7 +328,7 @@ export async function createQuotationOrOrder({
       product: prod,
       rules,
       quantity: qty,
-      dealerDiscountPercent: Number(dealer?.discountPercent || 0),
+      dealerDiscountPercent: authoritativeDiscountPercent,
     });
     if (qty < pricing.moq) {
       return { ok: false, status: 422, message: `MOQ not met for ${prod.name}. Minimum order quantity is ${pricing.moq}.` };
@@ -277,7 +340,18 @@ export async function createQuotationOrOrder({
         return { ok: false, status: 409, message: `Insufficient stock for ${prod.name} at ${branch.name}. Available: ${avail}.` };
       }
     }
-    const lineTotal = round2(pricing.wholesaleUnitPrice * qty);
+    const netAmount = round2(pricing.wholesaleUnitPrice * qty);
+    const gst = calculateGstLine({
+      netAmount,
+      product: prod,
+      supplyType: supply.supplyType,
+    });
+    subtotal = round2(subtotal + gst.taxableAmount);
+    taxAmount = round2(taxAmount + gst.taxAmount);
+    cgstAmount = round2(cgstAmount + gst.cgstAmount);
+    sgstAmount = round2(sgstAmount + gst.sgstAmount);
+    igstAmount = round2(igstAmount + gst.igstAmount);
+    const lineTotal = gst.lineTotal;
     grandTotal = round2(grandTotal + lineTotal);
     pricedItems.push({
       productId: prod.id,
@@ -286,6 +360,9 @@ export async function createQuotationOrOrder({
       quantity: qty,
       retailPrice: pricing.retailPrice,
       unitPrice: pricing.wholesaleUnitPrice,
+      taxableAmount: gst.taxableAmount,
+      taxRate: gst.taxRate,
+      taxAmount: gst.taxAmount,
       lineTotal,
     });
   }
@@ -300,12 +377,17 @@ export async function createQuotationOrOrder({
     code,
     kind,
     fulfillmentMode: "IN_STORE_PICKUP", // Hard restriction: no home delivery or courier shipping
-    customerId: dealer?.customerId || null,
-    companyName: dealer?.companyName || "Wholesale Customer",
-    gstin: dealer?.gstin || "",
+    customerId: verifiedDealer?.customerId || dealer?.customerId || null,
+    companyName: verifiedDealer?.companyName || dealer?.companyName || "Wholesale Customer",
+    gstin: effectiveGstin,
     branchId: branch.id,
     branchName: branch.name,
     items: pricedItems,
+    subtotal,
+    taxAmount,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
     grandTotal,
     validUntil,
     note: String(note || "").slice(0, 250),
@@ -332,12 +414,48 @@ export async function createQuotationOrOrder({
     }
   );
 
+  if (kind === "ORDER") {
+    const now = new Date().toISOString();
+    for (const item of pricedItems) {
+      const inv = invMap.get(item.productId);
+      if (!inv?.id) continue;
+      const nextReserved = Number(inv.reservedQuantity || 0) + item.quantity;
+      await executeAdminGraphql(
+        `mutation ReserveB2bStock($id: UUID!, $reservedQuantity: Int!, $updatedAt: Timestamp!) {
+          inventoryItem_update(id: $id, data: { reservedQuantity: $reservedQuantity, updatedAt: $updatedAt })
+        }`,
+        { id: inv.id, reservedQuantity: nextReserved, updatedAt: now }
+      ).catch(() => null);
+    }
+  }
+
   return { ok: true, id: res?.platformAuditLog_insert?.id || null, ...payload, status: initialStatus };
 }
 
 export async function updateB2bDocumentStatus(session, { id, targetType, status }) {
   const businessId = session.business?.id;
   if (!isValidUuid(id)) return { ok: false, status: 422, message: "Invalid ID." };
+  const nextStatus = String(status || "").trim().toUpperCase();
+  const transitions =
+    targetType === QUOTATION_TARGET_TYPE
+      ? {
+          REQUESTED: ["APPROVED", "REJECTED", "CONVERTED", "EXPIRED"],
+          APPROVED: ["CONVERTED", "EXPIRED"],
+          REJECTED: [],
+          CONVERTED: [],
+          EXPIRED: [],
+        }
+      : {
+          PENDING_APPROVAL: ["APPROVED", "REJECTED", "CANCELLED"],
+          APPROVED: ["COMPLETED", "CANCELLED"],
+          REJECTED: [],
+          COMPLETED: [],
+          CANCELLED: [],
+        };
+  const allAllowed = new Set(Object.keys(transitions));
+  if (!allAllowed.has(nextStatus)) {
+    return { ok: false, status: 422, message: `Invalid status: ${nextStatus}` };
+  }
   const data = await executeAdminGraphql(
     `query GetB2bDoc($id: UUID!) { platformAuditLog(id: $id) { id targetType targetId result metadataJson } }`,
     { id }
@@ -346,11 +464,42 @@ export async function updateB2bDocumentStatus(session, { id, targetType, status 
   if (!row || row.targetType !== targetType || row.targetId !== businessId) {
     return { ok: false, status: 404, message: "Record not found." };
   }
+  const currentStatus = String(row.result || "").toUpperCase();
+  if (!(transitions[currentStatus] || []).includes(nextStatus)) {
+    return { ok: false, status: 409, message: `Cannot transition ${currentStatus} to ${nextStatus}.` };
+  }
   await executeAdminGraphql(
     `mutation UpdB2bDoc($id: UUID!, $result: String!) { platformAuditLog_update(id: $id, data: { result: $result }) }`,
-    { id, result: String(status).toUpperCase() }
+    { id, result: nextStatus }
   );
-  return { ok: true, status: String(status).toUpperCase() };
+  if (targetType === ORDER_TARGET_TYPE && ["REJECTED", "CANCELLED", "COMPLETED"].includes(nextStatus)) {
+    const meta = parseJsonSafe(row.metadataJson, {});
+    if (isValidUuid(meta.branchId) && Array.isArray(meta.items)) {
+      const now = new Date().toISOString();
+      for (const item of meta.items) {
+        const qty = Math.max(0, Math.floor(Number(item.quantity || 0)));
+        if (!qty || !isValidUuid(item.productId)) continue;
+        const invRes = await executeAdminGraphql(
+          `query FindB2bInv($businessId: UUID!, $branchId: UUID!, $productId: UUID!) {
+            inventoryItems(where: { _and: [{ businessId: { eq: $businessId } }, { branchId: { eq: $branchId } }, { productId: { eq: $productId } }] }, limit: 1) {
+              id reservedQuantity
+            }
+          }`,
+          { businessId, branchId: meta.branchId, productId: item.productId }
+        ).catch(() => null);
+        const inv = invRes?.inventoryItems?.[0];
+        if (!inv?.id) continue;
+        const nextReserved = Math.max(0, Number(inv.reservedQuantity || 0) - qty);
+        await executeAdminGraphql(
+          `mutation ReleaseB2bStock($id: UUID!, $reservedQuantity: Int!, $updatedAt: Timestamp!) {
+            inventoryItem_update(id: $id, data: { reservedQuantity: $reservedQuantity, updatedAt: $updatedAt })
+          }`,
+          { id: inv.id, reservedQuantity: nextReserved, updatedAt: now }
+        ).catch(() => null);
+      }
+    }
+  }
+  return { ok: true, status: nextStatus };
 }
 
 export async function getB2bOverview(businessId) {

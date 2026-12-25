@@ -1,3 +1,4 @@
+import { invalidInput, validateDateRange } from "@/lib/admin/inputValidation";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { recordPlatformAudit } from "@/lib/admin/service";
 import { isValidUuid } from "@/lib/branch/service";
@@ -77,12 +78,15 @@ export async function moderatePlatformReview(session, reviewId, body) {
   if (!["APPROVED", "REJECTED", "PENDING"].includes(nextStatus)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Status must be APPROVED, REJECTED, or PENDING." };
   }
-  await executeAdminGraphql(
+  const updated = await executeAdminGraphql(
     `mutation ModerateReview($id: UUID!, $status: String!, $updatedAt: Timestamp!) {
-      productReview_update(id: $id, data: { status: $status, updatedAt: $updatedAt })
+      productReview_updateMany(where: { id: { eq: $id } }, data: { status: $status, updatedAt: $updatedAt })
     }`,
     { id: reviewId, status: nextStatus, updatedAt: new Date().toISOString() }
   );
+  if (updated.productReview_updateMany !== 1) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Review not found." };
+  }
   await recordPlatformAudit({
     actorUserId: session.user.id,
     action: "REVIEW_MODERATED",
@@ -134,14 +138,26 @@ export async function createKnowledgeBaseArticle(session, body) {
 
 export async function updateKnowledgeBaseArticle(session, articleId, body) {
   if (!isValidUuid(articleId)) return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid articleId." };
+  const { knowledgeBaseArticle: existing } = await executeAdminGraphql(
+    `query ArticleContent($id: UUID!) { knowledgeBaseArticle(id: $id) { title content } }`,
+    { id: articleId }
+  );
+  if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Article not found." };
+  for (const field of ["title", "content"]) {
+    const value = body?.[field] === undefined ? existing[field] : body[field];
+    if (typeof value !== "string" || !value.trim()) return invalidInput("Article title and content cannot be empty.");
+  }
   const status = ["DRAFT", "PUBLISHED", "ARCHIVED"].includes(String(body?.status || "").toUpperCase()) ? String(body.status).toUpperCase() : undefined;
   const now = new Date().toISOString();
-  await executeAdminGraphql(
+  const updated = await executeAdminGraphql(
     `mutation UpdateKbArticle($id: UUID!, $title: String, $category: String, $audience: String, $summary: String, $content: String, $status: String, $publishedAt: Timestamp, $updatedAt: Timestamp!) {
-      knowledgeBaseArticle_update(id: $id, data: { title: $title, category: $category, audience: $audience, summary: $summary, content: $content, status: $status, publishedAt: $publishedAt, updatedAt: $updatedAt })
+      knowledgeBaseArticle_updateMany(where: { id: { eq: $id } }, data: { title: $title, category: $category, audience: $audience, summary: $summary, content: $content, status: $status, publishedAt: $publishedAt, updatedAt: $updatedAt })
     }`,
     { id: articleId, title: body?.title, category: body?.category, audience: body?.audience, summary: body?.summary, content: body?.content, status, publishedAt: status === "PUBLISHED" ? now : undefined, updatedAt: now }
   );
+  if (updated.knowledgeBaseArticle_updateMany !== 1) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Article not found." };
+  }
   await recordPlatformAudit({ actorUserId: session.user.id, action: "KB_ARTICLE_UPDATED", targetType: "KNOWLEDGE_BASE", targetId: articleId, summary: `Updated KB article ${articleId.slice(0, 8)}` });
   return { ok: true, ...(await listKnowledgeBaseArticles()) };
 }
@@ -163,9 +179,12 @@ export async function createPlatformPromotion(session, body) {
   const name = String(body?.name || "").trim().slice(0, 150);
   const code = String(body?.code || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 40);
   const discountValue = Number(body?.discountValue || 0);
-  const discountType = String(body?.discountType || "PERCENTAGE").toUpperCase() === "FIXED" ? "FIXED" : "PERCENTAGE";
-  if (!name || !code || discountValue <= 0) {
-    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid campaign name, code, and positive discount value are required." };
+  const discountType = String(body?.discountType ?? "PERCENTAGE").toUpperCase();
+  if (!["FIXED", "PERCENTAGE"].includes(discountType)) return invalidInput("Unsupported discount type.");
+  const dates = validateDateRange(body);
+  if (!dates.ok) return dates;
+  if (!name || !code || !Number.isFinite(discountValue) || discountValue <= 0 || (discountType === "PERCENTAGE" && discountValue > 100)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid campaign name, code, and positive discount value are required. Percentage discounts cannot exceed 100%." };
   }
   await executeAdminGraphql(
     `mutation InsertPromo($name: String!, $code: String!, $description: String, $targetAudience: String!, $targetPlanCode: String, $discountType: String!, $discountValue: Float!, $startsAt: Timestamp, $endsAt: Timestamp, $createdByUserId: UUID) {
@@ -177,8 +196,8 @@ export async function createPlatformPromotion(session, body) {
       targetAudience: String(body?.targetAudience || "ALL_BUSINESSES").slice(0, 40),
       targetPlanCode: body?.targetPlanCode ? String(body.targetPlanCode).toUpperCase().slice(0, 40) : null,
       discountType, discountValue,
-      startsAt: body?.startsAt ? new Date(body.startsAt).toISOString() : null,
-      endsAt: body?.endsAt ? new Date(body.endsAt).toISOString() : null,
+      startsAt: dates.startsAt,
+      endsAt: dates.endsAt,
       createdByUserId: session.user.id,
     }
   );
@@ -188,13 +207,17 @@ export async function createPlatformPromotion(session, body) {
 
 export async function togglePlatformPromotion(session, promoId, body) {
   if (!isValidUuid(promoId)) return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid promoId." };
-  const isActive = Boolean(body?.isActive);
-  await executeAdminGraphql(
+  if (typeof body?.isActive !== "boolean") return invalidInput("isActive must be a boolean.");
+  const isActive = body.isActive;
+  const updated = await executeAdminGraphql(
     `mutation TogglePromo($id: UUID!, $isActive: Boolean!, $updatedAt: Timestamp!) {
-      platformPromotion_update(id: $id, data: { isActive: $isActive, updatedAt: $updatedAt })
+      platformPromotion_updateMany(where: { id: { eq: $id } }, data: { isActive: $isActive, updatedAt: $updatedAt })
     }`,
     { id: promoId, isActive, updatedAt: new Date().toISOString() }
   );
+  if (updated.platformPromotion_updateMany !== 1) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Promotion not found." };
+  }
   await recordPlatformAudit({ actorUserId: session.user.id, action: isActive ? "PROMOTION_ACTIVATED" : "PROMOTION_DEACTIVATED", targetType: "PLATFORM_PROMOTION", targetId: promoId, summary: `${isActive ? "Activated" : "Deactivated"} platform campaign` });
   return { ok: true, ...(await listPlatformPromotions()) };
 }

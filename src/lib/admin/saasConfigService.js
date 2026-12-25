@@ -1,3 +1,5 @@
+import { invalidInput, validateBooleans } from "@/lib/admin/inputValidation";
+import { isValidEmail } from "@/lib/auth/config";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { recordPlatformAudit } from "@/lib/admin/service";
 import { EMAIL_TEMPLATE_NAMES, renderEmailTemplate } from "@/lib/email/templates";
@@ -57,7 +59,8 @@ export async function updateFeatureManagement(session, body) {
   if (body?.mode === "TOGGLE_PLAN_FEATURE") {
     const featureKey = String(body.featureKey || "").toUpperCase();
     const planCode = String(body.planCode || "").toUpperCase();
-    const enabled = Boolean(body.enabled);
+    if (typeof body.enabled !== "boolean") return invalidInput("enabled must be a boolean.");
+    const enabled = body.enabled;
     nextFeatures = current.features.map((f) => {
       if (f.key !== featureKey) return f;
       const set = new Set((f.plans || []).map((p) => String(p).toUpperCase()));
@@ -139,7 +142,7 @@ export async function getUsageAndLimitsOverview() {
   ]);
 
   const policy = policyCfg.value || {};
-  const threshold = Number(policy.warningThresholdPercent || 80);
+  const threshold = Number(policy.warningThresholdPercent ?? 80);
   const planMap = new Map((data?.subscriptionPlans || []).map((p) => [p.code, p]));
   const latestSub = new Map();
   for (const s of [...(data?.businessSubscriptions || [])].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))) {
@@ -206,10 +209,16 @@ export async function getUsageAndLimitsOverview() {
 }
 
 export async function updateUsageLimitsPolicy(session, body) {
-  const warningThresholdPercent = Math.max(50, Math.min(100, Number(body?.warningThresholdPercent) || 80));
-  const defaultMaxProducts = Math.max(10, Number(body?.defaultMaxProducts) || 5000);
-  const defaultStorageMb = Math.max(50, Number(body?.defaultStorageMb) || 500);
-  const enforceHardLimits = Boolean(body?.enforceHardLimits);
+  const invalid = validateBooleans(body, ["enforceHardLimits"]);
+  if (invalid) return invalid;
+  const warningThresholdPercent = body?.warningThresholdPercent;
+  if (!Number.isFinite(warningThresholdPercent) || warningThresholdPercent < 0 || warningThresholdPercent > 100) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Warning threshold must be between 0 and 100." };
+  }
+  const { value: current } = await getPlatformConfigRecord("USAGE_LIMITS_POLICY", {});
+  const defaultMaxProducts = Math.max(10, Number(body?.defaultMaxProducts ?? current?.defaultMaxProducts) || 5000);
+  const defaultStorageMb = Math.max(50, Number(body?.defaultStorageMb ?? current?.defaultStorageMb) || 500);
+  const enforceHardLimits = Boolean(body?.enforceHardLimits ?? current?.enforceHardLimits ?? true);
 
   const value = { warningThresholdPercent, defaultMaxProducts, defaultStorageMb, enforceHardLimits };
   await upsertPlatformConfigRecord({
@@ -255,6 +264,12 @@ export async function getGlobalPlatformSettings() {
 }
 
 export async function updateGlobalPlatformSettings(session, body) {
+  const invalid = validateBooleans(body, ["allowPublicRegistration", "requireEmailVerification", "requireAdminApprovalForNewBusinesses"]);
+  if (invalid) return invalid;
+  if (body?.supportEmail !== undefined && (typeof body.supportEmail !== "string" ||
+      body.supportEmail.trim().length > 120 || !isValidEmail(body.supportEmail.trim()))) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Enter a valid support email." };
+  }
   const current = await getGlobalPlatformSettings();
   const next = {
     platformName: String(body?.platformName ?? current.settings.platformName).trim().slice(0, 80) || "Vaniga Valagam",
@@ -356,6 +371,8 @@ export async function listNotificationTemplates() {
 }
 
 export async function updateNotificationTemplate(session, templateId, body) {
+  const invalid = validateBooleans(body, ["isActive"]);
+  if (invalid) return invalid;
   if (!isValidUuid(templateId)) return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid templateId." };
   const data = await executeAdminGraphql(
     `query GetTpl($id: UUID!) { notificationTemplate(id: $id) { id templateKey name subject bodyHtml bodyText version isActive } }`,
@@ -368,6 +385,9 @@ export async function updateNotificationTemplate(session, templateId, body) {
   const bodyHtml = String(body?.bodyHtml ?? tpl.bodyHtml);
   const bodyText = String(body?.bodyText ?? tpl.bodyText);
   const isActive = body?.isActive !== undefined ? Boolean(body.isActive) : tpl.isActive;
+  if (!subject || (!bodyText.trim() && !bodyHtml.replace(/<[^>]*>|&nbsp;/gi, "").trim())) {
+    return invalidInput("A subject and at least one non-empty message body are required.");
+  }
   const nextVersion = Number(tpl.version || 1) + 1;
 
   // Save prior version into immutable history
@@ -420,6 +440,14 @@ export async function getLocalizationSettings() {
 }
 
 export async function updateLocalizationSettings(session, body) {
+  const fields = ["enabledLanguages", "defaultLanguage", "defaultCurrency", "dateFormat", "timezone"];
+  if (!fields.some((key) => body?.[key] != null && String(body[key]).trim())) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Provide at least one localization setting." };
+  }
+  const { settings, supportedCurrencies } = await getLocalizationSettings();
+  const currency = String(body?.defaultCurrency ?? settings.defaultCurrency).trim().toUpperCase();
+  if (!supportedCurrencies.includes(currency)) return invalidInput("Unsupported default currency.");
+  body = { ...settings, ...body };
   const validCodes = new Set(SUPPORTED_LANGUAGES.map((l) => l.code));
   const enabled = Array.isArray(body?.enabledLanguages)
     ? body.enabledLanguages.filter((c) => validCodes.has(c))
@@ -433,7 +461,7 @@ export async function updateLocalizationSettings(session, body) {
   const value = {
     defaultLanguage,
     enabledLanguages: enabled,
-    defaultCurrency: String(body?.defaultCurrency || "INR").toUpperCase().slice(0, 3),
+    defaultCurrency: currency,
     dateFormat: String(body?.dateFormat || "DD MMM YYYY").slice(0, 30),
     timezone: String(body?.timezone || "Asia/Kolkata").slice(0, 60),
   };

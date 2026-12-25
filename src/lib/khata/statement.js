@@ -1,7 +1,8 @@
+import { spreadsheetText } from "@/lib/reports/validation";
 import { buildPdfBufferFromPageStreams, escapePdfText } from "@/lib/admin/pdf";
 
 function csvCell(val) {
-  const s = String(val ?? "").replace(/"/g, '""');
+  const s = spreadsheetText(val).replace(/"/g, '""');
   return `"${s}"`;
 }
 

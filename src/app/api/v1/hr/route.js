@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import {
   applyLeave,
+  checkHrEntitlement,
   approveCashDrawer,
   closeCashDrawer,
   decideLeave,
@@ -18,7 +19,9 @@ export async function GET() {
   if (!session.authenticated) return apiError("UNAUTHORIZED", "Authentication required.", 401);
   if (!session.business?.id) return apiError("FORBIDDEN", "Active business context required.", 403);
   try {
-    return apiSuccess(await getHrDashboardOverview(session));
+    const entitlement = await checkHrEntitlement(session.business.id);
+    if (!entitlement.allowed) return apiError("FORBIDDEN", "HR is unavailable on this plan.", 403);
+    return apiSuccess(await getHrDashboardOverview(session, entitlement));
   } catch (err) {
     console.error("GET /api/v1/hr failed:", err);
     return apiError("INTERNAL_ERROR", "Unable to load HR dashboard.", 500);
@@ -40,6 +43,7 @@ export async function POST(request) {
 
   const action = String(body?.action || "").toUpperCase();
   try {
+    if (!(await checkHrEntitlement(session.business.id)).allowed) return apiError("FORBIDDEN", "HR is unavailable on this plan.", 403);
     if (action === "CHECK_IN" || action === "CHECK_OUT") {
       return apiSuccess(await recordAttendance(session, { type: action, branchId: body.branchId, note: body.note }), 201);
     }
@@ -82,7 +86,9 @@ export async function POST(request) {
     }
     if (action === "APPROVE_DRAWER") {
       if (!perms.canApproveCashDrawer) return apiError("FORBIDDEN", "Manager required.", 403);
-      return apiSuccess(await approveCashDrawer(session, body.drawerId));
+      const res = await approveCashDrawer(session, body.drawerId);
+      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      return apiSuccess(res);
     }
     return apiError("VALIDATION_ERROR", `Unsupported HR action: ${action}`, 422);
   } catch (err) {

@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -79,7 +79,13 @@ export function BranchManagementClient() {
     }
   }, [beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadBranches(search, statusFilter);
+      return;
+    }
     const timer = setTimeout(() => {
       loadBranches(search, statusFilter);
     }, 200);

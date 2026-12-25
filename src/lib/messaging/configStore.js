@@ -1,3 +1,4 @@
+import { validateBooleans } from "@/lib/admin/inputValidation";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
   getPlatformConfigRecord,
@@ -162,6 +163,9 @@ export async function getGlobalMessagingConfig({ includeSecrets = false } = {}) 
 }
 
 export async function updateGlobalMessagingConfig(session, body) {
+  const invalid = validateBooleans(body?.sms, ["enabled", "clearApiKey", "fallbackToGlobal"]) ||
+    validateBooleans(body?.whatsapp, ["enabled", "clearAccessToken", "clearAppSecret", "clearWebhookVerifyToken", "fallbackToGlobal"]);
+  if (invalid) return invalid;
   const current = await getGlobalMessagingConfig({ includeSecrets: true });
   const prev = current.config;
   const waIn = body?.whatsapp || {};

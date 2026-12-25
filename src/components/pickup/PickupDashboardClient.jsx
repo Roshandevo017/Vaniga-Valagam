@@ -305,12 +305,12 @@ export function PickupDashboardClient() {
               Allow customer self-cancellation
             </label>
             <label>
-              Reservation Duration (hours)
-              <input type="number" min="1" max="168" value={settingsDraft.reservationDurationHours} onChange={(e) => setSettingsDraft((p) => ({ ...p, reservationDurationHours: Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+              Reservation Duration (hours, max {data?.policy?.maxReservationHours ?? 72})
+              <input type="number" min="1" max={data?.policy?.maxReservationHours ?? 72} value={settingsDraft.reservationDurationHours} onChange={(e) => setSettingsDraft((p) => ({ ...p, reservationDurationHours: Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
             </label>
             <label>
-              Max Active Reservations / Customer
-              <input type="number" min="1" max="20" value={settingsDraft.maxActivePerCustomer} onChange={(e) => setSettingsDraft((p) => ({ ...p, maxActivePerCustomer: Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+              Max Active Reservations / Customer (max {data?.policy?.maxActivePerCustomer ?? 5})
+              <input type="number" min="1" max={data?.policy?.maxActivePerCustomer ?? 5} value={settingsDraft.maxActivePerCustomer} onChange={(e) => setSettingsDraft((p) => ({ ...p, maxActivePerCustomer: Number(e.target.value) }))} className="mt-1 w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
             </label>
             <label className="sm:col-span-2">
               Pickup Instructions

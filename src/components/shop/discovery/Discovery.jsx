@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { signOut } from "firebase/auth";
+import dynamic from "next/dynamic";
+import Image from "next/image";
 import {
   ChevronDown,
   Heart,
@@ -20,8 +20,6 @@ import {
   X,
 } from "lucide-react";
 import { StoreContext } from "../RetailContext";
-import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
-import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
 import { resolveStorefrontCssVars } from "@/lib/business-theme/resolve";
 import { isValidCoordinates, sortBranchesWithDistance } from "@/lib/shop/location";
 import {
@@ -36,10 +34,18 @@ import FilterSidebar, {
   normalizeFilterArray,
 } from "./FilterSidebar";
 import { designs, Header, Spotlight } from "./Industries";
-import Nearby from "./Nearby";
 import StorefrontFooter from "./StorefrontFooter";
-import { ReserveAtStorePanel } from "../ReserveAtStorePanel";
 import "./discovery.css";
+
+const LogoutConfirmationDialog = dynamic(
+  () => import("@/components/ui/LogoutConfirmationDialog").then((m) => m.LogoutConfirmationDialog),
+  { ssr: false }
+);
+const Nearby = dynamic(() => import("./Nearby"), { ssr: false });
+const ReserveAtStorePanel = dynamic(
+  () => import("../ReserveAtStorePanel").then((m) => m.ReserveAtStorePanel),
+  { ssr: false }
+);
 
 const unique = (arr) => [...new Set(arr.filter(Boolean))];
 const label = (k) =>
@@ -53,20 +59,32 @@ const values = (p, k) =>
     clean(k === "brand" || k === "category" ? p[k] : p.attributes?.[k]),
     ...p.variants.map((v) => clean(v[k])),
   ]);
+const isOptimizableImageSrc = (src) =>
+  typeof src === "string" && (src.startsWith("https://") || src.startsWith("/"));
+
 const photo = (p, eager = false) => (
   <figure>
     <Package aria-hidden="true" size={42} strokeWidth={1} />
-    {p.imageUrl && (
-      <img
-        alt=""
-        src={p.imageUrl}
-        loading={eager ? "eager" : "lazy"}
-        decoding="async"
-        onError={(e) => {
-          e.currentTarget.hidden = true;
-        }}
-      />
-    )}
+    {p.imageUrl &&
+      (isOptimizableImageSrc(p.imageUrl) ? (
+        <Image
+          alt=""
+          src={p.imageUrl}
+          fill
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+          priority={eager}
+        />
+      ) : (
+        <img
+          alt=""
+          src={p.imageUrl}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          onError={(e) => {
+            e.currentTarget.hidden = true;
+          }}
+        />
+      ))}
   </figure>
 );
 const linkFor = (slug, p) => "/shop/" + slug + "/product/" + p.id;
@@ -133,17 +151,9 @@ function Detail({ p, keys, design, type, money, coords, locate, save, base, slug
       </a>
       <div className={`detail vv-detail--${type}`}>
         <div className="gallery">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={src || p.id}
-              initial={{ opacity: 0.35 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0.35 }}
-              transition={{ duration: 0.22 }}
-            >
-              {photo({ ...p, imageUrl: src }, true)}
-            </motion.div>
-          </AnimatePresence>
+          <div key={src || p.id} className="transition-opacity duration-200">
+            {photo({ ...p, imageUrl: src }, true)}
+          </div>
           {images.length > 1 && (
             <div className="strip">
               {images.map((s, i) => (
@@ -459,6 +469,10 @@ export default function Discovery({
     if (loggingOut) return { ok: false, error: "Already signing out." };
     setLoggingOut(true);
     try {
+      const [{ signOut }, { getCustomerFirebaseAuth }] = await Promise.all([
+        import("firebase/auth"),
+        import("@/lib/firebase/auth"),
+      ]);
       await signOut(getCustomerFirebaseAuth()).catch(() => null);
       const res = await fetch("/api/v1/customer-auth/logout", { method: "POST" });
       if (!res.ok) {
@@ -971,11 +985,9 @@ export default function Discovery({
       </div>
     );
     return (
-      <motion.article
+      <article
         key={p.id}
-        className="card"
-        whileHover={{ y: -3 }}
-        transition={{ duration: 0.2 }}
+        className="card transition-transform duration-200 hover:-translate-y-0.5"
       >
         <a href={link(p)}>
           {type === "gold" && data}
@@ -1000,7 +1012,7 @@ export default function Discovery({
             Compare
           </label>
         )}
-      </motion.article>
+      </article>
     );
   }
 
@@ -1009,7 +1021,6 @@ export default function Discovery({
   const cardCfg = storeDesign.productCard || {};
 
   return (
-    <MotionConfig reducedMotion="user">
       <StoreContext.Provider value={{ shop, account, url, money, products: catalog }}>
         <div
           id="store-top"
@@ -1419,15 +1430,16 @@ export default function Discovery({
             }}
             onBrowseAll={reset}
           />
-          <LogoutConfirmationDialog
-            open={logoutOpen}
-            confirmLabel="Yes, Logout"
-            onCancel={() => setLogoutOpen(false)}
-            onConfirm={handleLogout}
-          />
+          {logoutOpen ? (
+            <LogoutConfirmationDialog
+              open={logoutOpen}
+              confirmLabel="Yes, Logout"
+              onCancel={() => setLogoutOpen(false)}
+              onConfirm={handleLogout}
+            />
+          ) : null}
         </div>
       </div>
     </StoreContext.Provider>
-    </MotionConfig>
   );
 }

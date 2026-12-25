@@ -1,3 +1,4 @@
+import { spreadsheetText } from "./validation";
 import { hasPermission, USER_ROLES } from "@/lib/auth/rbac";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { buildStorefrontReport } from "./storefront";
@@ -76,6 +77,8 @@ const Q_ALL_REPORT_DATA = `
       productId
       quantity
       quantityReturned
+      discountAmount
+      taxAmount
       lineTotal
     }
     salePayments(where: { businessId: { eq: $businessId } }) {
@@ -253,10 +256,15 @@ export async function generateBusinessReports(businessId, options = {}) {
   let discountsGiven = 0;
   let refundedAmount = 0;
 
+  const selectedTotals = new Map();
   if (hasProductFilter) {
     for (const si of filteredSaleItems) {
       const netQty = Math.max(0, si.quantity - si.quantityReturned);
       const unitNet = si.quantity > 0 ? Number(si.lineTotal || 0) / si.quantity : 0;
+      const totals = selectedTotals.get(si.saleOrderId) || { gross: 0, net: 0 };
+      totals.gross = round2(totals.gross + Number(si.lineTotal || 0));
+      totals.net = round2(totals.net + unitNet * netQty);
+      selectedTotals.set(si.saleOrderId, totals);
       grossSales = round2(grossSales + Number(si.lineTotal || 0));
       netSales = round2(netSales + unitNet * netQty);
       taxCollected = round2(taxCollected + Number(si.taxAmount || 0));
@@ -277,10 +285,13 @@ export async function generateBusinessReports(businessId, options = {}) {
   const salesByBranchMap = new Map();
   for (const s of filteredSales) {
     const dateKey = String(s.soldAt || "").slice(0, 10) || "Unknown";
-    const sNet = Math.max(0, Number(s.totalAmount || 0) - Number(s.refundedAmount || 0));
+    const selected = selectedTotals.get(s.id);
+    if (hasProductFilter && !selected) continue;
+    const gross = selected?.gross ?? Number(s.totalAmount || 0);
+    const sNet = selected?.net ?? Math.max(0, gross - Number(s.refundedAmount || 0));
     const prevD = salesByDateMap.get(dateKey) || { date: dateKey, orderCount: 0, grossSales: 0, netSales: 0 };
     prevD.orderCount += 1;
-    prevD.grossSales = round2(prevD.grossSales + Number(s.totalAmount || 0));
+    prevD.grossSales = round2(prevD.grossSales + gross);
     prevD.netSales = round2(prevD.netSales + sNet);
     salesByDateMap.set(dateKey, prevD);
 
@@ -396,6 +407,7 @@ export async function generateBusinessReports(businessId, options = {}) {
   const filteredPurchases = (data?.purchaseOrders || []).filter(
     (po) =>
       po.status !== "CANCELLED" &&
+      po.status !== "DRAFT" &&
       branchAllowed(po.branchId) &&
       inDateRange(po.purchaseDate, fromMs, toMs)
   );
@@ -491,7 +503,7 @@ export async function generateBusinessReports(businessId, options = {}) {
     },
     dashboard: {
       salesSummary: {
-        orderCount: filteredSales.length,
+        orderCount: hasProductFilter ? selectedTotals.size : filteredSales.length,
         grossSales,
         netSales,
         taxCollected,
@@ -590,14 +602,18 @@ export async function generateBusinessReports(businessId, options = {}) {
 }
 
 function escapeCsvCell(val) {
-  const s = String(val ?? "");
-  if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+  const s = spreadsheetText(val);
+  if (/[,"\r\n]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
 }
 
 export function buildReportCsv(report, section = "sales") {
+  const validSections = new Set(["sales", "online", "inventory", "purchases", "expenses", "financial"]);
+  if (!validSections.has(section)) {
+    throw Object.assign(new Error(`Unsupported report section: ${section}`), { status: 422, code: "VALIDATION_ERROR" });
+  }
   let headers = [];
   let rows = [];
 

@@ -563,9 +563,12 @@ export default function ShopManagementClient({ permissions }) {
 
       {!entitlement?.allowed ? (
         <div className="rounded-2xl border border-border-strong/60 bg-warning-50/70 p-4 text-xs text-warning dark:border-border-strong/50 dark:bg-warning-50/30 dark:text-warning">
-          <p className="font-semibold">Online Shop Entitlement Inactive</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold">Online Shop Entitlement Inactive</p>
+            <Badge tone="warning">Public Storefront Paused</Badge>
+          </div>
           <p className="mt-1">
-            {getEntitlementMessage(entitlement?.reason)}
+            {getEntitlementMessage(entitlement?.reason)} Note: Your saved configuration ({form.publicationStatus === "PUBLISHED" ? "Published" : form.publicationStatus}) will take effect once your plan includes Online Shop access.
           </p>
         </div>
       ) : null}

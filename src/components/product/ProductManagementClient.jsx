@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
@@ -108,7 +108,13 @@ export function ProductManagementClient() {
     }
   }, [beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadProducts(search, categoryFilter, typeFilter, statusFilter, page);
+      return;
+    }
     const timer = setTimeout(() => {
       loadProducts(search, categoryFilter, typeFilter, statusFilter, page);
     }, 200);

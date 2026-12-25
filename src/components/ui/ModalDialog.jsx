@@ -24,6 +24,8 @@ export function ModalDialog({ label, labelledBy, onDismiss, className, initialFo
   return (
     <dialog
       ref={ref}
+      role="dialog"
+      aria-modal="true"
       aria-label={label}
       aria-labelledby={labelledBy}
       className={className}

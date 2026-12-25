@@ -1,3 +1,4 @@
+import { invalidInput } from "@/lib/admin/inputValidation";
 import crypto from "node:crypto";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { getAdminAuth } from "@/lib/firebase/admin";
@@ -241,7 +242,7 @@ export async function updateSecurityEventStatus(session, eventId, body) {
   const note = body?.resolutionNote ? String(body.resolutionNote).trim().slice(0, 300) : null;
   const now = new Date().toISOString();
 
-  await executeAdminGraphql(
+  const updated = await executeAdminGraphql(
     `mutation UpdateSecurityEvent(
       $id: UUID!
       $status: String!
@@ -250,8 +251,8 @@ export async function updateSecurityEventStatus(session, eventId, body) {
       $resolvedAt: Timestamp
       $updatedAt: Timestamp!
     ) {
-      platformSecurityEvent_update(
-        id: $id
+      platformSecurityEvent_updateMany(
+        where: { id: { eq: $id } }
         data: {
           status: $status
           resolutionNote: $resolutionNote
@@ -270,6 +271,10 @@ export async function updateSecurityEventStatus(session, eventId, body) {
       updatedAt: now,
     }
   );
+
+  if (updated.platformSecurityEvent_updateMany === 0) {
+    return { ok: false, status: 404, code: "NOT_FOUND", message: "Security event not found." };
+  }
 
   await recordPlatformAudit({
     actorUserId: session.user.id,
@@ -500,15 +505,18 @@ export async function getBackupAndRecoveryStatus() {
 }
 
 export async function createBackupOrRecoveryRecord(session, body) {
-  const actionType = String(body?.actionType || "SCHEDULE_UPDATE").toUpperCase();
+  const actionType = String(body?.actionType || "").toUpperCase();
 
   if (actionType === "SCHEDULE_UPDATE") {
+    const frequency = String(body.frequency || "").toUpperCase();
+    if (typeof body.enabled !== "boolean" || !["HOURLY", "DAILY", "WEEKLY"].includes(frequency) ||
+        !Number.isInteger(body.retentionDays) || body.retentionDays < 1 || body.retentionDays > 365) {
+      return invalidInput("Provide a boolean enabled flag, a valid frequency and 1 to 365 retention days.");
+    }
     const schedule = {
-      enabled: Boolean(body?.enabled),
-      frequency: ["HOURLY", "DAILY", "WEEKLY"].includes(String(body?.frequency || "").toUpperCase())
-        ? String(body.frequency).toUpperCase()
-        : "DAILY",
-      retentionDays: Math.max(1, Math.min(365, Number(body?.retentionDays) || 7)),
+      enabled: body.enabled,
+      frequency,
+      retentionDays: body.retentionDays,
       provider: String(body?.provider || "Cloud SQL Managed Backups (vanigavalagam-fdc)").slice(0, 120),
       notes: String(body?.notes || "").slice(0, 300),
     };

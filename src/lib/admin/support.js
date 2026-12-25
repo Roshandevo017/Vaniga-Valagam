@@ -1,3 +1,4 @@
+import { validateDateRange } from "@/lib/admin/inputValidation";
 import crypto from "node:crypto";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { recordPlatformAudit } from "@/lib/admin/service";
@@ -1108,11 +1109,10 @@ function validateAnnouncementInput(body) {
     return { ok: false, message: "Select a subscription plan for plan-targeted announcements." };
   }
 
-  let startsAt = body?.startsAt ? new Date(body.startsAt).toISOString() : null;
-  const endsAt = body?.endsAt ? new Date(body.endsAt).toISOString() : null;
-  if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
-    return { ok: false, message: "End date/time must be after start date/time." };
-  }
+  const range = validateDateRange(body);
+  if (!range.ok) return range;
+  let { startsAt } = range;
+  const { endsAt } = range;
 
   let status = "DRAFT";
   if (mode === "PUBLISH_NOW" || mode === "PUBLISHED") {

@@ -20,6 +20,7 @@ export function CommandPalette({ open, onClose, groups = [] }) {
         if (
           !q ||
           item.label.toLowerCase().includes(q) ||
+          (item.href === "/dashboard/workspace" && "staff workspace".includes(q)) ||
           group.title.toLowerCase().includes(q) ||
           item.href.toLowerCase().includes(q)
         ) {

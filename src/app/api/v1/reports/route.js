@@ -1,3 +1,4 @@
+import { validDateRange } from "@/lib/reports/validation";
 import { NextResponse } from "next/server";
 import { apiError, apiSuccess, getServerSession, resolveEffectiveBranchScope } from "@/lib/auth/session";
 import {
@@ -22,6 +23,13 @@ export async function GET(request) {
 
   try {
     const { searchParams } = new URL(request.url);
+    if (!validDateRange(searchParams.get("fromDate"), searchParams.get("toDate"))) {
+      return apiError("VALIDATION_ERROR", "Choose a valid date range.", 422);
+    }
+    if (!["json", "csv"].includes((searchParams.get("format") || "json").toLowerCase()) ||
+        !["sales", "online", "inventory", "purchases", "expenses", "financial"].includes((searchParams.get("section") || "sales").toLowerCase())) {
+      return apiError("VALIDATION_ERROR", "Invalid report format or section.", 422);
+    }
     const scope = resolveEffectiveBranchScope(session, searchParams.get("branchId"));
     if (!scope.ok) {
       return apiError(scope.code, scope.message, scope.status);

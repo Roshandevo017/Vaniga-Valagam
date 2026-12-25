@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { useTranslation } from "@/components/providers/LanguageProvider";
@@ -120,6 +120,7 @@ export default function StorefrontDashboardTab({ onNavigateTab }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [dashboard, setDashboard] = useState(null);
+  const skipNextBranchFetchRef = useRef(false);
 
   const loadDashboard = useCallback(async (params) => {
     setLoading(true);
@@ -140,6 +141,7 @@ export default function StorefrontDashboardTab({ onNavigateTab }) {
       }
       setDashboard(json.data);
       if (json.data?.filters?.branchId && json.data.filters.branchId !== params.branchId) {
+        skipNextBranchFetchRef.current = true;
         setBranchId(json.data.filters.branchId);
       }
     } catch (err) {
@@ -150,6 +152,10 @@ export default function StorefrontDashboardTab({ onNavigateTab }) {
   }, []);
 
   useEffect(() => {
+    if (skipNextBranchFetchRef.current) {
+      skipNextBranchFetchRef.current = false;
+      return;
+    }
     loadDashboard({ fromDate, toDate, branchId });
   }, [loadDashboard, fromDate, toDate, branchId]);
 

@@ -67,21 +67,21 @@ export function AdminTransactionsClient() {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search txn ID, business, invoice..." className="w-full rounded-control border border-border bg-porcelain py-2 pl-9 pr-3 text-xs text-ink" />
         </div>
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs text-ink">
+        <select aria-label="Transaction status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs text-ink">
           <option value="ALL">All Statuses</option>
           <option value="VERIFIED">Successful</option>
           <option value="PENDING">Pending</option>
           <option value="FAILED">Failed</option>
           <option value="REFUNDED">Refunded</option>
         </select>
-        <select value={method} onChange={(e) => { setMethod(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs text-ink">
+        <select aria-label="Payment method" value={method} onChange={(e) => { setMethod(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs text-ink">
           <option value="ALL">All Gateways</option>
           {(data?.methods || []).map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
-        <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs text-ink" />
+        <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs text-ink" />
         <div className="flex gap-2">
-          <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs text-ink" />
-          <button type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5 text-ink"><RefreshCw className="size-3.5" /></button>
+          <input aria-label="End date" type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs text-ink" />
+          <button aria-label="Refresh transactions" type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5 text-ink"><RefreshCw className="size-3.5" /></button>
         </div>
       </div>
 

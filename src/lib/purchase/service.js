@@ -788,13 +788,36 @@ export async function createPurchaseOrder(session, input) {
     deliveryState: normalizeIndianState(rel.branch.state),
   });
 
+  const preppedLines = [];
   for (const item of input.items) {
     const product = productMap.get(item.productId);
     if (!product) {
       return { ok: false, status: 403, code: "FORBIDDEN", message: "One or more products do not belong to this business." };
     }
     const lineGross = round2(item.quantityOrdered * item.unitCost);
-    const taxable = round2(lineGross - item.discountAmount);
+    const lineNet = round2(Math.max(0, lineGross - item.discountAmount));
+    subtotalAmount = round2(subtotalAmount + lineGross);
+    lineDiscounts = round2(lineDiscounts + item.discountAmount);
+    preppedLines.push({ item, product, lineNet });
+  }
+
+  const netSubtotal = round2(subtotalAmount - lineDiscounts);
+  if (input.orderDiscount > netSubtotal) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Order discount exceeds net subtotal." };
+  }
+
+  let allocatedOrderDiscount = 0;
+  for (let idx = 0; idx < preppedLines.length; idx++) {
+    const { item, product, lineNet } = preppedLines[idx];
+    const isLast = idx === preppedLines.length - 1;
+    const lineOrderDiscount =
+      input.orderDiscount > 0 && netSubtotal > 0
+        ? isLast
+          ? round2(input.orderDiscount - allocatedOrderDiscount)
+          : round2((lineNet / netSubtotal) * input.orderDiscount)
+        : 0;
+    allocatedOrderDiscount = round2(allocatedOrderDiscount + lineOrderDiscount);
+    const taxable = round2(Math.max(0, lineNet - lineOrderDiscount));
     const gstLine = calculateGstLine({
       netAmount: taxable,
       product: { ...product, taxInclusive: false },
@@ -805,8 +828,6 @@ export async function createPurchaseOrder(session, input) {
     const lineTax = gstLine.taxAmount;
     const lineTotal = gstLine.lineTotal;
 
-    subtotalAmount = round2(subtotalAmount + lineGross);
-    lineDiscounts = round2(lineDiscounts + item.discountAmount);
     taxAmount = round2(taxAmount + lineTax);
 
     computedLines.push({
@@ -822,9 +843,6 @@ export async function createPurchaseOrder(session, input) {
 
   const totalDiscount = round2(lineDiscounts + input.orderDiscount);
   const totalAmount = round2(Math.max(0, subtotalAmount - totalDiscount + taxAmount));
-  if (input.orderDiscount > round2(subtotalAmount - lineDiscounts)) {
-    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Order discount exceeds net subtotal." };
-  }
 
   const poId = crypto.randomUUID();
   const poNumber = `PO-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${crypto
@@ -864,8 +882,8 @@ export async function createPurchaseOrder(session, input) {
       purchaseOrderId: poId,
       supplierGstin: rel.supplier.taxIdentifier || null,
       supplierName: rel.supplier.companyName || null,
-      invoiceNumber: input.supplierInvoiceNumber || input.referenceNumber || poNumber,
-      invoiceDate: input.orderedAt || input.purchaseDate || new Date().toISOString(),
+      invoiceNumber: input.referenceNumber || poNumber,
+      invoiceDate: new Date().toISOString(),
       taxableAmount: round2(subtotalAmount - totalDiscount),
       igstAmount: isInter ? taxAmount : 0,
       cgstAmount: isInter ? 0 : round2(taxAmount / 2),
@@ -1110,12 +1128,12 @@ export async function recordSupplierPayment(session, purchaseId, body) {
       return { ok: false, status: 404, code: "NOT_FOUND", message: "Purchase order not found." };
     }
     const po = detail.order;
-    if (["DRAFT", "CANCELLED"].includes(po.status)) {
+    if (!["APPROVED", "PARTIALLY_RECEIVED", "RECEIVED"].includes(po.status)) {
       return {
         ok: false,
         status: 422,
         code: "VALIDATION_ERROR",
-        message: "Payments can only be recorded for submitted, approved, or received orders.",
+        message: "Payments can only be recorded for approved or received orders.",
       };
     }
 

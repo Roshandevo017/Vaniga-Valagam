@@ -279,6 +279,16 @@ function validateNormalizedSupplierFields(candidate) {
   if (taxIdentifier.length > 60) {
     return { valid: false, message: "Tax identifier cannot exceed 60 characters." };
   }
+  if (
+    taxIdentifier &&
+    !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(taxIdentifier) &&
+    !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(taxIdentifier)
+  ) {
+    return {
+      valid: false,
+      message: "Tax identifier must be a valid 15-character GSTIN or 10-character PAN.",
+    };
+  }
 
   const branchId = candidate.branchId ? String(candidate.branchId).trim() : null;
   if (branchId && !isValidUuid(branchId)) {
@@ -372,7 +382,7 @@ export async function validateSupplierBranchScope(businessId, branchId) {
   return { ok: true };
 }
 
-export async function findDuplicateSupplier(businessId, phone, email, excludeId = null) {
+export async function findDuplicateSupplier(businessId, phone, email, excludeId = null, taxIdentifier = null) {
   const data = await executeAdminGraphql(Q_FIND_DUPLICATE_SUPPLIER, {
     businessId,
     phone,
@@ -393,6 +403,25 @@ export async function findDuplicateSupplier(businessId, phone, email, excludeId 
       return {
         duplicate: true,
         message: `A supplier with email "${email}" already exists in this business.`,
+      };
+    }
+  }
+
+  const normalizedTax = taxIdentifier ? String(taxIdentifier).trim().toUpperCase() : "";
+  if (normalizedTax) {
+    const listData = await executeAdminGraphql(
+      `query FindDupSupplierTax($businessId: UUID!, $taxIdentifier: String!) {
+        suppliers(where: { _and: [{ businessId: { eq: $businessId } }, { taxIdentifier: { eq: $taxIdentifier } }] }, limit: 2) {
+          id
+        }
+      }`,
+      { businessId, taxIdentifier: normalizedTax }
+    ).catch(() => null);
+    const taxMatch = (listData?.suppliers || []).find((s) => s.id !== excludeId);
+    if (taxMatch) {
+      return {
+        duplicate: true,
+        message: `A supplier with tax identifier "${normalizedTax}" already exists in this business.`,
       };
     }
   }

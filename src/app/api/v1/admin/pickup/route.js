@@ -35,7 +35,9 @@ export async function PATCH(request) {
   }
 
   try {
-    return apiSuccess(await updateGlobalPickupPolicy(session, body));
+    const result = await updateGlobalPickupPolicy(session, body);
+    if (!result.ok) return apiError(result.code, result.message, result.status);
+    return apiSuccess(result);
   } catch (err) {
     console.error("PATCH /api/v1/admin/pickup failed:", err);
     return apiError("INTERNAL_ERROR", "Unable to save pickup policy.", 500);

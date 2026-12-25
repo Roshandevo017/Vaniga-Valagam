@@ -11,6 +11,34 @@ const TYPE_MAP = {
 };
 
 const ANNOUNCEMENT_DURATION_MS = 3000;
+const ANNOUNCEMENT_DEDUPE_WINDOW_MS = 60_000;
+const recentAnnouncementFetch = new Map();
+const inFlightAnnouncementFetch = new Map();
+
+function fetchActiveAnnouncementsOnce(businessId) {
+  const lastAt = recentAnnouncementFetch.get(businessId) || 0;
+  if (Date.now() - lastAt < ANNOUNCEMENT_DEDUPE_WINDOW_MS) {
+    return Promise.resolve(null);
+  }
+  if (inFlightAnnouncementFetch.has(businessId)) {
+    return inFlightAnnouncementFetch.get(businessId);
+  }
+  const p = fetch("/api/v1/announcements/active", { cache: "no-store" })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const json = await res.json().catch(() => null);
+      recentAnnouncementFetch.set(businessId, Date.now());
+      return json?.success && Array.isArray(json.data?.announcements)
+        ? json.data.announcements
+        : [];
+    })
+    .catch(() => null)
+    .finally(() => {
+      inFlightAnnouncementFetch.delete(businessId);
+    });
+  inFlightAnnouncementFetch.set(businessId, p);
+  return p;
+}
 
 /**
  * Fetches active Super Admin announcements for the current business
@@ -26,12 +54,8 @@ export function DashboardAnnouncementBanners({ businessId }) {
 
     async function loadAndDispatch() {
       try {
-        const res = await fetch("/api/v1/announcements/active", { cache: "no-store" });
-        if (!res.ok || cancelled) return;
-        const json = await res.json();
-        const list = json?.success && Array.isArray(json.data?.announcements)
-          ? json.data.announcements
-          : [];
+        const list = await fetchActiveAnnouncementsOnce(businessId);
+        if (!Array.isArray(list) || cancelled) return;
 
         for (const a of list) {
           if (cancelled || !a?.id) continue;

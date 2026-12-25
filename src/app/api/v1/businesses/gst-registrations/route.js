@@ -53,7 +53,7 @@ export async function POST(request) {
 
     const validation = validateGstRegistrationPayload(body);
     if (!validation.valid) {
-      return apiError("VALIDATION_ERROR", validation.message, 400);
+      return apiError("VALIDATION_ERROR", validation.message, 422);
     }
 
     const registration = await createGstRegistrationForBusiness(

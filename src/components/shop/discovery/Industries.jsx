@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { ArrowUpRight, Plus, Search } from "lucide-react";
 
 export const designs = {
@@ -231,13 +230,5 @@ export function Spotlight({ type, items, design, photo, money, link, choose, bra
       );
   }
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.36, ease: [0.16, 1, 0.3, 1] }}
-    >
-      {content}
-    </motion.div>
-  );
+  return <div>{content}</div>;
 }

@@ -449,6 +449,9 @@ function validateNormalizedProductFields(candidate) {
   if (!Number.isFinite(sellingPrice) || sellingPrice < 0) {
     return { valid: false, message: "Selling price must be a non-negative number." };
   }
+  if (costPrice > sellingPrice && !candidate.allowBelowCost) {
+    return { valid: false, message: "Selling price cannot be less than cost price." };
+  }
 
   const hsnCode = candidate.hsnCode ? String(candidate.hsnCode).trim() : "";
   if (hsnCode && !HSN_CODE_REGEX.test(hsnCode)) {
@@ -529,6 +532,7 @@ function validateNormalizedProductFields(candidate) {
       };
     }
     const seenSkus = new Set();
+    const seenBarcodes = new Set();
     for (const v of candidate.variants) {
       const vName = String(v?.name || "").trim();
       const vSku = String(v?.sku || "").trim().toUpperCase();
@@ -544,10 +548,25 @@ function validateNormalizedProductFields(candidate) {
           message: "Each variant must have a unique valid SKU.",
         };
       }
+      if (vBarcode) {
+        if (seenBarcodes.has(vBarcode)) {
+          return {
+            valid: false,
+            message: `Duplicate variant barcode "${vBarcode}". Each variant barcode must be unique.`,
+          };
+        }
+        seenBarcodes.add(vBarcode);
+      }
       if (!Number.isFinite(vCost) || vCost < 0 || !Number.isFinite(vSell) || vSell < 0) {
         return {
           valid: false,
           message: "Variant prices must be non-negative numbers.",
+        };
+      }
+      if (vCost > vSell && !candidate.allowBelowCost) {
+        return {
+          valid: false,
+          message: `Variant "${vName}" selling price cannot be less than cost price.`,
         };
       }
       seenSkus.add(vSku);

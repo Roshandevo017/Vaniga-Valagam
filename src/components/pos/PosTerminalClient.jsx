@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -30,7 +30,11 @@ import {
   Trash2,
   Wallet,
 } from "lucide-react";
-import { PosReservationVerifyModal } from "@/components/pos/PosReservationVerifyModal";
+
+const PosReservationVerifyModal = dynamic(
+  () => import("@/components/pos/PosReservationVerifyModal").then((m) => m.PosReservationVerifyModal),
+  { ssr: false }
+);
 
 const INDIAN_STATES = [
   "Andhra Pradesh",
@@ -101,6 +105,7 @@ export function PosTerminalClient() {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [productQuery, setProductQuery] = useState("");
   const [salesQuery, setSalesQuery] = useState("");
+  const [failedReceipt, setFailedReceipt] = useState(null);
   const [salesStatusFilter, setSalesStatusFilter] = useState("ALL");
 
   // Cart State
@@ -208,7 +213,13 @@ export function PosTerminalClient() {
     }
   }, [beginRequest, isCurrent, authSession?.activeBranch?.id]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadPosData(salesQuery, salesStatusFilter);
+      return;
+    }
     const timer = setTimeout(() => {
       loadPosData(salesQuery, salesStatusFilter);
     }, 200);
@@ -441,36 +452,41 @@ export function PosTerminalClient() {
     }
     let cancelled = false;
     (async () => {
-      const updated = [];
-      const removedMessages = [];
-      for (const applied of appliedOffers) {
-        try {
-          const res = await fetch("/api/v1/offers/validate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              code: applied.code,
-              items: cart.map((c) => ({
-                productId: c.productId,
-                quantity: c.quantity,
-                discountAmount: Number(c.discountAmount || 0),
-              })),
-            }),
-          });
-          const json = await res.json();
-          if (res.ok && json.success) {
-            updated.push({
-              code: json.data.offer.code,
-              name: json.data.offer.name,
-              discountAmount: json.data.discountAmount,
+      const payloadItems = cart.map((c) => ({
+        productId: c.productId,
+        quantity: c.quantity,
+        discountAmount: Number(c.discountAmount || 0),
+      }));
+      const results = await Promise.all(
+        appliedOffers.map(async (applied) => {
+          try {
+            const res = await fetch("/api/v1/offers/validate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ code: applied.code, items: payloadItems }),
             });
-          } else {
-            removedMessages.push(json?.error?.message || `Offer ${applied.code} no longer applies.`);
+            const json = await res.json();
+            if (res.ok && json.success) {
+              return {
+                offer: {
+                  code: json.data.offer.code,
+                  name: json.data.offer.name,
+                  discountAmount: json.data.discountAmount,
+                },
+                removedMessage: null,
+              };
+            }
+            return {
+              offer: null,
+              removedMessage: json?.error?.message || `Offer ${applied.code} no longer applies.`,
+            };
+          } catch {
+            return { offer: applied, removedMessage: null };
           }
-        } catch {
-          updated.push(applied);
-        }
-      }
+        })
+      );
+      const updated = results.map((r) => r.offer).filter(Boolean);
+      const removedMessages = results.map((r) => r.removedMessage).filter(Boolean);
       if (!cancelled) {
         setAppliedOffers(updated);
         if (removedMessages.length > 0) {
@@ -609,14 +625,14 @@ export function PosTerminalClient() {
   }
 
   async function openSaleReceipt(saleId) {
+    setFailedReceipt(null);
     try {
       const res = await fetch(`/api/v1/sales/${saleId}`, { cache: "no-store" });
       const json = await res.json();
-      if (res.ok && json.success) {
-        setReceiptDetail(json.data);
-      }
+      if (!res.ok || !json?.success || !json.data) throw new Error("Receipt unavailable");
+      setReceiptDetail(json.data);
     } catch {
-      setError("Unable to load receipt.");
+      setFailedReceipt(saleId);
     }
   }
 
@@ -1446,6 +1462,20 @@ export function PosTerminalClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
+                  {failedReceipt && (
+                    <tr><td colSpan={5} className="p-4" role="alert">
+                      Unable to load receipt.{" "}
+                      <button type="button" className="underline" onClick={() => openSaleReceipt(failedReceipt)}>Retry</button>
+                    </td></tr>
+                  )}
+                  {!loading && !error && sales.length === 0 && (
+                    <tr><td colSpan={5} className="p-5 text-center">
+                      No matching sales.{" "}
+                      {(salesQuery || salesStatusFilter !== "ALL") && (
+                        <button type="button" className="underline" onClick={() => { setSalesQuery(""); setSalesStatusFilter("ALL"); }}>Clear filters</button>
+                      )}
+                    </td></tr>
+                  )}
                   {sales.map((s) => (
                     <tr key={s.id}>
                       <td className="px-5 py-3.5 font-mono text-xs">

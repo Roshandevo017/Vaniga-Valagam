@@ -367,7 +367,7 @@ export function FloatingAiChatbot() {
           }}
           aria-label={isTamil ? "AI உதவியாளரைத் திற" : `Open ${copy.title}`}
           title={copy.title}
-          className="fixed right-5 bottom-[4.5rem] z-50 flex h-12 items-center gap-2 rounded-full bg-primary px-4 text-on-primary shadow-lg transition-colors hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-primary/40"
+          className="fixed right-3 bottom-3 z-40 flex h-10 items-center gap-1.5 rounded-full bg-primary px-3 text-on-primary shadow-md transition-colors hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-primary/40"
         >
           <Bot className="size-5 shrink-0" aria-hidden="true" />
           <span className="hidden sm:inline text-xs font-semibold">

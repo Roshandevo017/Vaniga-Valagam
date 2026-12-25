@@ -40,16 +40,16 @@ export function AdminCustomersClient() {
     <AdminPageFrame>
       <div className="grid gap-2.5 rounded-card border border-border bg-surface p-4 shadow-card sm:grid-cols-4">
         <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search customer name, phone, business..." className="sm:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2 text-xs" />
-        <select value={businessId} onChange={(e) => { setBusinessId(e.target.value); setBranchId("ALL"); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
+        <select aria-label="Business" value={businessId} onChange={(e) => { setBusinessId(e.target.value); setBranchId("ALL"); setPage(1); }} className="rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
           <option value="ALL">All Businesses</option>
           {(data?.businesses || []).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
         </select>
         <div className="flex gap-2">
-          <select value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
+          <select aria-label="Branch" value={branchId} onChange={(e) => { setBranchId(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-3 py-2 text-xs">
             <option value="ALL">All Branches</option>
             {branchOptions.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <button type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5"><RefreshCw className="size-3.5" /></button>
+          <button aria-label="Refresh customers" type="button" onClick={load} className="rounded-control border border-border bg-surface-muted px-2.5"><RefreshCw className="size-3.5" /></button>
         </div>
       </div>
 

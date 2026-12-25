@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { KpiCard } from "@/components/ui/KpiCard";
 import {
@@ -178,35 +178,55 @@ export function ReportsAnalyticsClient() {
 
   const d = report?.dashboard;
 
-  const trendChartData = (report?.salesReport?.byDate || []).map((row) => ({
-    label: formatShortDateLabel(row?.date),
-    netSales: Number(row?.netSales || 0),
-    orders: Number(row?.orderCount || 0),
-  }));
+  const trendChartData = useMemo(
+    () =>
+      (report?.salesReport?.byDate || []).map((row) => ({
+        label: formatShortDateLabel(row?.date),
+        netSales: Number(row?.netSales || 0),
+        orders: Number(row?.orderCount || 0),
+      })),
+    [report?.salesReport?.byDate]
+  );
 
-  const paymentDonutData = (report?.salesReport?.byPaymentMethod || []).map((pm) => ({
-    name: truncateLabel(pm?.method, 24, "OTHER"),
-    value: Number(pm?.amount || 0),
-  }));
+  const paymentDonutData = useMemo(
+    () =>
+      (report?.salesReport?.byPaymentMethod || []).map((pm) => ({
+        name: truncateLabel(pm?.method, 24, "OTHER"),
+        value: Number(pm?.amount || 0),
+      })),
+    [report?.salesReport?.byPaymentMethod]
+  );
 
-  const productBarData = (report?.salesReport?.byProduct || []).slice(0, 8).map((p) => ({
-    name: truncateLabel(p?.productName ?? p?.name, 20, "Deleted or Unknown Product"),
-    value: Number(p?.revenue || 0),
-  }));
+  const productBarData = useMemo(
+    () =>
+      (report?.salesReport?.byProduct || []).slice(0, 8).map((p) => ({
+        name: truncateLabel(p?.productName ?? p?.name, 20, "Deleted or Unknown Product"),
+        value: Number(p?.revenue || 0),
+      })),
+    [report?.salesReport?.byProduct]
+  );
 
-  const branchBarData = (report?.salesReport?.byBranch || []).map((b) => ({
-    label: truncateLabel(b?.branchLabel ?? b?.label, 24, "Unknown Branch"),
-    netSales: Number(b?.netSales || 0),
-  }));
+  const branchBarData = useMemo(
+    () =>
+      (report?.salesReport?.byBranch || []).map((b) => ({
+        label: truncateLabel(b?.branchLabel ?? b?.label, 24, "Unknown Branch"),
+        netSales: Number(b?.netSales || 0),
+      })),
+    [report?.salesReport?.byBranch]
+  );
 
-  const supplierBarData = (report?.purchaseReport?.bySupplier || []).slice(0, 8).map((s) => ({
-    label: truncateLabel(s?.companyName, 14, "Unknown Supplier"),
-    paid: Number(s?.paidAmount || 0),
-    outstanding: Number(s?.outstandingAmount || 0),
-  }));
+  const supplierBarData = useMemo(
+    () =>
+      (report?.purchaseReport?.bySupplier || []).slice(0, 8).map((s) => ({
+        label: truncateLabel(s?.companyName, 14, "Unknown Supplier"),
+        paid: Number(s?.paidAmount || 0),
+        outstanding: Number(s?.outstandingAmount || 0),
+      })),
+    [report?.purchaseReport?.bySupplier]
+  );
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden">
       {/* Filter Toolbar */}
       <div className="rounded-card border border-border bg-surface p-4 shadow-card sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

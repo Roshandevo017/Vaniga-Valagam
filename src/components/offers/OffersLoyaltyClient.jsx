@@ -2,14 +2,25 @@
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { Skeleton, TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
-import StoreOffersTab from "@/components/shop/StoreOffersTab";
-import StoreCouponsTab from "@/components/shop/StoreCouponsTab";
-import RewardsHubTab from "@/components/offers/RewardsHubTab";
+
+const StoreOffersTab = dynamic(() => import("@/components/shop/StoreOffersTab"), {
+  ssr: false,
+  loading: () => <TableSkeleton rows={4} columns={4} />,
+});
+const StoreCouponsTab = dynamic(() => import("@/components/shop/StoreCouponsTab"), {
+  ssr: false,
+  loading: () => <TableSkeleton rows={4} columns={4} />,
+});
+const RewardsHubTab = dynamic(() => import("@/components/offers/RewardsHubTab"), {
+  ssr: false,
+  loading: () => <TableSkeleton rows={4} columns={4} />,
+});
 
 function toDateInputValue(iso) {
   if (!iso) return "";
@@ -116,14 +127,13 @@ export function OffersLoyaltyClient() {
       setLoyaltyCustomers(loyaltyJson.data.customers || []);
       setLoyaltyTransactions(loyaltyJson.data.transactions || []);
       if (
-        !adjustForm.customerId &&
         Array.isArray(loyaltyJson.data.customers) &&
         loyaltyJson.data.customers.length > 0
       ) {
-        setAdjustForm((prev) => ({
-          ...prev,
-          customerId: loyaltyJson.data.customers[0].id,
-        }));
+        const defaultCustomerId = loyaltyJson.data.customers[0].id;
+        setAdjustForm((prev) =>
+          prev.customerId ? prev : { ...prev, customerId: defaultCustomerId }
+        );
       }
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
@@ -133,10 +143,19 @@ export function OffersLoyaltyClient() {
         setLoading(false);
       }
     }
-  }, [search, statusFilter, adjustForm.customerId, beginRequest, isCurrent]);
+  }, [search, statusFilter, beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
-    loadData();
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadData();
+      return;
+    }
+    const timer = setTimeout(() => {
+      loadData();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   function openCreateOffer() {

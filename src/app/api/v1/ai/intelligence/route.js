@@ -1,6 +1,21 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/auth/rbac";
-import { answerBusinessQuestion, buildBusinessIntelligence } from "@/lib/ai/intelligence";
+import { answerBusinessQuestion, buildBusinessIntelligence, checkAiEntitlement } from "@/lib/ai/intelligence";
+import { getGlobalAiConfig } from "@/lib/ai/config";
+
+function checkAiHourlyRateLimit(key, limitPerHour) {
+  const store = (globalThis.__vvAiRateLimit ||= new Map());
+  const now = Date.now();
+  const windowStart = now - 3_600_000;
+  const hits = (store.get(key) || []).filter((ts) => ts > windowStart);
+  if (hits.length >= limitPerHour) {
+    store.set(key, hits);
+    return false;
+  }
+  hits.push(now);
+  store.set(key, hits);
+  return true;
+}
 
 export async function GET(request) {
   const session = await getServerSession();
@@ -14,6 +29,10 @@ export async function GET(request) {
   const forceRefresh = searchParams.get("refresh") === "1";
 
   try {
+    const entitlement = await checkAiEntitlement(session.business.id);
+    if (!entitlement.allowed) {
+      return apiError("FORBIDDEN", entitlement.reason || "AI Insights is unavailable on this plan.", 403);
+    }
     const data = await buildBusinessIntelligence(session.business.id, {
       authorizedBranchIds: (session.authorizedBranches || []).map((b) => b.id),
       forceRefresh,
@@ -41,6 +60,15 @@ export async function POST(request) {
   }
 
   try {
+    const entitlement = await checkAiEntitlement(session.business.id);
+    if (!entitlement.allowed) {
+      return apiError("FORBIDDEN", entitlement.reason || "AI Assistant is unavailable on this plan.", 403);
+    }
+    const cfg = await getGlobalAiConfig().catch(() => ({ rateLimitPerHour: 60 }));
+    const limit = Math.max(5, Number(cfg?.rateLimitPerHour || 60));
+    if (!checkAiHourlyRateLimit(`intel:${session.business.id}`, limit)) {
+      return apiError("RATE_LIMITED", "Hourly AI query limit reached. Please try again later.", 429);
+    }
     const res = await answerBusinessQuestion(session, body?.question);
     if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
     return apiSuccess(res);

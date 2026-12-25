@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { InlineLoadingBar, TableSkeleton } from "@/components/ui/LoadingState";
@@ -145,7 +145,13 @@ export function InventoryManagementClient() {
     }
   }, []);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadOverview(search, branchFilter, lowStockOnly);
+      return;
+    }
     const timer = setTimeout(() => {
       loadOverview(search, branchFilter, lowStockOnly);
     }, 200);
@@ -547,13 +553,13 @@ export function InventoryManagementClient() {
                                     [item.id]: raw,
                                   }));
                                 }}
-                                className="w-20 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                                className="min-w-[6.5rem] w-24 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                               />
                               <button
                                 type="button"
                                 disabled={rowSubmittingId === item.id}
                                 onClick={() => handleQuickAddStock(item)}
-                                className="rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                                className="whitespace-nowrap shrink-0 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                               >
                                 {rowSubmittingId === item.id ? "..." : "+ Add"}
                               </button>

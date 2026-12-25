@@ -85,6 +85,13 @@ export async function PATCH(request, context) {
     if (!canAccessExpenseForSession(session, existing)) {
       return apiError("FORBIDDEN", "You do not have access to modify this expense.", 403);
     }
+    if (["APPROVED", "REJECTED"].includes(String(existing.status || "").toUpperCase())) {
+      return apiError(
+        "CONFLICT",
+        `Expense is already ${String(existing.status).toLowerCase()} and cannot be modified.`,
+        409
+      );
+    }
 
     const validation = validateExpenseUpdatePayload(body, existing);
     if (!validation.valid) {

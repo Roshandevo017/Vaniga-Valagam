@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
@@ -105,7 +105,13 @@ export function ExpenseManagementClient() {
     }
   }, [beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadExpenses(search, categoryFilter, branchFilter, statusFilter);
+      return;
+    }
     const timer = setTimeout(() => {
       loadExpenses(search, categoryFilter, branchFilter, statusFilter);
     }, 200);
@@ -469,6 +475,28 @@ export function ExpenseManagementClient() {
           )}
         </>
       ) : activeTab === "categories" ? (
+        categories.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
+            <h3 className="text-base font-bold text-ink">No expense categories yet</h3>
+            <p className="mt-1 text-sm text-ink-muted">
+              Create your first expense category to organize operating costs.
+            </p>
+            {permissions.canWrite ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCatForm({ name: "", description: "", isActive: true });
+                  setFormError("");
+                  setCatModalOpen(true);
+                }}
+                className="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                + Add Category
+              </button>
+            ) : null}
+          </div>
+        ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
             <div
@@ -509,6 +537,7 @@ export function ExpenseManagementClient() {
             </div>
           ))}
         </div>
+        )
       ) : (
         /* Summary Tab */
         <div className="grid gap-5 md:grid-cols-3">

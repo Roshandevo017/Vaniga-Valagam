@@ -3,7 +3,7 @@
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
@@ -62,18 +62,22 @@ export function CustomerManagementClient() {
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams();
-      params.set("onlineOnly", String(onlineOnly));
-      if (qVal.trim()) params.set("q", qVal.trim());
-      if (segVal && segVal !== "ALL") params.set("segment", segVal);
-      if (brVal && brVal !== "all") params.set("branchId", brVal);
-      if (stVal && stVal !== "all") params.set("status", stVal);
-      params.set("page", String(pageVal));
-      params.set("pageSize", "10");
-
       const { res, json } = await fetchJsonWithTimeout(
-        `/api/v1/customers?${params.toString()}`,
-        { signal }
+        "/api/v1/customers/search",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            onlineOnly: Boolean(onlineOnly),
+            q: qVal.trim(),
+            segment: segVal && segVal !== "ALL" ? segVal : "ALL",
+            branchId: brVal && brVal !== "all" ? brVal : "all",
+            status: stVal && stVal !== "all" ? stVal : "all",
+            page: pageVal,
+            pageSize: 10,
+          }),
+          signal,
+        }
       );
       if (!isCurrent(requestId)) return;
       if (!res.ok || !json?.success) {
@@ -96,7 +100,13 @@ export function CustomerManagementClient() {
     }
   }, [beginRequest, isCurrent, onlineOnly]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadCustomers(search, segmentFilter, branchFilter, statusFilter, page);
+      return;
+    }
     const timer = setTimeout(() => {
       loadCustomers(search, segmentFilter, branchFilter, statusFilter, page);
     }, 200);
@@ -299,6 +309,18 @@ export function CustomerManagementClient() {
       {/* Customer Table */}
       {loading && customers.length === 0 ? (
         <TableSkeleton rows={5} columns={5} />
+      ) : error && customers.length === 0 ? (
+        <div className="rounded-2xl border border-danger-200 bg-danger-50/60 p-10 text-center">
+          <h3 className="text-base font-bold text-danger-800">Unable to load customers</h3>
+          <p className="mt-1 text-sm text-danger-700">{error}</p>
+          <button
+            type="button"
+            onClick={() => loadCustomers(search, segmentFilter, branchFilter, statusFilter, page)}
+            className="mt-4 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+          >
+            Retry
+          </button>
+        </div>
       ) : customers.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-surface p-10 text-center">
           <h3 className="text-base font-bold text-ink">{ui("operations.noCustomersFound")}</h3>

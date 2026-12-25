@@ -95,7 +95,9 @@ export async function POST(request) {
     const dup = await findDuplicateSupplier(
       session.business.id,
       validation.data.phone,
-      validation.data.email
+      validation.data.email,
+      null,
+      validation.data.taxIdentifier
     );
     if (dup.duplicate) {
       return apiError("CONFLICT", dup.message, 409);

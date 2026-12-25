@@ -165,6 +165,17 @@ export async function updateKhataSettings(session, body) {
   if (!isValidUuid(businessId)) {
     return { ok: false, status: 403, code: "FORBIDDEN", message: "Active business context required." };
   }
+  const numericChecks = [
+    ["defaultCreditLimit", body?.defaultCreditLimit],
+    ["defaultDueDays", body?.defaultDueDays],
+    ["daysBeforeDue", body?.reminderSchedule?.daysBeforeDue],
+    ["overdueRepeatDays", body?.reminderSchedule?.overdueRepeatDays],
+  ];
+  for (const [label, raw] of numericChecks) {
+    if (raw !== undefined && raw !== null && raw !== "" && !Number.isFinite(Number(raw))) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: `${label} must be a valid finite number.` };
+    }
+  }
   const current = await getKhataSettings(businessId);
   const next = {
     enabled: body?.enabled !== undefined ? Boolean(body.enabled) : current.enabled,

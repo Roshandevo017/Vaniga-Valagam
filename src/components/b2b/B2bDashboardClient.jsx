@@ -30,18 +30,22 @@ export function B2bDashboardClient() {
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to load B2B portal.");
       setData(json.data);
-      if (!dealerForm.customerId && json.data.customers?.[0]?.id) {
-        setDealerForm((p) => ({ ...p, customerId: json.data.customers[0].id }));
+      if (json.data.customers?.[0]?.id) {
+        const defaultCustomerId = json.data.customers[0].id;
+        setDealerForm((p) => (p.customerId ? p : { ...p, customerId: defaultCustomerId }));
       }
-      if (!ruleForm.scopeValue && json.data.products?.[0]?.id) {
-        setRuleForm((p) => ({ ...p, scopeValue: json.data.products[0].id, label: json.data.products[0].name }));
+      if (json.data.products?.[0]?.id) {
+        const defaultProduct = json.data.products[0];
+        setRuleForm((p) =>
+          p.scopeValue ? p : { ...p, scopeValue: defaultProduct.id, label: defaultProduct.name }
+        );
       }
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [dealerForm.customerId, ruleForm.scopeValue]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -109,26 +113,43 @@ export function B2bDashboardClient() {
 
       {tab === "DEALERS" && (
         <div className="space-y-4 text-xs">
-          <form onSubmit={(e) => { e.preventDefault(); post({ action: "UPSERT_DEALER", ...dealerForm, creditTermDays: Number(dealerForm.creditTermDays), discountPercent: Number(dealerForm.discountPercent), verified: dealerForm.status === "APPROVED" }, "Dealer account saved."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <select value={dealerForm.customerId} onChange={(e) => setDealerForm((p) => ({ ...p, customerId: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2">
-              {(data?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
-            </select>
-            <input placeholder="Company Name" value={dealerForm.companyName} onChange={(e) => setDealerForm((p) => ({ ...p, companyName: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <input placeholder="GSTIN (optional)" value={dealerForm.gstin} onChange={(e) => setDealerForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <input type="number" placeholder="Extra Disc %" value={dealerForm.discountPercent} onChange={(e) => setDealerForm((p) => ({ ...p, discountPercent: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <select value={dealerForm.status} onChange={(e) => setDealerForm((p) => ({ ...p, status: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2">
-              <option value="APPROVED">APPROVED</option>
-              <option value="PENDING">PENDING</option>
-              <option value="REJECTED">REJECTED</option>
-              <option value="SUSPENDED">SUSPENDED</option>
-            </select>
-            <button type="submit" disabled={busy} className="rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white">Save Dealer</button>
+          <form onSubmit={(e) => { e.preventDefault(); post({ action: "UPSERT_DEALER", ...dealerForm, creditTermDays: Number(dealerForm.creditTermDays), discountPercent: Number(dealerForm.discountPercent), verified: dealerForm.status === "APPROVED" }, "Dealer account saved."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-2 sm:grid-cols-3 lg:grid-cols-6 sm:items-end">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Customer</span>
+              <select aria-label="Customer" value={dealerForm.customerId} onChange={(e) => setDealerForm((p) => ({ ...p, customerId: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2">
+                {(data?.customers || []).map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Company Name</span>
+              <input aria-label="Company Name" placeholder="Company Name" value={dealerForm.companyName} onChange={(e) => setDealerForm((p) => ({ ...p, companyName: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">GSTIN</span>
+              <input aria-label="GSTIN" placeholder="GSTIN (optional)" value={dealerForm.gstin} onChange={(e) => setDealerForm((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Extra Disc %</span>
+              <input aria-label="Extra Discount Percent" type="number" placeholder="Extra Disc %" value={dealerForm.discountPercent} onChange={(e) => setDealerForm((p) => ({ ...p, discountPercent: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Status</span>
+              <select aria-label="Dealer Status" value={dealerForm.status} onChange={(e) => setDealerForm((p) => ({ ...p, status: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2">
+                <option value="APPROVED">APPROVED</option>
+                <option value="PENDING">PENDING</option>
+                <option value="REJECTED">REJECTED</option>
+                <option value="SUSPENDED">SUSPENDED</option>
+              </select>
+            </label>
+            <button type="submit" disabled={busy} className="h-[38px] rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white">Save Dealer</button>
           </form>
           <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
             <table className="w-full text-left">
               <thead className="border-b border-border bg-surface-subtle text-ink-muted"><tr><th className="px-4 py-2.5">Company / Contact</th><th className="px-4 py-2.5">GSTIN</th><th className="px-4 py-2.5">Discount / Terms</th><th className="px-4 py-2.5">Status</th></tr></thead>
               <tbody className="divide-y divide-border">
-                {(data?.dealers || []).map((d) => (
+                {(data?.dealers || []).length === 0 ? (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-ink-muted">No wholesale dealers registered yet.</td></tr>
+                ) : (data?.dealers || []).map((d) => (
                   <tr key={d.customerId}>
                     <td className="px-4 py-2.5"><div className="font-semibold">{d.companyName}</div><div className="text-[11px] text-ink-muted">{d.customerName} • {d.phone}</div></td>
                     <td className="px-4 py-2.5 font-mono text-[11px]">{d.gstin || "-"}</td>
@@ -144,28 +165,45 @@ export function B2bDashboardClient() {
 
       {tab === "PRICING" && (
         <div className="space-y-4 text-xs">
-          <form onSubmit={(e) => { e.preventDefault(); post({ action: "SAVE_RULE", ...ruleForm, moq: Number(ruleForm.moq), bulkDiscountPercent: Number(ruleForm.bulkDiscountPercent) }, "Wholesale pricing rule saved."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-2 sm:grid-cols-5">
-            <select value={ruleForm.scopeType} onChange={(e) => setRuleForm((p) => ({ ...p, scopeType: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2">
-              <option value="PRODUCT">PRODUCT</option>
-              <option value="BRAND">BRAND</option>
-              <option value="CATEGORY">CATEGORY</option>
-            </select>
-            {ruleForm.scopeType === "PRODUCT" ? (
-              <select value={ruleForm.scopeValue} onChange={(e) => { const pr = data?.products?.find((x) => x.id === e.target.value); setRuleForm((p) => ({ ...p, scopeValue: e.target.value, label: pr?.name || e.target.value })); }} className="rounded-xl border border-border bg-porcelain px-3 py-2">
-                {(data?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <form onSubmit={(e) => { e.preventDefault(); post({ action: "SAVE_RULE", ...ruleForm, moq: Number(ruleForm.moq), bulkDiscountPercent: Number(ruleForm.bulkDiscountPercent) }, "Wholesale pricing rule saved."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-2 sm:grid-cols-5 sm:items-end">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Scope Type</span>
+              <select aria-label="Scope Type" value={ruleForm.scopeType} onChange={(e) => setRuleForm((p) => ({ ...p, scopeType: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2">
+                <option value="PRODUCT">PRODUCT</option>
+                <option value="BRAND">BRAND</option>
+                <option value="CATEGORY">CATEGORY</option>
               </select>
+            </label>
+            {ruleForm.scopeType === "PRODUCT" ? (
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-ink-muted">Target Product</span>
+                <select aria-label="Target Product" value={ruleForm.scopeValue} onChange={(e) => { const pr = data?.products?.find((x) => x.id === e.target.value); setRuleForm((p) => ({ ...p, scopeValue: e.target.value, label: pr?.name || e.target.value })); }} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2">
+                  {(data?.products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
             ) : (
-              <input required placeholder="Brand or Category ID" value={ruleForm.scopeValue} onChange={(e) => setRuleForm((p) => ({ ...p, scopeValue: e.target.value, label: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-ink-muted">Brand or Category</span>
+                <input required aria-label="Brand or Category ID" placeholder="Brand or Category ID" value={ruleForm.scopeValue} onChange={(e) => setRuleForm((p) => ({ ...p, scopeValue: e.target.value, label: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+              </label>
             )}
-            <input required type="number" min="1" placeholder="MOQ" value={ruleForm.moq} onChange={(e) => setRuleForm((p) => ({ ...p, moq: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <input required type="number" step="0.1" min="0" placeholder="Bulk Disc %" value={ruleForm.bulkDiscountPercent} onChange={(e) => setRuleForm((p) => ({ ...p, bulkDiscountPercent: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <button type="submit" disabled={busy} className="rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white">Save Rule</button>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">MOQ</span>
+              <input required aria-label="Minimum Order Quantity" type="number" min="1" placeholder="MOQ" value={ruleForm.moq} onChange={(e) => setRuleForm((p) => ({ ...p, moq: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Bulk Disc %</span>
+              <input required aria-label="Bulk Discount Percent" type="number" step="0.1" min="0" placeholder="Bulk Disc %" value={ruleForm.bulkDiscountPercent} onChange={(e) => setRuleForm((p) => ({ ...p, bulkDiscountPercent: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <button type="submit" disabled={busy} className="h-[38px] rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white">Save Rule</button>
           </form>
           <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
             <table className="w-full text-left">
               <thead className="border-b border-border bg-surface-subtle text-ink-muted"><tr><th className="px-4 py-2.5">Scope</th><th className="px-4 py-2.5">Target</th><th className="px-4 py-2.5">MOQ</th><th className="px-4 py-2.5">Bulk Discount</th></tr></thead>
               <tbody className="divide-y divide-border">
-                {(data?.rules || []).map((r) => (
+                {(data?.rules || []).length === 0 ? (
+                  <tr><td colSpan={4} className="px-4 py-8 text-center text-ink-muted">No wholesale MOQ or pricing rules configured yet.</td></tr>
+                ) : (data?.rules || []).map((r) => (
                   <tr key={r.id}>
                     <td className="px-4 py-2.5"><Badge tone="info">{r.scopeType}</Badge></td>
                     <td className="px-4 py-2.5 font-medium">{r.label}</td>

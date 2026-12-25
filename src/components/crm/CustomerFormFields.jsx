@@ -91,9 +91,6 @@ export function CustomerFormFields({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-ink">
-          {ui("landing.public.phone")} <span className="text-danger-600">*</span>
-        </label>
         <PhoneInput
           value={form.phone}
           onChange={(val) => setField("phone", val || "")}

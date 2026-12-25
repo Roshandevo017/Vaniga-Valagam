@@ -1,20 +1,17 @@
 "use client";
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { USER_ROLES, getNavigationForUser } from "@/lib/auth/rbac";
-import { getFirebaseAuth } from "@/lib/firebase/auth";
-import { signOut } from "firebase/auth";
 import styles from "./ProtectedShell.module.css";
 import { Button } from "@/components/ui/Button";
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import { CommandPalette } from "@/components/ui/CommandPalette";
 import { BusinessInspectionBanner } from "@/components/workspace/BusinessInspectionBanner";
 import { WorkspaceSwitcher } from "@/components/workspace/WorkspaceSwitcher";
 import { DashboardAnnouncementBanners } from "@/components/dashboard/DashboardAnnouncementBanners";
-import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { HeaderPreferences } from "@/components/ui/HeaderPreferences";
 import { ErrorIndicatorLine } from "@/components/ui/ErrorIndicatorLine";
 import { Skeleton, Spinner } from "@/components/ui/LoadingState";
@@ -23,6 +20,15 @@ import { useTranslation } from "@/components/providers/LanguageProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { DURATION, EASE } from "@/lib/motion/tokens";
+
+const CommandPalette = dynamic(
+  () => import("@/components/ui/CommandPalette").then((m) => m.CommandPalette),
+  { ssr: false }
+);
+const LogoutConfirmationDialog = dynamic(
+  () => import("@/components/ui/LogoutConfirmationDialog").then((m) => m.LogoutConfirmationDialog),
+  { ssr: false }
+);
 import {
   Activity,
   BadgePercent,
@@ -240,6 +246,57 @@ const ROUTE_HEADER_KEYS = {
   "/dashboard/employees": { title: "employees.title", subtitle: "employees.subtitle" },
   "/dashboard/support": { title: "businessSupport.title", subtitle: "businessSupport.subtitle" },
   "/dashboard/notifications": { title: "notifications.title", subtitle: "notifications.subtitle" },
+};
+
+const GST_SUBROUTE_HEADERS = {
+  "/dashboard/gst/einvoice": {
+    title: "E-Invoice (IRP) Preparation",
+    subtitle: "Prepare IRN/QR payloads and track authorized GSP submission status.",
+  },
+  "/dashboard/gst/eway-bill": {
+    title: "E-Way Bill Preparation",
+    subtitle: "Prepare E-Way Bill payloads for inter-state and movement-of-goods dispatches.",
+  },
+  "/dashboard/gst/hsn-sac": {
+    title: "HSN / SAC Master",
+    subtitle: "Manage HSN/SAC codes, goods/services item types, and default GST classifications.",
+  },
+  "/dashboard/gst/itc": {
+    title: "Input Tax Credit (ITC) Ledger",
+    subtitle: "Track eligible, ineligible, blocked (Sec 17(5)), and reversed purchase ITC.",
+  },
+  "/dashboard/gst/place-of-supply": {
+    title: "Place of Supply Rules",
+    subtitle: "Statutory CGST/IGST Section 10, 12, 16, and 25(4) determination rules.",
+  },
+  "/dashboard/gst/purchase-register": {
+    title: "Purchase GST & ITC Register",
+    subtitle: "Inward supply invoices and supplier GSTIN verification.",
+  },
+  "/dashboard/gst/reconciliation": {
+    title: "GSTR-2B Reconciliation",
+    subtitle: "Match purchase ITC entries against GSTR-2B supplier filings.",
+  },
+  "/dashboard/gst/registrations": {
+    title: "GST Registrations & Branch Mapping",
+    subtitle: "Review multi-state GSTINs and branch tax registration assignments.",
+  },
+  "/dashboard/gst/reports": {
+    title: "GST Reports & CSV Exports",
+    subtitle: "HSN/rate-wise, state-wise, and register reports filtered by branch, GSTIN, and period.",
+  },
+  "/dashboard/gst/returns": {
+    title: "GSTR-1 & GSTR-3B Preparation",
+    subtitle: "Prepare and validate outward and net-payable GST returns for authorized GSP filing.",
+  },
+  "/dashboard/gst/sales-register": {
+    title: "Sales GST Register",
+    subtitle: "Outward supply invoices with CGST, SGST, IGST, and Place of Supply snapshots.",
+  },
+  "/dashboard/gst/tax-rates": {
+    title: "Effective-Dated GST Tax Rates",
+    subtitle: "Configure CGST, SGST, IGST, Cess, and Reverse Charge slabs by effective dates.",
+  },
 };
 
 const NAV_GROUPS = [
@@ -710,6 +767,10 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const handleLogout = async () => {
     setLoggingOut(true);
     try {
+      const [{ signOut }, { getFirebaseAuth }] = await Promise.all([
+        import("firebase/auth"),
+        import("@/lib/firebase/auth"),
+      ]);
       await signOut(getFirebaseAuth()).catch(() => null);
       const res = await fetch("/api/v1/auth/logout", { method: "POST" });
       if (!res.ok) {
@@ -753,6 +814,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   };
 
   const routeHeader = ROUTE_HEADER_KEYS[pathname] || null;
+  const gstSubHeader = GST_SUBROUTE_HEADERS[pathname] || null;
   const currentPageHeader =
     registeredPageHeader?.route === pathname ? registeredPageHeader : null;
   const navLabel = HREF_LABEL_KEYS[pathname];
@@ -760,10 +822,10 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const hasOwnHeading = pathname === "/dashboard/shop";
   const resolvedPageTitle = routeHeader
     ? t(routeHeader.title, pageTitle)
-    : currentPageHeader?.title || (navLabel ? t(navLabel, pageTitle) : pageTitle);
+    : gstSubHeader?.title || currentPageHeader?.title || (navLabel ? t(navLabel, pageTitle) : pageTitle);
   const resolvedPageSubtitle = routeHeader
     ? t(routeHeader.subtitle, pageSubtitle)
-    : currentPageHeader?.subtitle || (navLabel ? "" : pageSubtitle);
+    : gstSubHeader?.subtitle || currentPageHeader?.subtitle || (navLabel ? "" : pageSubtitle);
 
   const businessTitle = session.business
     ? session.business.name
@@ -976,11 +1038,13 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
 
   return (
     <ProtectedShellContext.Provider value={shellContext}>
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        groups={localizedPaletteGroups}
-      />
+      {paletteOpen ? (
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          groups={localizedPaletteGroups}
+        />
+      ) : null}
 
       <div className={isPos ? styles.shell + " " + styles.billing : styles.shell}>
         <a
@@ -1224,11 +1288,13 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                 >
                   <LogOut className="size-4" aria-hidden="true" />
                 </button>
-                <LogoutConfirmationDialog
-                  open={logoutOpen}
-                  onCancel={() => setLogoutOpen(false)}
-                  onConfirm={handleLogout}
-                />
+                {logoutOpen ? (
+                  <LogoutConfirmationDialog
+                    open={logoutOpen}
+                    onCancel={() => setLogoutOpen(false)}
+                    onConfirm={handleLogout}
+                  />
+                ) : null}
               </div>
             </div>
             <ErrorIndicatorLine />

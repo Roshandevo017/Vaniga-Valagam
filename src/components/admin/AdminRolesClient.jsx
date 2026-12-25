@@ -7,6 +7,11 @@ import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
+const permissionLabels = {
+  isVisible: "Show or hide", canView: "Can view", canCreate: "Can create",
+  canEdit: "Can edit", canDelete: "Can delete",
+};
+
 export function AdminRolesClient() {
   const { t: ui } = useTranslation();
   const flash = useFlash();
@@ -246,6 +251,7 @@ export function AdminRolesClient() {
                       <td key={field} className="px-4 py-3 text-center">
                         <input
                           type="checkbox"
+                          aria-label={`${mod.label}: ${permissionLabels[field]}`}
                           disabled={locked}
                           checked={Boolean(perm[field])}
                           onChange={() => toggleCell(mod.code, field)}

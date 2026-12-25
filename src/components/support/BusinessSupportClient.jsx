@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -204,7 +204,13 @@ export function BusinessSupportClient() {
     [search, statusFilter, categoryFilter, priorityFilter, page, pageSize, beginRequest, isCurrent]
   );
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadTickets();
+      return;
+    }
     const timer = setTimeout(() => {
       loadTickets();
     }, 180);

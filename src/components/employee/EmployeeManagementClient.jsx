@@ -2,7 +2,7 @@
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
@@ -157,7 +157,13 @@ export function EmployeeManagementClient({ currentUserId }) {
     }
   }, [beginRequest, isCurrent]);
 
+  const hasMountedRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      loadEmployees(search, roleFilter, branchFilter, statusFilter);
+      return;
+    }
     const timer = setTimeout(() => {
       loadEmployees(search, roleFilter, branchFilter, statusFilter);
     }, 200);

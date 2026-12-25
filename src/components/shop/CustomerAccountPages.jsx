@@ -1,14 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signOut } from "firebase/auth";
 import { RefreshCw } from "lucide-react";
-import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
-import { LogoutConfirmationDialog } from "@/components/ui/LogoutConfirmationDialog";
 import { useStore } from "./RetailContext";
-import { PickupQrCode } from "./PickupQrCode";
+
+const LogoutConfirmationDialog = dynamic(
+  () => import("@/components/ui/LogoutConfirmationDialog").then((m) => m.LogoutConfirmationDialog),
+  { ssr: false }
+);
+const PickupQrCode = dynamic(
+  () => import("./PickupQrCode").then((m) => m.PickupQrCode),
+  { ssr: false }
+);
 
 const RESERVATION_POLL_INTERVAL_MS = 15_000;
 const ACTIVE_RESERVATION_STATUSES = ["PENDING", "CONFIRMED", "READY_FOR_VISIT"];
@@ -571,6 +577,10 @@ export function CustomerAccountView({ section = "overview" }) {
 
   async function handleLogout() {
     try {
+      const [{ signOut }, { getCustomerFirebaseAuth }] = await Promise.all([
+        import("firebase/auth"),
+        import("@/lib/firebase/auth"),
+      ]);
       await signOut(getCustomerFirebaseAuth()).catch(() => null);
       const res = await fetch("/api/v1/customer-auth/logout", { method: "POST" });
       if (!res.ok) {
@@ -604,12 +614,14 @@ export function CustomerAccountView({ section = "overview" }) {
         >
           Sign out
         </button>
-        <LogoutConfirmationDialog
-          open={logoutOpen}
-          confirmLabel="Yes, Logout"
-          onCancel={() => setLogoutOpen(false)}
-          onConfirm={handleLogout}
-        />
+        {logoutOpen ? (
+          <LogoutConfirmationDialog
+            open={logoutOpen}
+            confirmLabel="Yes, Logout"
+            onCancel={() => setLogoutOpen(false)}
+            onConfirm={handleLogout}
+          />
+        ) : null}
       </div>
 
       <nav aria-label="Account sections" className="mt-5 flex flex-wrap gap-2">

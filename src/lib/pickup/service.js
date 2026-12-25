@@ -1,3 +1,4 @@
+import { validateBooleans } from "@/lib/admin/inputValidation";
 import crypto from "node:crypto";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
@@ -73,6 +74,8 @@ export async function getGlobalPickupPolicy() {
 }
 
 export async function updateGlobalPickupPolicy(session, body) {
+  const invalid = validateBooleans(body, ["enabled"]);
+  if (invalid) return invalid;
   const current = await getGlobalPickupPolicy();
   const maxDurationHours = Math.max(1, Math.min(168, Math.floor(Number(body?.maxDurationHours ?? current.maxDurationHours) || 72)));
   const defaultDurationHours = Math.max(1, Math.min(maxDurationHours, Math.floor(Number(body?.defaultDurationHours ?? current.defaultDurationHours) || 24)));
@@ -262,12 +265,12 @@ export async function getReservationById(id) {
   const data = await executeAdminGraphql(
     `query GetStoreReservation($id: UUID!) {
       platformAuditLog(id: $id) {
-        id actorUserId action targetId reason result summary metadataJson createdAt
+        id targetType actorUserId action targetId reason result summary metadataJson createdAt
       }
     }`,
     { id }
   );
-  if (!data?.platformAuditLog || data.platformAuditLog.targetType === "WRONG") return null;
+  if (!data?.platformAuditLog || data.platformAuditLog.targetType !== PICKUP_TARGET_TYPE) return null;
   return normalizeReservationRow(data.platformAuditLog);
 }
 
@@ -363,6 +366,60 @@ async function releaseBranchStockForItems({ businessId, branchId, items, referen
           productId: item.productId,
           userId: isValidUuid(actorUserId) ? actorUserId : null,
           reason: String(reason || "Pickup reservation released").slice(0, 255),
+          referenceId: isValidUuid(referenceId) ? referenceId : null,
+        }
+      );
+    }
+  });
+}
+
+async function reserveBranchStockForItems({ businessId, branchId, items, referenceId, reason, actorUserId = null }) {
+  return withBranchInventoryLock(businessId, branchId, async () => {
+    const now = new Date().toISOString();
+    for (const item of items || []) {
+      const qty = Math.max(0, Math.floor(Number(item.quantity || 0)));
+      if (!qty || !item.productId) continue;
+
+      const invRes = await executeAdminGraphql(
+        `query FindInvForPickupReserve($businessId: UUID!, $branchId: UUID!, $productId: UUID!) {
+          inventoryItems(
+            where: {
+              _and: [
+                { businessId: { eq: $businessId } }
+                { branchId: { eq: $branchId } }
+                { productId: { eq: $productId } }
+              ]
+            }
+            limit: 1
+          ) { id quantityOnHand reservedQuantity }
+        }`,
+        { businessId, branchId, productId: item.productId }
+      );
+      const inv = invRes?.inventoryItems?.[0];
+      if (!inv) continue;
+      const onHand = Number(inv.quantityOnHand || 0);
+      const reserved = Number(inv.reservedQuantity || 0);
+      const nextReserved = Math.min(onHand, reserved + qty);
+
+      await executeAdminGraphql(
+        `mutation ReReservePickupStock($id: UUID!, $reservedQuantity: Int!, $updatedAt: Timestamp!, $businessId: UUID!, $branchId: UUID!, $productId: UUID!, $userId: UUID, $reason: String!, $referenceId: UUID!) {
+          inventoryItem_update(id: $id, data: { reservedQuantity: $reservedQuantity, updatedAt: $updatedAt })
+          stockMovement_insert(data: {
+            businessId: $businessId, branchId: $branchId, productId: $productId, userId: $userId,
+            movementType: "PICKUP_RESERVE", quantityChange: 0,
+            quantityBefore: ${onHand}, quantityAfter: ${onHand},
+            reason: $reason, referenceId: $referenceId
+          })
+        }`,
+        {
+          id: inv.id,
+          reservedQuantity: nextReserved,
+          updatedAt: now,
+          businessId,
+          branchId,
+          productId: item.productId,
+          userId: isValidUuid(actorUserId) ? actorUserId : null,
+          reason: String(reason || "Pickup reservation re-reserved after POS failure").slice(0, 255),
           referenceId: isValidUuid(referenceId) ? referenceId : null,
         }
       );
@@ -728,7 +785,7 @@ export async function cancelStoreReservation({
     `${reservation.reservationCode} cancelled (${reason})`
   );
 
-  return { ok: true, reservation: updated };
+  return { ok: true, reservation: sanitizeReservationForPos(updated) };
 }
 
 export async function transitionStoreReservation(session, reservationId, targetStatus) {
@@ -736,6 +793,14 @@ export async function transitionStoreReservation(session, reservationId, targetS
   const reservation = await getReservationById(reservationId);
   if (!reservation || reservation.businessId !== businessId) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "Reservation not found." };
+  }
+  if (!canAccessBranchForPickup(session, reservation.branchId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "BRANCH_FORBIDDEN",
+      message: `This reservation belongs to ${reservation.branchName || "another branch"}.`,
+    };
   }
   const allowed = {
     PENDING: ["CONFIRMED"],
@@ -755,7 +820,7 @@ export async function transitionStoreReservation(session, reservationId, targetS
     targetStatus === "CONFIRMED" ? { approvedByUserId: session.user.id } : {},
     `${reservation.reservationCode} -> ${targetStatus}`
   );
-  return { ok: true, reservation: updated };
+  return { ok: true, reservation: sanitizeReservationForPos(updated) };
 }
 
 export function sanitizeReservationForPos(reservation) {
@@ -836,9 +901,26 @@ export async function verifyReservationByCodeOrOtp(businessId, { codeOrQr, otp =
   if (!ACTIVE_RESERVATION_STATUSES.includes(match.status)) {
     return { ok: false, status: 409, code: "INACTIVE", message: `Reservation is ${match.status}.` };
   }
-  if (String(match.otp) !== String(parsedOtp)) {
+  const otpTracker = (globalThis.__vvPickupOtpAttempts ||= new Map());
+  const attemptKey = `${businessId}:${match.id}`;
+  const now = Date.now();
+  const state = otpTracker.get(attemptKey);
+  if (state && state.lockedUntil > now) {
+    return { ok: false, status: 429, code: "OTP_LOCKED", message: "Too many failed OTP attempts. Please wait 15 minutes and try again." };
+  }
+  const expectedBuf = Buffer.from(String(match.otp || ""), "utf8");
+  const providedBuf = Buffer.from(String(parsedOtp || ""), "utf8");
+  const otpValid = expectedBuf.length > 0 && expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+  if (!otpValid) {
+    const prevCount = state && state.lockedUntil <= now ? (state.count || 0) : (state?.count || 0);
+    const nextCount = prevCount + 1;
+    otpTracker.set(attemptKey, {
+      count: nextCount,
+      lockedUntil: nextCount >= 5 ? now + 15 * 60_000 : 0,
+    });
     return { ok: false, status: 403, code: "INVALID_OTP", message: "Invalid pickup OTP." };
   }
+  otpTracker.delete(attemptKey);
   return { ok: true, reservation: sanitizeReservationForPos(match) };
 }
 
@@ -920,6 +1002,16 @@ export async function convertReservationToPosSale(session, { reservationId, otp,
 
   if (!saleRes.ok) {
     // Re-reserve if POS billing failed so stock remains protected
+    if (!reservation.stockReleased) {
+      await reserveBranchStockForItems({
+        businessId,
+        branchId: reservation.branchId,
+        items: reservation.items,
+        referenceId: reservation.id,
+        reason: `Re-reserved reservation ${reservation.reservationCode} after POS billing failure`,
+        actorUserId: session.user.id,
+      }).catch(() => null);
+    }
     return saleRes;
   }
 
@@ -939,8 +1031,8 @@ export async function convertReservationToPosSale(session, { reservationId, otp,
 }
 
 export async function getBusinessPickupOverview(businessId) {
-  await releaseExpiredReservations(businessId);
-  const [settings, entitlement, reservations] = await Promise.all([
+  const [policy, settings, entitlement, reservations] = await Promise.all([
+    getGlobalPickupPolicy(),
     getBusinessPickupSettings(businessId),
     checkPickupEntitlement(businessId),
     listReservations({ businessId }),
@@ -976,11 +1068,12 @@ export async function getBusinessPickupOverview(businessId) {
   }
 
   return {
+    policy,
     settings,
     entitlement,
     counts,
     branchReports: Array.from(byBranchMap.values()),
-    reservations,
+    reservations: reservations.map(sanitizeReservationForPos),
   };
 }
 

@@ -176,11 +176,20 @@ export function validateBusinessUpdatePayload(body) {
   if (phone && !isValidPhone(phone)) {
     return { valid: false, message: "Enter a valid E.164 phone number (e.g. +919840012345)." };
   }
+  if (postalCode && country === "IN" && !/^[1-9][0-9]{5}$/.test(postalCode)) {
+    return { valid: false, message: "Enter a valid 6-digit Indian PIN code." };
+  }
   if (!/^[A-Z]{2}$/.test(country)) {
     return { valid: false, message: "Country must be a 2-letter ISO code." };
   }
   if (!timezone || timezone.length > 60) {
     return { valid: false, message: "Enter a valid IANA timezone." };
+  }
+  if (typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
+    const validZones = Intl.supportedValuesOf("timeZone");
+    if (!validZones.includes(timezone)) {
+      return { valid: false, message: "Enter a valid IANA timezone (e.g. Asia/Kolkata)." };
+    }
   }
   if (!/^[A-Z]{3}$/.test(currency)) {
     return { valid: false, message: "Currency must be a 3-letter ISO code." };

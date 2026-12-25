@@ -1,3 +1,4 @@
+import { validateBooleans } from "@/lib/admin/inputValidation";
 import {
   getPlatformConfigRecord,
   upsertPlatformConfigRecord,
@@ -74,6 +75,8 @@ export async function getGlobalAiConfig({ includeSecret = false } = {}) {
 }
 
 export async function updateGlobalAiConfig(session, body) {
+  const invalid = validateBooleans(body, ["enabled", "clearApiKey"]);
+  if (invalid) return invalid;
   const current = await getGlobalAiConfig({ includeSecret: true });
   const prev = current.config;
   const provider = String(body?.provider ?? prev.provider ?? "NONE").toUpperCase();
@@ -152,6 +155,7 @@ export async function callConfiguredAiProvider({
     // OPENAI_COMPATIBLE
     const res = await fetch(config.apiUrl || "https://api.openai.com/v1/chat/completions", {
       method: "POST",
+      signal: AbortSignal.timeout(15000),
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
         "Content-Type": "application/json",

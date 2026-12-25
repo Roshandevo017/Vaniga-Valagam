@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_LANGUAGE,
   getLanguageDirection,
@@ -10,17 +10,46 @@ import {
   SUPPORTED_LANGUAGES,
 } from "@/lib/i18n/config";
 import en from "../../../locales/en.json";
-import ta from "../../../locales/ta.json";
-import hi from "../../../locales/hi.json";
-import ml from "../../../locales/ml.json";
-import te from "../../../locales/te.json";
-import kn from "../../../locales/kn.json";
-import mr from "../../../locales/mr.json";
-import bn from "../../../locales/bn.json";
-import gu from "../../../locales/gu.json";
-import ar from "../../../locales/ar.json";
 
-const DICTIONARIES = { en, ta, hi, ml, te, kn, mr, bn, gu, ar };
+const LOCALE_LOADERS = {
+  ta: () => import("../../../locales/ta.json"),
+  hi: () => import("../../../locales/hi.json"),
+  ml: () => import("../../../locales/ml.json"),
+  te: () => import("../../../locales/te.json"),
+  kn: () => import("../../../locales/kn.json"),
+  mr: () => import("../../../locales/mr.json"),
+  bn: () => import("../../../locales/bn.json"),
+  gu: () => import("../../../locales/gu.json"),
+  ar: () => import("../../../locales/ar.json"),
+};
+
+const loadedLocaleCache = { en };
+const pendingLocaleLoads = new Map();
+
+function loadLocaleDictionary(lang) {
+  if (!lang || lang === "en" || loadedLocaleCache[lang]) {
+    return Promise.resolve(loadedLocaleCache[lang] || en);
+  }
+  const loader = LOCALE_LOADERS[lang];
+  if (!loader) {
+    return Promise.resolve(en);
+  }
+  if (pendingLocaleLoads.has(lang)) {
+    return pendingLocaleLoads.get(lang);
+  }
+  const promise = loader()
+    .then((mod) => {
+      const dict = mod?.default || mod;
+      loadedLocaleCache[lang] = dict;
+      return dict;
+    })
+    .catch(() => en)
+    .finally(() => {
+      pendingLocaleLoads.delete(lang);
+    });
+  pendingLocaleLoads.set(lang, promise);
+  return promise;
+}
 
 // Only match known application messages. Never rewrite arbitrary record contents.
 const messageKeys = new Map([
@@ -69,7 +98,31 @@ const LanguageContext = createContext({
 
 export function LanguageProvider({ children }) {
   const [language, setLanguageState] = useState(DEFAULT_LANGUAGE);
+  const [dictionaries, setDictionaries] = useState(() => ({ ...loadedLocaleCache }));
   const [mounted, setMounted] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const ensureLocaleLoaded = useCallback((lang) => {
+    if (!lang || lang === "en" || loadedLocaleCache[lang]) {
+      if (lang && loadedLocaleCache[lang]) {
+        setDictionaries((prev) =>
+          prev[lang] ? prev : { ...prev, [lang]: loadedLocaleCache[lang] }
+        );
+      }
+      return;
+    }
+    loadLocaleDictionary(lang).then((dict) => {
+      if (!isMountedRef.current) return;
+      setDictionaries((prev) => (prev[lang] === dict ? prev : { ...prev, [lang]: dict }));
+    });
+  }, []);
 
   useEffect(() => {
     try {
@@ -78,6 +131,7 @@ export function LanguageProvider({ children }) {
         setLanguageState(saved);
         document.documentElement.lang = saved;
         document.documentElement.dir = getLanguageDirection(saved);
+        ensureLocaleLoaded(saved);
       } else {
         document.documentElement.lang = DEFAULT_LANGUAGE;
         document.documentElement.dir = getLanguageDirection(DEFAULT_LANGUAGE);
@@ -94,34 +148,39 @@ export function LanguageProvider({ children }) {
         setLanguageState(e.newValue);
         document.documentElement.lang = e.newValue;
         document.documentElement.dir = getLanguageDirection(e.newValue);
+        ensureLocaleLoaded(e.newValue);
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [ensureLocaleLoaded]);
 
-  const setLanguage = useCallback((nextLang) => {
-    const resolved = isSupportedLanguage(nextLang) ? nextLang : DEFAULT_LANGUAGE;
-    setLanguageState(resolved);
-    if (typeof document !== "undefined") {
-      document.documentElement.lang = resolved;
-      document.documentElement.dir = getLanguageDirection(resolved);
-    }
-    try {
-      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, resolved);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const setLanguage = useCallback(
+    (nextLang) => {
+      const resolved = isSupportedLanguage(nextLang) ? nextLang : DEFAULT_LANGUAGE;
+      setLanguageState(resolved);
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = resolved;
+        document.documentElement.dir = getLanguageDirection(resolved);
+      }
+      ensureLocaleLoaded(resolved);
+      try {
+        window.localStorage.setItem(LANGUAGE_STORAGE_KEY, resolved);
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [ensureLocaleLoaded]
+  );
 
   const currentLanguage = LANGUAGE_MAP[language] || LANGUAGE_MAP[DEFAULT_LANGUAGE];
+  const activeDict = dictionaries[language] || dictionaries.en || en;
 
   const t = useCallback(
     (key, varsOrFallback) => {
-      const dict = DICTIONARIES[language] || DICTIONARIES.en;
-      let resolved = getByPath(dict, key);
+      let resolved = getByPath(activeDict, key);
       if (resolved === undefined) {
-        resolved = getByPath(DICTIONARIES.en, key);
+        resolved = getByPath(en, key);
       }
       if (resolved === undefined) {
         if (typeof varsOrFallback === "string") return varsOrFallback;
@@ -133,33 +192,36 @@ export function LanguageProvider({ children }) {
       }
       return resolved;
     },
-    [language]
+    [activeDict]
   );
 
-  const translateMessage = useCallback((message) => {
-    if (typeof message !== "string") return message;
-    const key = messageKeys.get(message);
-    return key ? t(key, message) : message;
-  }, [t]);
+  const translateMessage = useCallback(
+    (message) => {
+      if (typeof message !== "string") return message;
+      const key = messageKeys.get(message);
+      return key ? t(key, message) : message;
+    },
+    [t]
+  );
 
   const translateStatus = useCallback(
     (status) => {
       const code = String(status || "").trim().toUpperCase();
       if (!code) return "-";
-      const translated = getByPath(DICTIONARIES[language], `statuses.${code}`) ?? getByPath(DICTIONARIES.en, `statuses.${code}`);
+      const translated = getByPath(activeDict, `statuses.${code}`) ?? getByPath(en, `statuses.${code}`);
       return translated || code.replace(/_/g, " ");
     },
-    [language]
+    [activeDict]
   );
 
   const translateRole = useCallback(
     (role) => {
       const code = String(role || "").trim().toUpperCase();
       if (!code) return "-";
-      const translated = getByPath(DICTIONARIES[language], `roles.${code}`) ?? getByPath(DICTIONARIES.en, `roles.${code}`);
+      const translated = getByPath(activeDict, `roles.${code}`) ?? getByPath(en, `roles.${code}`);
       return translated || code.replace(/_/g, " ");
     },
-    [language]
+    [activeDict]
   );
 
   const formatDate = useCallback(

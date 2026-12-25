@@ -44,8 +44,8 @@ export function AdminBusinessAnalyticsClient() {
   return (
     <AdminPageFrame>
       <div className="flex flex-wrap items-center justify-end gap-2 rounded-card border border-border bg-surface p-4 shadow-card text-xs">
-        <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
-        <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
+        <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
+        <input aria-label="End date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="rounded-control border border-border bg-porcelain px-2.5 py-1.5" />
         <button type="button" onClick={load} className="inline-flex items-center gap-1 rounded-control border border-border bg-surface-muted px-3 py-1.5 font-semibold"><RefreshCw className="size-3.5" /> Refresh</button>
         <button type="button" onClick={() => exportCsvFile("business-analytics.csv", ["Period", "Businesses", "Branches"], trend.map((t) => [t.label, t.businesses, t.branches]))} className="inline-flex items-center gap-1 rounded-control bg-primary px-3 py-1.5 font-semibold text-on-primary"><Download className="size-3.5" /> CSV</button>
       </div>

@@ -9,7 +9,8 @@ const permissions = { reviews: "store:reviews:manage", wishlist: "reports:read",
 const fail = (message, status = 422) => { throw Object.assign(new Error(message), { status }); };
 const parse = value => { try { return JSON.parse(value || "{}"); } catch { return {}; } };
 
-export async function readStoreManagement(session, section, filters = {}) {
+export async function readStoreManagement(session, rawSection, filters = {}) {
+  const section = rawSection === "operations" ? "settings" : rawSection;
   if (!Object.hasOwn(permissions, section)) fail("Unknown section.");
   const scope = requireStoreAccess(session, permissions[section]);
   const businessId = session.business.id;
@@ -82,7 +83,8 @@ export async function readStoreManagement(session, section, filters = {}) {
     conversionNote: conversion === null ? "" : conversion + "% of first saves were followed by a later paid or delivered online order in this period. Each customer and product pair counts once." };
 }
 
-export async function writeStoreManagement(session, section, body) {
+export async function writeStoreManagement(session, rawSection, body) {
+  const section = rawSection === "operations" ? "settings" : rawSection;
   if (!Object.hasOwn(permissions, section) || section === "wishlist") fail("Unsupported action.");
   const scope = requireStoreAccess(session, permissions[section]);
   const businessId = session.business.id;

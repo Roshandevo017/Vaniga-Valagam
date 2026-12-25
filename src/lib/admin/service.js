@@ -1,3 +1,4 @@
+import { invalidInput } from "@/lib/admin/inputValidation";
 import crypto from "node:crypto";
 import { PRICING_TIERS } from "@/data/landing";
 import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
@@ -419,15 +420,17 @@ const M_INSERT_BUSINESS_FULL = `
     $maxBranches: Int!
     $maxUsers: Int!
     $startsAt: Timestamp!
-    $endsAt: Timestamp!
+    $endsAt: Timestamp
     $trialEndsAt: Timestamp
-  ) {
+    $subscriptionStatus: String!
+    $businessType: String!
+  ) @transaction {
     business_insert(
       data: {
         id: $businessId
         name: $name
         slug: $slug
-        businessType: "General Retail Store"
+        businessType: $businessType
         email: $email
         phone: $phone
         addressLine1: $addressLine1
@@ -505,7 +508,7 @@ const M_INSERT_BUSINESS_FULL = `
         businessId: $businessId
         planCode: $planCode
         billingCycle: "MONTHLY"
-        status: "ACTIVE"
+        status: $subscriptionStatus
         maxBranches: $maxBranches
         maxUsers: $maxUsers
         startsAt: $startsAt
@@ -1197,6 +1200,10 @@ export async function listPlatformBusinesses({
 export async function createPlatformBusiness(session, body) {
   const name = String(body?.name || "").trim();
   const ownerName = String(body?.ownerName || "").trim();
+  const businessType = String(body?.businessType || "").trim() || "General Retail Store";
+  if (businessType.length > 60) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Business type cannot exceed 60 characters." };
+  }
   const email = normalizeEmail(body?.email);
   const phone = normalizePhone(body?.phone);
   const addressLine1 = String(body?.addressLine1 || "").trim();
@@ -1272,7 +1279,7 @@ export async function createPlatformBusiness(session, body) {
   const membershipId = crypto.randomUUID();
   const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "biz";
   const slug = `${slugBase}-${crypto.randomBytes(3).toString("hex")}`;
-  const quota = PLAN_QUOTAS[planCode] || PLAN_QUOTAS.BASIC;
+  const quota = Object.hasOwn(PLAN_QUOTAS, planCode) ? PLAN_QUOTAS[planCode] : PLAN_QUOTAS.BASIC;
   const now = new Date();
   const startsAt = now.toISOString();
   const calculatedExpiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -1286,6 +1293,8 @@ export async function createPlatformBusiness(session, body) {
 
   try {
     await executeAdminGraphql(M_INSERT_BUSINESS_FULL, {
+      subscriptionStatus: quota.status,
+      businessType,
       businessId,
       name,
       slug,
@@ -1304,7 +1313,7 @@ export async function createPlatformBusiness(session, body) {
       ownerName,
       roleId,
       membershipId,
-      planCode: PLAN_QUOTAS[planCode] ? planCode : "BASIC",
+      planCode: Object.hasOwn(PLAN_QUOTAS, planCode) ? planCode : "BASIC",
       maxBranches: quota.maxBranches,
       maxUsers: quota.maxUsers,
       startsAt,
@@ -1526,23 +1535,39 @@ export async function listPlatformPlans() {
     .sort((a, b) => Number(a.price) - Number(b.price));
 }
 
+function invalidPlanLimits(body) {
+  return ["validityDays", "maxBranches", "maxEmployees", "maxCustomers"].some((field) => {
+    const value = body?.[field];
+    return value !== undefined && (!Number.isInteger(value) || value < 1 || value > 2147483647);
+  });
+}
+
+function invalidPlanPrices(body) {
+  return ["price", "monthlyPrice", "annualPrice", "yearlyPrice"].some((key) => {
+    const value = body?.[key];
+    if (value === undefined) return false;
+    return !["number", "string"].includes(typeof value) || !String(value).trim() ||
+      !Number.isFinite(Number(value)) || Number(value) < 0;
+  });
+}
+
 export async function createPlatformPlan(session, body) {
   const code = String(body?.code || body?.name || "")
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9_]+/g, "_");
   const name = String(body?.name || "").trim();
-  const price = Number(body?.price ?? 0);
-  const annualPrice = Number(body?.annualPrice ?? price);
+  const price = Number(body?.price ?? body?.monthlyPrice ?? 0);
+  const annualPrice = Number(body?.annualPrice ?? body?.yearlyPrice ?? price);
   const validityDays = Number(body?.validityDays ?? 30);
   const maxBranches = Number(body?.maxBranches ?? 1);
   const maxEmployees = Number(body?.maxEmployees ?? 2);
   const maxCustomers = Number(body?.maxCustomers ?? 500);
 
-  if (!code || !name || price < 0 || !Number.isInteger(validityDays) || validityDays < 1) {
+  if (!code || !name || invalidPlanPrices(body) || !Number.isInteger(validityDays) || validityDays < 1) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid plan name, code, price, and validity days are required." };
   }
-  if (maxBranches < 1 || maxEmployees < 1 || maxCustomers < 1) {
+  if (invalidPlanLimits(body)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Plan limits must be at least 1." };
   }
 
@@ -1603,7 +1628,13 @@ export async function updatePlatformPlan(session, planId, body) {
   const existing = existingData?.subscriptionPlan;
   if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
 
-  const price = body?.price !== undefined ? Number(body.price) : existing.price;
+  if (invalidPlanLimits(body)) {
+    return invalidInput("Validity days and plan limits must be positive integers.");
+  }
+  if (invalidPlanPrices(body)) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Prices must be non-negative numbers." };
+  }
+  const price = Number(body?.price ?? body?.monthlyPrice ?? existing.price);
   const priceChanged = price !== Number(existing.price);
   const features =
     body?.features !== undefined
@@ -1627,7 +1658,7 @@ export async function updatePlatformPlan(session, planId, body) {
       name: body?.name ? String(body.name).trim() : existing.name,
       tagline: body?.tagline !== undefined ? String(body.tagline).trim() : existing.tagline,
       price,
-      annualPrice: body?.annualPrice !== undefined ? Number(body.annualPrice) : existing.annualPrice,
+      annualPrice: Number(body?.annualPrice ?? body?.yearlyPrice ?? existing.annualPrice),
       validityDays: body?.validityDays !== undefined ? Number(body.validityDays) : existing.validityDays,
       maxBranches: body?.maxBranches !== undefined ? Number(body.maxBranches) : existing.maxBranches,
       maxEmployees: body?.maxEmployees !== undefined ? Number(body.maxEmployees) : existing.maxEmployees,
@@ -1690,36 +1721,13 @@ export async function deleteOrArchivePlatformPlan(session, planId) {
   const existing = existingData?.subscriptionPlan;
   if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
 
-  const refs = await executeAdminGraphql(
-    `query CheckPlanRefs($code: String!) {
-      businessSubscriptions(where: { planCode: { eq: $code } }, limit: 1) { id }
-      subscriptionPayments(where: { planCode: { eq: $code } }, limit: 1) { id }
-      platformPromotions(where: { targetPlanCode: { eq: $code } }, limit: 1) { id }
-    }`,
-    { code: existing.code }
-  );
-
-  const blockers = [];
-  if (refs?.businessSubscriptions?.length) blockers.push("subscriptions");
-  if (refs?.subscriptionPayments?.length) blockers.push("payment history");
-  if (refs?.platformPromotions?.length) blockers.push("promotions");
-
-  if (blockers.length > 0) {
-    return {
-      ok: false,
-      status: 409,
-      code: "PLAN_IN_USE",
-      message: `Plan "${existing.name}" (${existing.code}) is referenced by existing ${blockers.join(", ")} and cannot be permanently deleted. Archive it instead to preserve historical records.`,
-    };
-  }
-
   await executeAdminGraphql(`mutation DelPlan($id: UUID!) { subscriptionPlan_delete(id: $id) }`, { id: planId });
   await recordPlatformAudit({
     actorUserId: session.user.id,
     action: "PLAN_DELETED",
     targetType: "PLAN",
     targetId: planId,
-    summary: `Deleted unused plan ${existing.name} (${existing.code})`,
+    summary: `Deleted plan ${existing.name} (${existing.code})`,
   });
   return { ok: true, deleted: true, archived: false, plans: await listPlatformPlans() };
 }
@@ -1793,7 +1801,7 @@ export async function assignOrUpdateSubscription(session, body) {
 
   if (action === "EXTEND_TRIAL") {
     const subscriptionId = String(body?.subscriptionId || "").trim();
-    const extendDays = Number(body?.extendDays || 7);
+    const extendDays = body?.extendDays === undefined ? 7 : body.extendDays;
     if (!isValidUuid(subscriptionId) || !Number.isInteger(extendDays) || extendDays < 1) {
       return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Valid subscriptionId and positive extendDays are required." };
     }
@@ -2394,7 +2402,10 @@ export async function upsertPlatformRolePermissions(session, body) {
   const description = body?.description ? String(body.description).trim().slice(0, 255) : "";
   const modules = body?.modules || {};
 
-  if (!roleCode || roleCode === "SUPER_ADMIN") {
+  if (!roleCode) {
+    return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Role code is required." };
+  }
+  if (roleCode === "SUPER_ADMIN") {
     return {
       ok: false,
       status: 403,

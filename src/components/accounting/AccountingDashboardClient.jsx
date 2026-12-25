@@ -296,15 +296,27 @@ export function AccountingDashboardClient() {
 
       {tab === "BANK" && (
         <div className="space-y-4 text-xs">
-          <form onSubmit={(e) => { e.preventDefault(); post({ action: "SAVE_BANK_CASH", ...bankForm, openingBalance: Number(bankForm.openingBalance), statementBalance: Number(bankForm.statementBalance), markReconciled: true }, "Bank/Cash account saved & reconciled."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-2 sm:grid-cols-5">
-            <input required placeholder="Account Name" value={bankForm.name} onChange={(e) => setBankForm((p) => ({ ...p, name: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <select value={bankForm.type} onChange={(e) => setBankForm((p) => ({ ...p, type: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2">
-              <option value="BANK">Bank Account</option>
-              <option value="CASH">Cash Drawer</option>
-            </select>
-            <input type="number" step="0.01" placeholder="Opening Bal" value={bankForm.openingBalance} onChange={(e) => setBankForm((p) => ({ ...p, openingBalance: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <input type="number" step="0.01" placeholder="Statement Bal" value={bankForm.statementBalance} onChange={(e) => setBankForm((p) => ({ ...p, statementBalance: e.target.value }))} className="rounded-xl border border-border bg-porcelain px-3 py-2" />
-            <button type="submit" disabled={busy} className="inline-flex items-center justify-center gap-1 rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white"><Save className="size-3.5" /> Save</button>
+          <form onSubmit={(e) => { e.preventDefault(); post({ action: "SAVE_BANK_CASH", ...bankForm, openingBalance: Number(bankForm.openingBalance), statementBalance: Number(bankForm.statementBalance), markReconciled: true }, "Bank/Cash account saved & reconciled."); }} className="rounded-2xl border border-border bg-surface p-4 shadow-card grid gap-3 sm:grid-cols-5 sm:items-end">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Account Name</span>
+              <input required placeholder="Account Name" value={bankForm.name} onChange={(e) => setBankForm((p) => ({ ...p, name: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Account Type</span>
+              <select value={bankForm.type} onChange={(e) => setBankForm((p) => ({ ...p, type: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2">
+                <option value="BANK">Bank Account</option>
+                <option value="CASH">Cash Drawer</option>
+              </select>
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Opening Balance</span>
+              <input type="number" step="0.01" placeholder="Opening Balance" value={bankForm.openingBalance} onChange={(e) => setBankForm((p) => ({ ...p, openingBalance: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-ink-muted">Statement Balance</span>
+              <input type="number" step="0.01" placeholder="Statement Balance" value={bankForm.statementBalance} onChange={(e) => setBankForm((p) => ({ ...p, statementBalance: e.target.value }))} className="w-full rounded-xl border border-border bg-porcelain px-3 py-2" />
+            </label>
+            <button type="submit" disabled={busy} className="inline-flex h-[38px] items-center justify-center gap-1 rounded-xl bg-brand-600 px-3 py-2 font-semibold text-white"><Save className="size-3.5" /> Save</button>
           </form>
           <div className="grid gap-3 sm:grid-cols-2">
             {(data?.bankCashAccounts || []).map((b) => (

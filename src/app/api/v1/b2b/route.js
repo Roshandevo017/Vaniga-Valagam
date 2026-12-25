@@ -1,5 +1,6 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import {
+  checkB2bEntitlement,
   createQuotationOrOrder,
   getB2bOverview,
   getB2bPermissions,
@@ -41,7 +42,12 @@ export async function POST(request) {
 
   const action = String(body?.action || "").toUpperCase();
   const businessId = session.business.id;
+  const errCode = (res) => (res?.status === 404 ? "NOT_FOUND" : res?.status === 409 ? "CONFLICT" : "VALIDATION_ERROR");
   try {
+    const entitlement = await checkB2bEntitlement(businessId);
+    if (!entitlement.allowed) {
+      return apiError("FORBIDDEN", "B2B Wholesale is unavailable on this plan.", 403);
+    }
     if (action === "UPSERT_DEALER") {
       const res = await upsertDealerAccount({
         businessId,
@@ -50,12 +56,12 @@ export async function POST(request) {
         actorUserId: session.user.id,
         isAdmin: true,
       });
-      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      if (!res.ok) return apiError(errCode(res), res.message, res.status || 422);
       return apiSuccess(res);
     }
     if (action === "SAVE_RULE") {
       const res = await saveWholesalePricingRule(session, body);
-      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      if (!res.ok) return apiError(errCode(res), res.message, res.status || 422);
       return apiSuccess(res);
     }
     if (action === "CREATE_QUOTATION" || action === "CREATE_ORDER") {
@@ -68,17 +74,17 @@ export async function POST(request) {
         note: body.note || "",
         actorUserId: session.user.id,
       });
-      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      if (!res.ok) return apiError(errCode(res), res.message, res.status || 422);
       return apiSuccess(res, 201);
     }
     if (action === "UPDATE_QUOTATION_STATUS") {
       const res = await updateB2bDocumentStatus(session, { id: body.id, targetType: QUOTATION_TARGET_TYPE, status: body.status });
-      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      if (!res.ok) return apiError(errCode(res), res.message, res.status || 422);
       return apiSuccess(res);
     }
     if (action === "UPDATE_ORDER_STATUS") {
       const res = await updateB2bDocumentStatus(session, { id: body.id, targetType: ORDER_TARGET_TYPE, status: body.status });
-      if (!res.ok) return apiError("VALIDATION_ERROR", res.message, res.status || 422);
+      if (!res.ok) return apiError(errCode(res), res.message, res.status || 422);
       return apiSuccess(res);
     }
     return apiError("VALIDATION_ERROR", `Unsupported B2B action: ${action}`, 422);

@@ -55,7 +55,11 @@ export function normalizePhoneToE164(value, defaultCountryCode = DEFAULT_COUNTRY
  */
 export function extractDialCode(e164) {
   const match = String(e164 || "").match(/^\+(\d+)/);
-  return match ? match[1] : "";
+  if (!match) return "";
+  const digits = match[1];
+  const sorted = [...COUNTRY_CODES].sort((a, b) => b.dialCode.length - a.dialCode.length);
+  const found = sorted.find((c) => digits.startsWith(c.dialCode));
+  return found ? found.dialCode : digits;
 }
 
 /**

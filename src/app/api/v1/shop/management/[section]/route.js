@@ -4,6 +4,8 @@ import { readOnlineReturns, writeOnlineReturn } from "@/lib/shop/returns";
 
 async function handle(request, context, write) {
   const session = await getServerSession();
+  if (!session?.authenticated) return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  if (!session.business?.id) return apiError("FORBIDDEN", "Active business context required.", 403);
   const { section } = await context.params;
   try {
     const url = new URL(request.url);

@@ -16,7 +16,7 @@ import { FlashNotificationProvider } from "@/components/providers/FlashNotificat
 import { AuthProvider } from "@/components/providers/AuthProvider";
 import { RouteProgressBar } from "@/components/ui/RouteProgressBar";
 import { BackToTop } from "@/components/ui/BackToTop";
-import { FloatingAiChatbot } from "@/components/ai/FloatingAiChatbot";
+import { FloatingAiChatbotLoader } from "@/components/ai/FloatingAiChatbotLoader";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -118,7 +118,7 @@ export default function RootLayout({ children }) {
                   <RouteProgressBar />
                   {children}
                   <BackToTop />
-                  <FloatingAiChatbot />
+                  <FloatingAiChatbotLoader />
                 </MotionProvider>
               </AuthProvider>
             </FlashNotificationProvider>
