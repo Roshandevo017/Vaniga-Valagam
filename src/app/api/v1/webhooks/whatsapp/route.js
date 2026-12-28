@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/auth/rateLimit";
 import { getGlobalMessagingConfig } from "@/lib/messaging/configStore";
 import { verifyMetaSignature } from "@/lib/messaging/crypto";
 import { processWhatsAppWebhookPayload } from "@/lib/messaging/engine";
 import { verifyWhatsAppWebhookChallenge } from "@/lib/messaging/providers/whatsapp";
+
+const WHATSAPP_WEBHOOK_RATE_LIMIT = {
+  maxRequests: 120,
+  windowMs: 60_000,
+};
 
 /**
  * Meta WhatsApp Cloud API Webhook Verification (GET).
@@ -42,22 +52,50 @@ export async function GET(request) {
 
 /**
  * Meta WhatsApp Cloud API Webhook Receiver (POST).
- * Verifies X-Hub-Signature-256 whenever App Secret is configured.
+ * Enforces mandatory X-Hub-Signature-256 verification (fail-closed).
  */
 export async function POST(request) {
+  const clientIp = getClientIp(request);
+  const rl = checkRateLimit(
+    `webhook:whatsapp:${clientIp}`,
+    WHATSAPP_WEBHOOK_RATE_LIMIT
+  );
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(
+      rl.retryAfterSeconds,
+      "Too many webhook requests. Please retry later."
+    );
+  }
+
   const rawBody = await request.text();
   const signature = request.headers.get("x-hub-signature-256") || "";
 
   try {
     const { config } = await getGlobalMessagingConfig({ includeSecrets: true });
-    const appSecret =
-      config.whatsapp?.appSecret || process.env.WHATSAPP_APP_SECRET || "";
+    const appSecret = String(
+      config.whatsapp?.appSecret || process.env.WHATSAPP_APP_SECRET || ""
+    ).trim();
 
-    if (appSecret) {
-      const valid = verifyMetaSignature(rawBody, signature, appSecret);
-      if (!valid) {
-        return NextResponse.json({ error: "Invalid webhook signature." }, { status: 401 });
-      }
+    if (!appSecret) {
+      return NextResponse.json(
+        { error: "WhatsApp webhook secret is not configured." },
+        { status: 503 }
+      );
+    }
+
+    if (!signature) {
+      return NextResponse.json(
+        { error: "Missing webhook signature." },
+        { status: 401 }
+      );
+    }
+
+    const valid = verifyMetaSignature(rawBody, signature, appSecret);
+    if (!valid) {
+      return NextResponse.json(
+        { error: "Invalid webhook signature." },
+        { status: 401 }
+      );
     }
 
     let payload = {};

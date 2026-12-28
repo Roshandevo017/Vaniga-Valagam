@@ -1382,3 +1382,35 @@ type AiMessage
   model: String @col(name: "model", dataType: "varchar(80)")
   createdAt: Timestamp! @default(expr: "request.time") @col(name: "created_at")
 }
+
+# 62. CronJobLock (Distributed Lease Lock for Cron Jobs)
+type CronJobLock @table(name: "cron_job_locks") {
+  id: UUID! @default(expr: "uuidV4()")
+  jobKey: String! @unique @col(name: "job_key", dataType: "varchar(120)")
+  lockOwner: String! @col(name: "lock_owner", dataType: "varchar(120)")
+  lockedAt: Timestamp! @default(expr: "request.time") @col(name: "locked_at")
+  lockedUntil: Timestamp! @col(name: "locked_until")
+  updatedAt: Timestamp! @default(expr: "request.time") @col(name: "updated_at")
+}
+
+# 63. CronJobRun (Execution History & Telemetry for Cron Jobs)
+type CronJobRun
+  @table(name: "cron_job_runs")
+  @index(fields: ["jobKey", "startedAt"]) {
+  id: UUID! @default(expr: "uuidV4()")
+  jobKey: String! @col(name: "job_key", dataType: "varchar(120)")
+  category: String! @col(name: "category", dataType: "varchar(40)")
+  status: String! @col(name: "status", dataType: "varchar(30)")
+  triggeredBy: String! @col(name: "triggered_by", dataType: "varchar(40)")
+  dryRun: Boolean! @default(value: false) @col(name: "dry_run")
+  startedAt: Timestamp! @default(expr: "request.time") @col(name: "started_at")
+  finishedAt: Timestamp @col(name: "finished_at")
+  durationMs: Int @col(name: "duration_ms")
+  processedCount: Int! @default(value: 0) @col(name: "processed_count")
+  succeededCount: Int! @default(value: 0) @col(name: "succeeded_count")
+  failedCount: Int! @default(value: 0) @col(name: "failed_count")
+  skippedCount: Int! @default(value: 0) @col(name: "skipped_count")
+  metadataJson: String @col(name: "metadata_json", dataType: "text")
+  errorMessage: String @col(name: "error_message", dataType: "text")
+}
+

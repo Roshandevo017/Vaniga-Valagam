@@ -129,13 +129,13 @@ function formatHttpError(status, fallback, isTamil) {
   }
   if (status === 429) {
     return isTamil
-      ? "அதிக கோரிக்கைகள் அனுப்பப்பட்டுள்ளன. சிறிது நேரம் கழித்து முயற்சிக்கவும்."
-      : "Rate limit reached. Please wait a moment and try again.";
+      ? "சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்."
+      : "Assistant is busy right now. Please wait a moment and try again.";
   }
   if (status >= 500) {
     return isTamil
-      ? "AI சேவை தற்காலிகமாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்."
-      : "AI service is temporarily unavailable. Please try again.";
+      ? "தற்போது பதில் அளிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."
+      : "Unable to respond right now. Please try again.";
   }
   return fallback || (isTamil ? "பதில் பெற முடியவில்லை." : "Unable to get a response.");
 }

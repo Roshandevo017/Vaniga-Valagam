@@ -62,6 +62,8 @@ export async function POST(request) {
         fileName: validation.originalName,
         mimeType: validation.mimeType,
         size: stored.size,
+        storageMode: stored.storageMode || "LOCAL_EPHEMERAL",
+        persistent: Boolean(stored.persistent),
       },
       201
     );

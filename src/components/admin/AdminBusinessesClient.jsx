@@ -11,6 +11,7 @@ import { ManagePlanTrialModal } from "./ManagePlanTrialModal";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Skeleton } from "@/components/ui/LoadingState";
+import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 
 function formatUsageText(count, limit, unit) {
@@ -682,14 +683,16 @@ export function AdminBusinessesClient() {
               </label>
             </div>
             <div className="sm:col-span-2">
-              <label className="block min-w-0">
-                <span className="block text-xs font-semibold text-ink-muted">Business Logo URL</span>
-                <input
-                  value={formState.logoUrl}
-                  onChange={(e) => setFormState((p) => ({ ...p, logoUrl: e.target.value }))}
-                  className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
-                />
-              </label>
+              <ImageUploadField
+                label="Business Logo"
+                value={formState.logoUrl}
+                onChange={(val) => setFormState((p) => ({ ...p, logoUrl: val }))}
+                placeholder="https://example.com/logo.png or upload image"
+                businessId={formModal?.business?.id || null}
+                previewAlt={formState.name || "Business logo"}
+                labelClassName="block text-xs font-semibold text-ink-muted"
+                inputClassName="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm"
+              />
             </div>
 
             <div className="sm:col-span-2 flex justify-end gap-2 pt-3">

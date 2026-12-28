@@ -1,4 +1,5 @@
 import { isValidEmail, normalizeEmail } from "@/lib/auth/config";
+import { getClientIp } from "@/lib/auth/rateLimit";
 import { apiError } from "@/lib/auth/session";
 import {
   checkLoginRateLimit,
@@ -32,14 +33,19 @@ export async function POST(request) {
     return apiError("VALIDATION_ERROR", "Valid email address and password are required.", 422);
   }
 
-  const clientIp =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const clientIp = getClientIp(request);
   const rateKey = `cust:${clientIp}:${email}`;
+  const acctRateKey = `cust:acct:${email}`;
   const rateCheck = checkLoginRateLimit(rateKey);
-  if (!rateCheck.allowed) {
+  const acctCheck = checkLoginRateLimit(acctRateKey);
+  if (!rateCheck.allowed || !acctCheck.allowed) {
+    const waitSec = Math.max(
+      rateCheck.retryAfterSeconds || 0,
+      acctCheck.retryAfterSeconds || 0
+    );
     return apiError(
       "RATE_LIMITED",
-      `Too many failed login attempts. Try again in ${rateCheck.retryAfterSeconds} seconds.`,
+      `Too many failed login attempts. Try again in ${waitSec} seconds.`,
       429
     );
   }
@@ -50,6 +56,7 @@ export async function POST(request) {
     const isDisabled = fbErrMsg.includes("USER_DISABLED");
     if (!isDisabled) {
       recordFailedLogin(rateKey);
+      recordFailedLogin(acctRateKey);
     }
     const status = isDisabled ? 403 : 401;
     const message = isDisabled
@@ -59,6 +66,7 @@ export async function POST(request) {
   }
 
   clearFailedLogins(rateKey);
+  clearFailedLogins(acctRateKey);
   const authUid = fbResult.data.localId;
   const adminAuth = getAdminAuth();
   const fbUser = await adminAuth.getUser(authUid).catch(() => null);

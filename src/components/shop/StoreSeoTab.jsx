@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { Badge } from "@/components/ui/Badge";
+import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import {
   focusFirstInvalidField,
   getInvalidFieldClass,
@@ -353,22 +354,23 @@ export default function StoreSeoTab({
                 />
               </label>
 
-              <label className="block">
-                <span className="block text-xs font-semibold text-ink-muted">Open Graph Share Image URL</span>
-                <input
-                  type="text"
-                  aria-invalid={Boolean(fieldErrors.ogImageUrl)}
-                  disabled={!canManage}
-                  placeholder={shop.bannerUrl || shop.logoUrl || "https://example.com/og-image.jpg"}
+              <div>
+                <ImageUploadField
+                  label="Open Graph Share Image"
                   value={form.ogImageUrl}
-                  onChange={(e) => {
-                    setForm((p) => ({ ...p, ogImageUrl: e.target.value }));
+                  onChange={(val) => {
+                    setForm((p) => ({ ...p, ogImageUrl: val }));
                     setFieldErrors((prev) => ({ ...prev, ogImageUrl: undefined }));
                   }}
-                  className={`mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.ogImageUrl))}`}
+                  placeholder={shop.bannerUrl || shop.logoUrl || "https://example.com/og-image.jpg or upload image"}
+                  disabled={!canManage}
+                  invalid={Boolean(fieldErrors.ogImageUrl)}
+                  previewAlt="Open Graph share image"
+                  labelClassName="block text-xs font-semibold text-ink-muted"
+                  inputClassName={`mt-1.5 w-full rounded-xl border border-border bg-background px-3 py-2 text-xs text-ink ${getInvalidFieldClass(Boolean(fieldErrors.ogImageUrl))}`}
                 />
                 <InlineFieldError id="err-seo-ogimg" error={fieldErrors.ogImageUrl} />
-              </label>
+              </div>
 
               <div className="space-y-2 border-t border-border pt-3">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">

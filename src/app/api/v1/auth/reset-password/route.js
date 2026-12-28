@@ -1,5 +1,7 @@
 import { apiError, apiSuccess } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
+import { findUserProfileByEmail, revokeAllUserSessions } from "@/lib/auth/store";
+import { getAdminAuth } from "@/lib/firebase/admin";
 import { confirmFirebasePasswordReset } from "@/lib/firebase/authRest";
 
 export async function POST(request) {
@@ -40,6 +42,19 @@ export async function POST(request) {
       "This password reset link is invalid or has expired.",
       400
     );
+  }
+
+  const resetEmail = result.data?.email ? String(result.data.email).trim().toLowerCase() : "";
+  if (resetEmail) {
+    const profile = await findUserProfileByEmail(resetEmail).catch(() => null);
+    if (profile?.id) {
+      if (profile.authUid) {
+        await getAdminAuth().revokeRefreshTokens(profile.authUid).catch(() => null);
+      }
+      await revokeAllUserSessions(profile.id, {
+        authUid: profile.authUid || null,
+      });
+    }
   }
 
   return apiSuccess({

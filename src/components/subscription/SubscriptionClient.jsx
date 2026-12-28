@@ -517,7 +517,7 @@ export function SubscriptionClient() {
               .filter(
                 (p) =>
                   p.isActive !== false &&
-                  !/^(FREE_\d+|UPG_\d+|UNLIM_\d+|TRAIL|TR12|CST70)$/i.test(String(p.code || ""))
+                  !/^(FREE_\d+|UPG_\d+|UNLIM_\d+|TRAIL|TRIAL(_.*)?|TR12|CST70)$/i.test(String(p.code || ""))
               )
               .map((plan) => {
               const price =

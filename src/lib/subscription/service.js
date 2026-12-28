@@ -12,8 +12,9 @@ import {
   resolveSubscriptionPaymentProvider,
 } from "@/lib/payments";
 import {
-  hasProcessedWebhookEvent,
-  markWebhookEventProcessed,
+  claimWebhookEvent,
+  completeWebhookEvent,
+  failWebhookEvent,
 } from "@/lib/payments/webhookStore";
 
 export const SUBSCRIPTION_STATUSES = [
@@ -379,6 +380,9 @@ export function getConfiguredPlans() {
     const baseFeatures = Array.isArray(tier.features) ? [...tier.features] : [];
     if (["BASIC", "PREMIUM", "GOLD"].includes(code) && !baseFeatures.includes("ONLINE_SHOP")) {
       baseFeatures.push("ONLINE_SHOP");
+    }
+    if (!baseFeatures.includes("STORE_PICKUP_RESERVATION")) {
+      baseFeatures.push("STORE_PICKUP_RESERVATION");
     }
     return {
       code,
@@ -1680,7 +1684,15 @@ export async function handleRazorpayWebhookEvent(
     ? `ev:${eventId}`
     : `${eventName}:${orderId || "no-ord"}:${rzpPaymentId || "no-pay"}`;
 
-  if (await hasProcessedWebhookEvent(eventKey)) {
+  const claim = await claimWebhookEvent({
+    eventKey,
+    eventName,
+    orderId,
+    paymentId: rzpPaymentId,
+    provider: matchedProvider.id,
+  });
+
+  if (!claim.claimed) {
     return {
       ok: true,
       duplicate: true,
@@ -1689,161 +1701,171 @@ export async function handleRazorpayWebhookEvent(
     };
   }
 
-  if (!["payment.captured", "order.paid", "payment.failed"].includes(eventName)) {
-    await markWebhookEventProcessed({
-      eventKey,
-      eventName,
-      orderId,
-      paymentId: rzpPaymentId,
-      provider: matchedProvider.id,
-      outcome: "IGNORED_EVENT_TYPE",
-    });
-    return {
-      ok: true,
-      duplicate: false,
-      status: "IGNORED",
-      event: eventName,
-    };
-  }
-
-  if (!orderId) {
-    await markWebhookEventProcessed({
-      eventKey,
-      eventName,
-      orderId: null,
-      paymentId: rzpPaymentId,
-      provider: matchedProvider.id,
-      outcome: "MISSING_ORDER_ID",
-    });
-    return {
-      ok: true,
-      duplicate: false,
-      status: "MISSING_ORDER_ID",
-      event: eventName,
-    };
-  }
-
-  const found = await executeAdminGraphql(Q_GET_PAYMENT_BY_PROVIDER_ORDER_ID, {
-    providerOrderId: orderId,
-  });
-  const payment = found?.subscriptionPayments?.[0] || null;
-  if (!payment) {
-    await markWebhookEventProcessed({
-      eventKey,
-      eventName,
-      orderId,
-      paymentId: rzpPaymentId,
-      provider: matchedProvider.id,
-      outcome: "ORDER_NOT_FOUND",
-    });
-    return {
-      ok: true,
-      duplicate: false,
-      status: "ORDER_NOT_FOUND",
-      event: eventName,
-    };
-  }
-
-  // Enforce provider-mode matching (a test webhook cannot activate a live payment or vice versa)
-  if (String(payment.provider || "").toUpperCase() !== matchedProvider.id) {
-    return {
-      ok: false,
-      status: 403,
-      code: "PROVIDER_MODE_MISMATCH",
-      message: "Webhook provider mode does not match the payment record.",
-    };
-  }
-
-  if (eventName === "payment.failed") {
-    if (payment.status === "PENDING") {
-      const nowIso = new Date().toISOString();
-      await executeAdminGraphql(M_UPDATE_PAYMENT_STATUS, {
-        id: payment.id,
-        status: "FAILED",
+  try {
+    if (!["payment.captured", "order.paid", "payment.failed"].includes(eventName)) {
+      await completeWebhookEvent({
+        eventKey,
+        eventName,
+        orderId,
+        paymentId: rzpPaymentId,
+        provider: matchedProvider.id,
+        outcome: "IGNORED_EVENT_TYPE",
       });
-      const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
-        id: payment.subscriptionId,
-      });
-      const sub = subData?.businessSubscription;
-      if (sub && sub.status === "PENDING") {
-        await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
-          id: sub.id,
-          status: "CANCELLED",
-          startsAt: null,
-          endsAt: null,
-          cancelledAt: nowIso,
-          updatedAt: nowIso,
-        });
-      }
+      return {
+        ok: true,
+        duplicate: false,
+        status: "IGNORED",
+        event: eventName,
+      };
     }
-    await markWebhookEventProcessed({
+
+    if (!orderId) {
+      await completeWebhookEvent({
+        eventKey,
+        eventName,
+        orderId: null,
+        paymentId: rzpPaymentId,
+        provider: matchedProvider.id,
+        outcome: "MISSING_ORDER_ID",
+      });
+      return {
+        ok: true,
+        duplicate: false,
+        status: "MISSING_ORDER_ID",
+        event: eventName,
+      };
+    }
+
+    const found = await executeAdminGraphql(Q_GET_PAYMENT_BY_PROVIDER_ORDER_ID, {
+      providerOrderId: orderId,
+    });
+    const payment = found?.subscriptionPayments?.[0] || null;
+    if (!payment) {
+      await completeWebhookEvent({
+        eventKey,
+        eventName,
+        orderId,
+        paymentId: rzpPaymentId,
+        provider: matchedProvider.id,
+        outcome: "ORDER_NOT_FOUND",
+      });
+      return {
+        ok: true,
+        duplicate: false,
+        status: "ORDER_NOT_FOUND",
+        event: eventName,
+      };
+    }
+
+    // Enforce provider-mode matching (a test webhook cannot activate a live payment or vice versa)
+    if (String(payment.provider || "").toUpperCase() !== matchedProvider.id) {
+      await failWebhookEvent({ eventKey, error: "PROVIDER_MODE_MISMATCH" });
+      return {
+        ok: false,
+        status: 403,
+        code: "PROVIDER_MODE_MISMATCH",
+        message: "Webhook provider mode does not match the payment record.",
+      };
+    }
+
+    if (eventName === "payment.failed") {
+      if (payment.status === "PENDING") {
+        const nowIso = new Date().toISOString();
+        await executeAdminGraphql(M_UPDATE_PAYMENT_STATUS, {
+          id: payment.id,
+          status: "FAILED",
+        });
+        const subData = await executeAdminGraphql(Q_GET_SUBSCRIPTION_BY_ID, {
+          id: payment.subscriptionId,
+        });
+        const sub = subData?.businessSubscription;
+        if (sub && sub.status === "PENDING") {
+          await executeAdminGraphql(M_UPDATE_SUBSCRIPTION, {
+            id: sub.id,
+            status: "CANCELLED",
+            startsAt: null,
+            endsAt: null,
+            cancelledAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+      }
+      await completeWebhookEvent({
+        eventKey,
+        eventName,
+        orderId,
+        paymentId: rzpPaymentId,
+        provider: matchedProvider.id,
+        outcome: payment.status === "VERIFIED" ? "SKIPPED_ALREADY_VERIFIED" : "MARKED_FAILED",
+      });
+      return {
+        ok: true,
+        duplicate: false,
+        status: payment.status === "VERIFIED" ? "ALREADY_VERIFIED" : "FAILED_RECORDED",
+        event: eventName,
+      };
+    }
+
+    // payment.captured / order.paid
+    if (payment.status === "VERIFIED") {
+      await completeWebhookEvent({
+        eventKey,
+        eventName,
+        orderId,
+        paymentId: rzpPaymentId,
+        provider: matchedProvider.id,
+        outcome: "ALREADY_VERIFIED",
+      });
+      return {
+        ok: true,
+        duplicate: false,
+        status: "ALREADY_VERIFIED",
+        event: eventName,
+      };
+    }
+
+    const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
+    const webhookAmountPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? expectedPaise);
+    if (webhookAmountPaise !== expectedPaise) {
+      await failWebhookEvent({ eventKey, error: "AMOUNT_MISMATCH" });
+      return {
+        ok: false,
+        status: 400,
+        code: "AMOUNT_MISMATCH",
+        message: "Webhook payment amount does not match the expected subscription amount.",
+      };
+    }
+
+    await finalizeVerifiedRazorpayPayment({
+      payment,
+      providerPaymentId: rzpPaymentId || `rzp_wh_${orderId}`,
+      actorUserId: payment.actorUserId || null,
+      businessName: payment.business?.name || "Business",
+      notifyEmail: payment.business?.email || null,
+      notifyName: "Business Owner",
+      source: `WEBHOOK:${eventName}`,
+    });
+
+    await completeWebhookEvent({
       eventKey,
       eventName,
       orderId,
       paymentId: rzpPaymentId,
       provider: matchedProvider.id,
-      outcome: payment.status === "VERIFIED" ? "SKIPPED_ALREADY_VERIFIED" : "MARKED_FAILED",
+      outcome: "VERIFIED_AND_ACTIVATED",
     });
+
     return {
       ok: true,
       duplicate: false,
-      status: payment.status === "VERIFIED" ? "ALREADY_VERIFIED" : "FAILED_RECORDED",
+      status: "VERIFIED",
       event: eventName,
     };
-  }
-
-  // payment.captured / order.paid
-  if (payment.status === "VERIFIED") {
-    await markWebhookEventProcessed({
+  } catch (err) {
+    await failWebhookEvent({
       eventKey,
-      eventName,
-      orderId,
-      paymentId: rzpPaymentId,
-      provider: matchedProvider.id,
-      outcome: "ALREADY_VERIFIED",
-    });
-    return {
-      ok: true,
-      duplicate: false,
-      status: "ALREADY_VERIFIED",
-      event: eventName,
-    };
+      error: err?.message || "WEBHOOK_PROCESSING_FAILED",
+    }).catch(() => null);
+    throw err;
   }
-
-  const expectedPaise = Math.round(Number(payment.amount || 0) * 100);
-  const webhookAmountPaise = Number(paymentEntity?.amount ?? orderEntity?.amount_paid ?? expectedPaise);
-  if (webhookAmountPaise !== expectedPaise) {
-    return {
-      ok: false,
-      status: 400,
-      code: "AMOUNT_MISMATCH",
-      message: "Webhook payment amount does not match the expected subscription amount.",
-    };
-  }
-
-  await finalizeVerifiedRazorpayPayment({
-    payment,
-    providerPaymentId: rzpPaymentId || `rzp_wh_${orderId}`,
-    actorUserId: payment.actorUserId || null,
-    businessName: payment.business?.name || "Business",
-    notifyEmail: payment.business?.email || null,
-    notifyName: "Business Owner",
-    source: `WEBHOOK:${eventName}`,
-  });
-
-  await markWebhookEventProcessed({
-    eventKey,
-    eventName,
-    orderId,
-    paymentId: rzpPaymentId,
-    provider: matchedProvider.id,
-    outcome: "VERIFIED_AND_ACTIVATED",
-  });
-
-  return {
-    ok: true,
-    duplicate: false,
-    status: "VERIFIED",
-    event: eventName,
-  };
 }

@@ -1,10 +1,12 @@
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { USER_ROLES } from "@/lib/auth/rbac";
 import { apiError, getServerSession } from "@/lib/auth/session";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { getOnlineShopEntitlement } from "@/lib/shop/entitlement";
 import {
   getSupportAttachmentStorage,
+  isInternalOnlySupportAttachment,
   isValidAttachmentSegments,
 } from "@/lib/support/attachmentStorage";
 
@@ -23,9 +25,37 @@ export async function GET(_request, context) {
 
   const mediaUrl = `/api/v1/public/shop/media/${businessId}/${fileName}`;
   const session = await getServerSession().catch(() => null);
-  const isBusinessAdmin = Boolean(session?.authenticated && session.business?.id === businessId);
+  const isSuperAdmin = Boolean(
+    session?.authenticated &&
+      (session.user?.role === USER_ROLES.SUPER_ADMIN || session.hasSuperAdminAccess)
+  );
+  const isPlatformMedia =
+    businessId === "00000000-0000-0000-0000-000000000000" &&
+    Boolean(session?.authenticated);
+  const isBusinessAdmin = Boolean(
+    session?.authenticated && session.business?.id === businessId
+  );
 
-  if (!isBusinessAdmin) {
+  if (isBusinessAdmin && !isSuperAdmin) {
+    try {
+      const isInternalOnly = await isInternalOnlySupportAttachment(
+        businessId,
+        fileName
+      );
+      if (isInternalOnly) {
+        return apiError(
+          "FORBIDDEN",
+          "You do not have permission to access this media.",
+          403
+        );
+      }
+    } catch (err) {
+      console.error("VerifyInternalAttachment failed:", err);
+      return apiError("INTERNAL_ERROR", "Unable to verify media access.", 500);
+    }
+  }
+
+  if (!isBusinessAdmin && !isSuperAdmin && !isPlatformMedia) {
     let shopRes;
     try {
       shopRes = await executeAdminGraphql(

@@ -11,7 +11,11 @@ export async function POST(request) {
   if (token) {
     const verified = verifySessionToken(token);
     if (verified.valid && verified.payload?.jti) {
-      revokeSessionId(verified.payload.jti);
+      await revokeSessionId(verified.payload.jti, {
+        userId: verified.payload.sub || null,
+        roleCode: verified.payload.role || null,
+        businessId: verified.payload.businessId || null,
+      });
     }
   }
 

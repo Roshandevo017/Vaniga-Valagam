@@ -50,8 +50,15 @@ export async function POST(request) {
   if (phone && !isValidPhone(phone)) {
     return apiError("VALIDATION_ERROR", "Please enter a valid mobile number.", 422);
   }
-  if (password.length < 6 || password.length > 128) {
-    return apiError("VALIDATION_ERROR", "Password must be at least 6 characters.", 422);
+  const hasMinLen = password.length >= 8 && password.length <= 128;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /\d/.test(password);
+  if (!hasMinLen || !hasLetter || !hasNumber) {
+    return apiError(
+      "VALIDATION_ERROR",
+      "Password must be 8–128 characters and include both letters and numbers.",
+      422
+    );
   }
   if (password !== confirmPassword) {
     return apiError("VALIDATION_ERROR", "Passwords do not match.", 422);

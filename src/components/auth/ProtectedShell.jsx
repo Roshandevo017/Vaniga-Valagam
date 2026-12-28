@@ -39,6 +39,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
+  Command,
   CreditCard,
   FileSpreadsheet,
   AlertTriangle,
@@ -545,6 +546,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   const [switchingBranch, setSwitchingBranch] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [isMac, setIsMac] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState({});
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifLoaded, setNotifLoaded] = useState(false);
@@ -559,6 +561,7 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
   }, [serverSession, syncSession]);
 
   useEffect(() => {
+    setIsMac(/mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent || ""));
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -1185,8 +1188,15 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
                 >
                   <Search className="size-3.5 text-primary" aria-hidden="true" />
                   <span>Quick Jump</span>
-                  <kbd className="rounded border border-border bg-porcelain px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-subtle">
-                    ⌘K
+                  <kbd className="inline-flex items-center gap-1 rounded border border-border bg-porcelain px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none text-ink-subtle">
+                    {isMac ? (
+                      <>
+                        <Command className="size-2.5" aria-hidden="true" />
+                        <span>K</span>
+                      </>
+                    ) : (
+                      <span>Ctrl K</span>
+                    )}
                   </kbd>
                 </button>
 

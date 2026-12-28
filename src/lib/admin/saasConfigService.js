@@ -104,15 +104,51 @@ export async function updateFeatureManagement(session, body) {
  * Authoritative server-side feature check usable by any backend API route.
  */
 export async function isPlatformFeatureEnabledForBusiness(businessId, planCode, featureKey) {
+  const normalizedPlan = String(planCode || "FREE").trim().toUpperCase();
+  const normalizedFeature = String(featureKey || "").trim().toUpperCase();
+
   const cfg = await getPlatformConfigRecord("FEATURE_CATALOG", {
     features: DEFAULT_FEATURE_CATALOG,
     businessOverrides: {},
   });
-  const override = cfg.value?.businessOverrides?.[businessId]?.[featureKey];
+  const override = cfg.value?.businessOverrides?.[businessId]?.[normalizedFeature];
   if (typeof override === "boolean") return override;
-  const feature = (cfg.value?.features || DEFAULT_FEATURE_CATALOG).find((f) => f.key === featureKey);
+
+  // Check the plan's own configured featuresJson in subscriptionPlans (synced from Plan Builder)
+  try {
+    const planData = await executeAdminGraphql(
+      `query GetPlanFeatures($code: String!) {
+        subscriptionPlans(where: { code: { eq: $code } }, limit: 1) {
+          code
+          featuresJson
+        }
+      }`,
+      { code: normalizedPlan }
+    );
+    const dbPlan = planData?.subscriptionPlans?.[0];
+    if (dbPlan?.featuresJson) {
+      let parsed = [];
+      try {
+        const json = JSON.parse(dbPlan.featuresJson);
+        parsed = Array.isArray(json) ? json : [];
+      } catch {
+        parsed = String(dbPlan.featuresJson).split(/[\r\n,]+/);
+      }
+      const hasFeature = parsed.some((f) => String(f || "").trim().toUpperCase() === normalizedFeature);
+      if (hasFeature) return true;
+    }
+  } catch {
+    // Fall back to FEATURE_CATALOG if plan lookup fails
+  }
+
+  const feature = (cfg.value?.features || DEFAULT_FEATURE_CATALOG).find((f) => f.key === normalizedFeature);
   if (!feature) return true;
-  return (feature.plans || []).includes(String(planCode || "FREE").toUpperCase());
+  const planSet = new Set((feature.plans || []).map((p) => String(p).trim().toUpperCase()));
+  if (planSet.has(normalizedPlan)) return true;
+
+  // Support custom/priced plan variants like GOLD_5150, BASIC_299, PREMIUM_999
+  const baseTier = normalizedPlan.split("_")[0];
+  return Boolean(baseTier && planSet.has(baseTier));
 }
 
 // ---------------------------------------------------------------------------

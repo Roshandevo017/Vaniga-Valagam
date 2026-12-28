@@ -8,6 +8,5 @@ schemas:
         database: "fdcdb"
         cloudSql:
           instanceId: "vanigavalagam-fdc"
-          # schemaValidation: "STRICT"     # STRICT mode makes Postgres schema match Data Connect exactly.
-          schemaValidation: "COMPATIBLE"
+          schemaValidation: "STRICT"     # STRICT mode makes Postgres schema match Data Connect exactly.
 connectorDirs: ["./example"]

@@ -5,6 +5,7 @@ import {
   normalizeEmail,
   normalizePhone,
 } from "@/lib/auth/config";
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { apiError, createSessionResponse, isHttpsRequest } from "@/lib/auth/session";
 import {
   checkLoginRateLimit,
@@ -38,9 +39,21 @@ export async function POST(request) {
 
   let verifiedUid = null;
   let rateKey = null;
+  let accountRateKey = null;
+  const clientIp = getClientIp(request);
 
   // Path A: Client authenticated directly with Firebase Auth SDK and sent idToken.
   if (body?.idToken) {
+    const tokenRl = checkRateLimit(`auth:login:token:${clientIp}`, {
+      maxRequests: 20,
+      windowMs: 15 * 60_000,
+    });
+    if (!tokenRl.allowed) {
+      return rateLimitExceededResponse(
+        tokenRl.retryAfterSeconds,
+        `Too many login attempts. Try again in ${tokenRl.retryAfterSeconds} seconds.`
+      );
+    }
     try {
       const decoded = await getAdminAuth().verifyIdToken(String(body.idToken), true);
       verifiedUid = decoded.uid;
@@ -84,15 +97,19 @@ export async function POST(request) {
       );
     }
 
-    const clientIp =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
     rateKey = `${clientIp}:${rawIdentifier.toLowerCase()}`;
+    accountRateKey = `acct:${rawIdentifier.toLowerCase()}`;
     const rateCheck = checkLoginRateLimit(rateKey);
+    const acctCheck = checkLoginRateLimit(accountRateKey);
 
-    if (!rateCheck.allowed) {
+    if (!rateCheck.allowed || !acctCheck.allowed) {
+      const waitSec = Math.max(
+        rateCheck.retryAfterSeconds || 0,
+        acctCheck.retryAfterSeconds || 0
+      );
       return apiError(
         "RATE_LIMITED",
-        `Too many failed login attempts. Try again in ${rateCheck.retryAfterSeconds} seconds.`,
+        `Too many failed login attempts. Try again in ${waitSec} seconds.`,
         429
       );
     }
@@ -105,6 +122,7 @@ export async function POST(request) {
 
     if (!targetEmail) {
       recordFailedLogin(rateKey);
+      recordFailedLogin(accountRateKey);
       return apiError("UNAUTHORIZED", "Invalid credentials.", 401);
     }
 
@@ -119,6 +137,7 @@ export async function POST(request) {
         );
       }
       recordFailedLogin(rateKey);
+      recordFailedLogin(accountRateKey);
       return apiError("UNAUTHORIZED", "Invalid credentials.", 401);
     }
 
@@ -189,6 +208,7 @@ export async function POST(request) {
   }
 
   if (rateKey) clearFailedLogins(rateKey);
+  if (accountRateKey) clearFailedLogins(accountRateKey);
   await recordUserLastLogin(context.user.id);
 
   return createSessionResponse(context, null, isHttpsRequest(request));

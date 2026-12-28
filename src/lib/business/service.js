@@ -99,6 +99,9 @@ function cleanOptionalText(value, maxLen) {
 }
 
 function isValidHttpUrl(value) {
+  if (typeof value === "string" && value.startsWith("/") && !value.startsWith("//")) {
+    return true;
+  }
   try {
     const parsed = new URL(value);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
@@ -168,7 +171,7 @@ export function validateBusinessUpdatePayload(body) {
     return { valid: false, message: "Select a supported business type." };
   }
   if (logoUrl && !isValidHttpUrl(logoUrl)) {
-    return { valid: false, message: "Logo URL must start with http:// or https://." };
+    return { valid: false, message: "Logo URL must start with http://, https://, or /." };
   }
   if (!isValidEmail(email)) {
     return { valid: false, message: "Enter a valid business email address." };

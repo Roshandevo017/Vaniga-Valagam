@@ -15,6 +15,7 @@ import {
   invalidateEmailVerificationCache,
   linkUserProfileAuthUid,
   recordUserLastLogin,
+  registerActiveSession,
 } from "@/lib/auth/store";
 
 export async function dispatchFirebaseVerificationEmail({
@@ -194,7 +195,7 @@ export async function associateCustomerWithStorefrontSlug({
   };
 }
 
-export function createCustomerSessionResponse({
+export async function createCustomerSessionResponse({
   profile,
   fbUser = null,
   redirectTo = "/customer/account",
@@ -202,7 +203,8 @@ export function createCustomerSessionResponse({
   status = 200,
   extraData = {},
 }) {
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
   const payload = {
     jti: crypto.randomUUID(),
     sub: profile.id,
@@ -213,8 +215,18 @@ export function createCustomerSessionResponse({
     sessionType: "CUSTOMER",
     permissions: [],
     iat: nowSec,
+    iatMs: nowMs,
     exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
   };
+
+  await registerActiveSession({
+    jti: payload.jti,
+    userId: profile.id,
+    businessId: null,
+    businessName: null,
+    roleCode: "CUSTOMER",
+    userAgent: request?.headers?.get?.("user-agent") || null,
+  });
 
   const token = signSessionToken(payload);
   const emailVerified = fbUser ? Boolean(fbUser.emailVerified) : true;

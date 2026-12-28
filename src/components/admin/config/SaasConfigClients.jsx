@@ -131,7 +131,7 @@ export function AdminPlanBuilderClient() {
     <AdminPageFrame>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-brand-200 bg-brand-50/70 px-4 py-3 text-xs">
         <span>Edits apply prospectively only and never silently overwrite existing tenant subscriptions or historical billing.</span>
-        <button type="button" onClick={() => { setForm({ code: "", name: "", tagline: "", price: "0", annualPrice: "0", validityDays: "30", maxBranches: "1", maxEmployees: "5", maxCustomers: "500", features: "", isActive: true }); setModal({ mode: "CREATE" }); }} className="inline-flex items-center gap-1 rounded-control bg-primary px-3 py-1.5 font-semibold text-on-primary"><Plus className="size-3.5" /> New Plan</button>
+        <button type="button" onClick={() => { setForm({ code: "", name: "", tagline: "", price: "0", annualPrice: "0", validityDays: "30", maxBranches: "1", maxEmployees: "5", maxCustomers: "500", features: "STORE_PICKUP_RESERVATION", isActive: true }); setModal({ mode: "CREATE" }); }} className="inline-flex items-center gap-1 rounded-control bg-primary px-3 py-1.5 font-semibold text-on-primary"><Plus className="size-3.5" /> New Plan</button>
       </div>
       {loading && plans.length === 0 ? <CardSkeleton count={4} /> : error ? <ErrorState title="Plans Load Failed" message={error} onRetry={load} /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -199,6 +199,18 @@ export function AdminPlanBuilderClient() {
                 }}
               />
               Enable Public Online Shop (ONLINE_SHOP)
+            </label>
+            <label className="sm:col-span-2 flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={String(form.features || "").split(/[\r\n,]+/).map((f) => f.trim().toUpperCase()).includes("STORE_PICKUP_RESERVATION")}
+                onChange={(e) => {
+                  const list = String(form.features || "").split(/[\r\n,]+/).map((f) => f.trim()).filter(Boolean).filter((f) => f.toUpperCase() !== "STORE_PICKUP_RESERVATION");
+                  if (e.target.checked) list.push("STORE_PICKUP_RESERVATION");
+                  setForm((f) => ({ ...f, features: list.join("\n") }));
+                }}
+              />
+              Enable Store Pickup &amp; Reservations (STORE_PICKUP_RESERVATION)
             </label>
             <label className="sm:col-span-2 flex items-center gap-2"><input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} /> Active for new signups</label>
             <div className="sm:col-span-2 flex justify-end gap-2 pt-2">

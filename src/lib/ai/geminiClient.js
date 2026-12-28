@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+export const FALLBACK_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 /**
  * Resolves the Gemini model name without hardcoding duplicates across modules.
@@ -55,14 +56,14 @@ export function classifyGeminiError(err) {
     return {
       code: "GEMINI_INVALID_KEY",
       status: 401,
-      message: "The configured Gemini API key was rejected by Google AI.",
+      message: "Unable to complete your request right now. Please try again later.",
     };
   }
   if (status === 403 || lower.includes("permission_denied")) {
     return {
       code: "GEMINI_PERMISSION_DENIED",
       status: 403,
-      message: "The configured API key does not have permission to access this Gemini model.",
+      message: "Unable to complete your request right now. Please try again later.",
     };
   }
   if (
@@ -74,20 +75,20 @@ export function classifyGeminiError(err) {
     return {
       code: "GEMINI_RATE_LIMIT",
       status: 429,
-      message: "Gemini API rate limit or quota exceeded. Try again later.",
+      message: "Assistant is currently busy. Please wait a moment and try again.",
     };
   }
   if (status === 404 || lower.includes("not found")) {
     return {
       code: "GEMINI_MODEL_NOT_FOUND",
       status: 404,
-      message: "The requested Gemini model is not available for this account.",
+      message: "Assistant is temporarily unavailable. Please try again in a moment.",
     };
   }
   return {
     code: "GEMINI_CONNECTION_FAILED",
     status: 502,
-    message: "Unable to complete Gemini API request.",
+    message: "Unable to complete your request right now. Please try again.",
   };
 }
 
@@ -186,10 +187,13 @@ export async function generateGeminiText({
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
     const safe = classifyGeminiError(err);
-    if (safe.code === "GEMINI_MODEL_NOT_FOUND" && resolvedModel !== DEFAULT_GEMINI_MODEL) {
+    const shouldFallback =
+      resolvedModel !== FALLBACK_GEMINI_MODEL &&
+      safe.code !== "GEMINI_INVALID_KEY";
+    if (shouldFallback) {
       return generateGeminiText({
         apiKey,
-        model: DEFAULT_GEMINI_MODEL,
+        model: FALLBACK_GEMINI_MODEL,
         systemPrompt,
         prompt,
         contents,
@@ -241,6 +245,7 @@ export async function* streamGeminiText({
   const config = buildRequestConfig({ systemPrompt, temperature, maxOutputTokens });
   const startedAt = Date.now();
 
+  let yieldedAny = false;
   try {
     const stream = await clientRes.client.models.generateContentStream({
       model: resolvedModel,
@@ -255,6 +260,7 @@ export async function* streamGeminiText({
         lastUsage = normalizeUsageMetadata(chunk.usageMetadata);
       }
       if (delta) {
+        yieldedAny = true;
         yield { type: "chunk", text: delta, model: resolvedModel };
       }
     }
@@ -269,10 +275,14 @@ export async function* streamGeminiText({
     };
   } catch (err) {
     const safe = classifyGeminiError(err);
-    if (safe.code === "GEMINI_MODEL_NOT_FOUND" && resolvedModel !== DEFAULT_GEMINI_MODEL) {
+    const shouldFallback =
+      !yieldedAny &&
+      resolvedModel !== FALLBACK_GEMINI_MODEL &&
+      safe.code !== "GEMINI_INVALID_KEY";
+    if (shouldFallback) {
       yield* streamGeminiText({
         apiKey,
-        model: DEFAULT_GEMINI_MODEL,
+        model: FALLBACK_GEMINI_MODEL,
         systemPrompt,
         prompt,
         contents,

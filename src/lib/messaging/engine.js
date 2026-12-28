@@ -15,7 +15,11 @@ import {
   getGlobalMessagingConfig,
   listMessagingTemplates,
 } from "./configStore.js";
-import { maskPhoneNumber } from "./crypto.js";
+import {
+  decryptSecret,
+  encryptSecret,
+  maskPhoneNumber,
+} from "./crypto.js";
 import {
   checkWhatsAppProviderHealth,
   sendWhatsAppCloudMessage,
@@ -267,18 +271,15 @@ export async function dispatchNotificationEvent({
       branchId: branchId || null,
       eventKey,
       channel,
-      recipientPhone: normalizedPhone,
       recipientMasked: maskPhoneNumber(normalizedPhone),
-      recipientName: String(recipientName || "").slice(0, 120),
       customerId: customerId || null,
       referenceType: referenceType || null,
       referenceId: referenceId || null,
       idempotencyKey: channelIdemKey,
       attempts: 1,
       maxRetries: Number(bizCfg.preferences?.maxRetries ?? 3),
-      documentUrl: documentUrl || null,
       documentFilename: documentFilename || null,
-      variables: mergedVars,
+      bodyRedacted: true,
       createdAt: new Date().toISOString(),
     };
 
@@ -382,6 +383,19 @@ export async function dispatchNotificationEvent({
       ? "RETRYING"
       : "FAILED";
 
+    const encryptedRetryPayload =
+      !sendRes.ok &&
+      ["RETRYING", "FAILED", "CONFIG_REQUIRED"].includes(finalStatus)
+        ? encryptSecret(
+            JSON.stringify({
+              recipientPhone: normalizedPhone,
+              renderedBody: renderedBody.slice(0, 1000),
+              documentUrl: documentUrl || null,
+              documentFilename: documentFilename || null,
+            })
+          )
+        : null;
+
     const id = await persistDispatchRecord({
       businessId,
       actorUserId,
@@ -400,7 +414,8 @@ export async function dispatchNotificationEvent({
         latencyMs: sendRes.latencyMs || null,
         statusCode: sendRes.statusCode || null,
         templateName: template?.metaTemplateName || null,
-        renderedBody: renderedBody.slice(0, 1000),
+        bodyLength: renderedBody.length,
+        ...(encryptedRetryPayload ? { encryptedRetryPayload } : {}),
         errorMessage: sendRes.error || null,
         retryable: Boolean(sendRes.retryable),
         nextRetryAt,
@@ -467,7 +482,7 @@ export async function listDeliveryLogs({
       nextRetryAt: meta.nextRetryAt || null,
       errorMessage: meta.errorMessage || null,
       latencyMs: meta.latencyMs || null,
-      renderedBody: meta.renderedBody || "",
+      renderedBody: "",
       referenceType: meta.referenceType || null,
       referenceId: meta.referenceId || null,
       summary: row.summary,
@@ -554,6 +569,23 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
   }
 
   const meta = parseJsonSafe(row.metadataJson, {});
+  const decryptedRetry = meta.encryptedRetryPayload
+    ? parseJsonSafe(decryptSecret(meta.encryptedRetryPayload), null)
+    : null;
+  const retryPhone = decryptedRetry?.recipientPhone || meta.recipientPhone || "";
+  const retryBody = decryptedRetry?.renderedBody || meta.renderedBody || "";
+  const retryDocUrl = decryptedRetry?.documentUrl ?? meta.documentUrl ?? null;
+  const retryDocFilename = decryptedRetry?.documentFilename ?? meta.documentFilename ?? null;
+
+  if (!retryPhone) {
+    return {
+      ok: false,
+      status: 422,
+      code: "RETRY_PAYLOAD_UNAVAILABLE",
+      message: "Encrypted retry payload is unavailable for this dispatch.",
+    };
+  }
+
   const businessId = row.targetId || meta.businessId;
   const bizCfgBundle = await getBusinessMessagingConfig(businessId, { includeSecrets: true });
   const channel = meta.channel || "WHATSAPP";
@@ -564,18 +596,18 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
     const waConfig = bizCfgBundle.effectiveProviders?.whatsapp || {};
     sendRes = await sendWhatsAppCloudMessage({
       config: waConfig,
-      toPhone: meta.recipientPhone,
-      textBody: meta.renderedBody || "",
-      documentUrl: meta.documentUrl || null,
-      documentFilename: meta.documentFilename || null,
-      documentCaption: meta.documentUrl ? meta.renderedBody : null,
+      toPhone: retryPhone,
+      textBody: retryBody,
+      documentUrl: retryDocUrl,
+      documentFilename: retryDocFilename,
+      documentCaption: retryDocUrl ? retryBody : null,
     });
   } else {
     const smsConfig = bizCfgBundle.effectiveProviders?.sms || {};
     sendRes = await sendSmsMessage({
       config: smsConfig,
-      toPhone: meta.recipientPhone,
-      messageBody: meta.renderedBody || "",
+      toPhone: retryPhone,
+      messageBody: retryBody,
     });
   }
 
@@ -585,8 +617,19 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
     ? "CONFIG_REQUIRED"
     : "FAILED";
 
+  const {
+    recipientPhone: _omitPhone,
+    renderedBody: _omitBody,
+    variables: _omitVars,
+    documentUrl: _omitDocUrl,
+    recipientName: _omitName,
+    encryptedRetryPayload: _omitEnc,
+    ...sanitizedMeta
+  } = meta;
+
   const nextMeta = {
-    ...meta,
+    ...sanitizedMeta,
+    bodyRedacted: true,
     status: finalStatus,
     attempts: nextAttempt,
     provider: sendRes.provider || meta.provider,
@@ -594,6 +637,11 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
     errorMessage: sendRes.error || null,
     nextRetryAt: null,
     updatedAt: new Date().toISOString(),
+    ...(sendRes.ok
+      ? {}
+      : meta.encryptedRetryPayload
+      ? { encryptedRetryPayload: meta.encryptedRetryPayload }
+      : {}),
   };
 
   await updateDispatchRecord({
@@ -629,12 +677,118 @@ export async function processRetryQueue({ businessId = null, limit = 20 } = {}) 
   return { processed, succeeded, failed };
 }
 
+const WHATSAPP_STATUS_RANK = {
+  RETRYING: 0,
+  CONFIG_REQUIRED: 0,
+  SENT: 1,
+  DELIVERED: 2,
+  READ: 3,
+};
+
+const VALID_WHATSAPP_WEBHOOK_STATUSES = new Set(["SENT", "DELIVERED", "READ", "FAILED"]);
+
+const providerMessageLocks = new Map();
+
+async function withProviderMessageLock(providerMsgId, fn) {
+  const key = String(providerMsgId || "");
+  const prev = providerMessageLocks.get(key) || Promise.resolve();
+  let release;
+  const current = new Promise((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => current);
+  providerMessageLocks.set(key, chained);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (providerMessageLocks.get(key) === chained) {
+      providerMessageLocks.delete(key);
+    }
+  }
+}
+
+export function parseProviderTimestampMs(rawTimestamp) {
+  if (rawTimestamp === undefined || rawTimestamp === null || rawTimestamp === "") {
+    return null;
+  }
+  const num = Number(rawTimestamp);
+  if (Number.isFinite(num) && num > 0) {
+    // Meta Cloud API sends Unix epoch seconds; normalize to milliseconds.
+    return num < 1e12 ? Math.round(num * 1000) : Math.round(num);
+  }
+  const parsed = Date.parse(String(rawTimestamp));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+/**
+ * Enforces monotonic delivery status progression (SENT -> DELIVERED -> READ),
+ * safe FAILED handling, duplicate suppression, and provider timestamp ordering.
+ */
+export function evaluateWhatsAppStatusTransition({
+  currentStatus,
+  currentProviderTimestampMs = null,
+  nextStatus,
+  nextProviderTimestampMs = null,
+}) {
+  const cur = String(currentStatus || "").toUpperCase();
+  const nxt = String(nextStatus || "").toUpperCase();
+
+  if (!VALID_WHATSAPP_WEBHOOK_STATUSES.has(nxt)) {
+    return { apply: false, reason: "UNKNOWN_STATUS" };
+  }
+
+  if (
+    nextProviderTimestampMs != null &&
+    currentProviderTimestampMs != null &&
+    nextProviderTimestampMs < currentProviderTimestampMs
+  ) {
+    return { apply: false, reason: "STALE_TIMESTAMP" };
+  }
+
+  if (cur === nxt) {
+    return { apply: false, reason: "DUPLICATE_STATUS" };
+  }
+
+  if (nxt === "FAILED") {
+    if (cur === "DELIVERED" || cur === "READ") {
+      return { apply: false, reason: "CANNOT_DOWNGRADE_SUCCESS" };
+    }
+    return { apply: true, reason: "ALLOWED_FAILURE" };
+  }
+
+  if (cur === "FAILED") {
+    if (
+      (nxt === "DELIVERED" || nxt === "READ") &&
+      nextProviderTimestampMs != null &&
+      currentProviderTimestampMs != null &&
+      nextProviderTimestampMs > currentProviderTimestampMs
+    ) {
+      return { apply: true, reason: "NEWER_SUCCESS_AFTER_FAILURE" };
+    }
+    return { apply: false, reason: "CANNOT_OVERWRITE_FAILURE" };
+  }
+
+  const curRank = WHATSAPP_STATUS_RANK[cur] ?? 0;
+  const nxtRank = WHATSAPP_STATUS_RANK[nxt] ?? 0;
+  if (nxtRank > curRank) {
+    return { apply: true, reason: "MONOTONIC_PROGRESSION" };
+  }
+
+  return { apply: false, reason: "OUT_OF_ORDER" };
+}
+
 /**
  * Processes Meta WhatsApp webhook events (delivery statuses & template approval updates).
  */
-export async function processWhatsAppWebhookPayload(payload) {
+export async function processWhatsAppWebhookPayload(
+  payload,
+  { graphqlExec = executeAdminGraphql } = {}
+) {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
   let statusUpdates = 0;
+  let skippedOutOfOrder = 0;
   let templateUpdates = 0;
 
   for (const entry of entries) {
@@ -646,54 +800,102 @@ export async function processWhatsAppWebhookPayload(payload) {
       for (const st of statuses) {
         const providerMsgId = st?.id;
         const rawStatus = String(st?.status || "").toUpperCase();
-        if (!providerMsgId || !["SENT", "DELIVERED", "READ", "FAILED"].includes(rawStatus)) continue;
+        if (!providerMsgId || !VALID_WHATSAPP_WEBHOOK_STATUSES.has(rawStatus)) continue;
 
-        const data = await executeAdminGraphql(
-          `query FindDispatchForWebhook {
-            platformAuditLogs(where: { targetType: { eq: "MESSAGING_DISPATCH" } }, orderBy: [{ createdAt: DESC }], limit: 250) {
-              id result metadataJson summary
+        const nextProviderTimestampMs = parseProviderTimestampMs(st?.timestamp);
+
+        await withProviderMessageLock(providerMsgId, async () => {
+          const data = await graphqlExec(
+            `query FindDispatchForWebhook {
+              platformAuditLogs(where: { targetType: { eq: "MESSAGING_DISPATCH" } }, orderBy: [{ createdAt: DESC }], limit: 250) {
+                id result metadataJson summary
+              }
+            }`,
+            {}
+          );
+          const target = (data?.platformAuditLogs || []).find((row) => {
+            const m = parseJsonSafe(row.metadataJson, {});
+            return m.providerMessageId === providerMsgId;
+          });
+          if (!target) return;
+
+          const meta = parseJsonSafe(target.metadataJson, {});
+          const currentStatus = target.result || meta.status || "SENT";
+          const currentProviderTimestampMs =
+            typeof meta.lastProviderTimestampMs === "number"
+              ? meta.lastProviderTimestampMs
+              : null;
+
+          const decision = evaluateWhatsAppStatusTransition({
+            currentStatus,
+            currentProviderTimestampMs,
+            nextStatus: rawStatus,
+            nextProviderTimestampMs,
+          });
+
+          if (!decision.apply) {
+            skippedOutOfOrder += 1;
+            return;
+          }
+
+          const nowIso = new Date().toISOString();
+          const eventIso = nextProviderTimestampMs
+            ? new Date(nextProviderTimestampMs).toISOString()
+            : nowIso;
+          const nextMeta = {
+            ...meta,
+            status: rawStatus,
+            updatedAt: nowIso,
+            ...(nextProviderTimestampMs != null
+              ? { lastProviderTimestampMs: nextProviderTimestampMs }
+              : {}),
+            ...(rawStatus === "DELIVERED"
+              ? { deliveredAt: meta.deliveredAt || eventIso }
+              : {}),
+            ...(rawStatus === "READ" ? { readAt: meta.readAt || eventIso } : {}),
+            ...(rawStatus === "FAILED"
+              ? {
+                  errorMessage:
+                    st?.errors?.[0]?.title ||
+                    st?.errors?.[0]?.message ||
+                    "WhatsApp delivery failed",
+                }
+              : {}),
+          };
+
+          await graphqlExec(
+            `mutation UpdateMsgDispatch($id: UUID!, $result: String!, $summary: String!, $metadataJson: String!) {
+              platformAuditLog_update(
+                id: $id
+                data: {
+                  result: $result
+                  summary: $summary
+                  metadataJson: $metadataJson
+                }
+              )
+            }`,
+            {
+              id: target.id,
+              result: String(rawStatus).slice(0, 20),
+              summary: `${meta.eventKey || "WHATSAPP"} status updated to ${rawStatus}`.slice(0, 255),
+              metadataJson: JSON.stringify(nextMeta),
             }
-          }`,
-          {}
-        );
-        const target = (data?.platformAuditLogs || []).find((row) => {
-          const m = parseJsonSafe(row.metadataJson, {});
-          return m.providerMessageId === providerMsgId;
+          );
+          statusUpdates += 1;
         });
-        if (!target) continue;
-
-        const meta = parseJsonSafe(target.metadataJson, {});
-        const nowIso = new Date().toISOString();
-        const nextMeta = {
-          ...meta,
-          status: rawStatus,
-          updatedAt: nowIso,
-          ...(rawStatus === "DELIVERED" ? { deliveredAt: nowIso } : {}),
-          ...(rawStatus === "READ" ? { readAt: nowIso } : {}),
-          ...(rawStatus === "FAILED"
-            ? { errorMessage: st?.errors?.[0]?.title || st?.errors?.[0]?.message || "WhatsApp delivery failed" }
-            : {}),
-        };
-        await updateDispatchRecord({
-          id: target.id,
-          result: rawStatus,
-          summary: `${meta.eventKey || "WHATSAPP"} status updated to ${rawStatus}`,
-          metadata: nextMeta,
-        });
-        statusUpdates += 1;
       }
 
       if (change?.field === "message_template_status_update" && value?.message_template_name) {
         const tplName = String(value.message_template_name).toLowerCase();
         const eventStatus = String(value.event || "PENDING").toUpperCase();
-        const data = await executeAdminGraphql(
+        const data = await graphqlExec(
           `query FindWaTpls { notificationTemplates(where: { channel: { eq: "WHATSAPP" } }) { id variablesJson } }`,
           {}
         );
         for (const tpl of data?.notificationTemplates || []) {
           const meta = parseJsonSafe(tpl.variablesJson, {});
           if (String(meta.metaTemplateName || "").toLowerCase() === tplName) {
-            await executeAdminGraphql(
+            await graphqlExec(
               `mutation UpdateTplApproval($id: UUID!, $json: String!, $updatedAt: Timestamp!) {
                 notificationTemplate_update(id: $id, data: { variablesJson: $json, updatedAt: $updatedAt })
               }`,
@@ -716,7 +918,7 @@ export async function processWhatsAppWebhookPayload(payload) {
     }
   }
 
-  return { ok: true, statusUpdates, templateUpdates };
+  return { ok: true, statusUpdates, skippedOutOfOrder, templateUpdates };
 }
 
 export async function getBusinessMessagingOverview(businessId) {

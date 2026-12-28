@@ -11,6 +11,16 @@ export type DateString = string;
 
 
 
+export interface AiConversation_Key {
+  id: UUIDString;
+  __typename?: 'AiConversation_Key';
+}
+
+export interface AiMessage_Key {
+  id: UUIDString;
+  __typename?: 'AiMessage_Key';
+}
+
 export interface AnnouncementDismissal_Key {
   id: UUIDString;
   __typename?: 'AnnouncementDismissal_Key';
@@ -29,6 +39,11 @@ export interface BranchGstMapping_Key {
 export interface Branch_Key {
   id: UUIDString;
   __typename?: 'Branch_Key';
+}
+
+export interface BusinessCategory_Key {
+  id: UUIDString;
+  __typename?: 'BusinessCategory_Key';
 }
 
 export interface BusinessMembership_Key {
@@ -245,6 +260,16 @@ export interface CreateUserRoleVariables {
   userId: UUIDString;
   roleId: UUIDString;
   branchId?: UUIDString | null;
+}
+
+export interface CronJobLock_Key {
+  id: UUIDString;
+  __typename?: 'CronJobLock_Key';
+}
+
+export interface CronJobRun_Key {
+  id: UUIDString;
+  __typename?: 'CronJobRun_Key';
 }
 
 export interface CustomerWishlist_Key {
@@ -842,6 +867,11 @@ export interface InventoryReservation_Key {
   __typename?: 'InventoryReservation_Key';
 }
 
+export interface KnowledgeBaseArticle_Key {
+  id: UUIDString;
+  __typename?: 'KnowledgeBaseArticle_Key';
+}
+
 export interface ListAnnouncementDismissalsForUserData {
   announcementDismissals: ({
     id: UUIDString;
@@ -1211,6 +1241,16 @@ export interface NotificationPreference_Key {
   __typename?: 'NotificationPreference_Key';
 }
 
+export interface NotificationTemplateVersion_Key {
+  id: UUIDString;
+  __typename?: 'NotificationTemplateVersion_Key';
+}
+
+export interface NotificationTemplate_Key {
+  id: UUIDString;
+  __typename?: 'NotificationTemplate_Key';
+}
+
 export interface Notification_Key {
   id: UUIDString;
   __typename?: 'Notification_Key';
@@ -1226,9 +1266,44 @@ export interface PlatformAnnouncement_Key {
   __typename?: 'PlatformAnnouncement_Key';
 }
 
+export interface PlatformApiMetric_Key {
+  id: UUIDString;
+  __typename?: 'PlatformApiMetric_Key';
+}
+
 export interface PlatformAuditLog_Key {
   id: UUIDString;
   __typename?: 'PlatformAuditLog_Key';
+}
+
+export interface PlatformBackupRecord_Key {
+  id: UUIDString;
+  __typename?: 'PlatformBackupRecord_Key';
+}
+
+export interface PlatformConfig_Key {
+  id: UUIDString;
+  __typename?: 'PlatformConfig_Key';
+}
+
+export interface PlatformErrorLog_Key {
+  id: UUIDString;
+  __typename?: 'PlatformErrorLog_Key';
+}
+
+export interface PlatformHealthSnapshot_Key {
+  id: UUIDString;
+  __typename?: 'PlatformHealthSnapshot_Key';
+}
+
+export interface PlatformPromotion_Key {
+  id: UUIDString;
+  __typename?: 'PlatformPromotion_Key';
+}
+
+export interface PlatformSecurityEvent_Key {
+  id: UUIDString;
+  __typename?: 'PlatformSecurityEvent_Key';
 }
 
 export interface ProductCategory_Key {
@@ -1381,6 +1456,11 @@ export interface SubscriptionPayment_Key {
 export interface SubscriptionPlan_Key {
   id: UUIDString;
   __typename?: 'SubscriptionPlan_Key';
+}
+
+export interface SubscriptionRefund_Key {
+  id: UUIDString;
+  __typename?: 'SubscriptionRefund_Key';
 }
 
 export interface SupplierPayment_Key {
@@ -1605,6 +1685,11 @@ export interface UserProfile_Key {
 export interface UserRole_Key {
   id: UUIDString;
   __typename?: 'UserRole_Key';
+}
+
+export interface UserSessionRecord_Key {
+  id: UUIDString;
+  __typename?: 'UserSessionRecord_Key';
 }
 
 interface CreateBusinessRef {

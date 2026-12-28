@@ -8,6 +8,7 @@ import { formatPlanName } from "@/lib/subscription/formatPlanName";
 import { Button } from "@/components/ui/Button";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { PhoneInput } from "@/components/common/PhoneInput";
+import { ImageUploadField } from "@/components/ui/ImageUploadField";
 
 const StorePaymentsTab = dynamic(
   () => import("@/components/shop/StorePaymentsTab"),
@@ -601,19 +602,16 @@ export function BusinessManagementClient() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block min-w-0">
-                <span className="block text-xs font-bold text-ink uppercase">
-                  Logo URL
-                </span>
-                <input
-                  type="url"
-                  disabled={!canEdit}
-                  value={form.logoUrl}
-                  onChange={(e) => updateField("logoUrl", e.target.value)}
-                  placeholder="https://example.com/logo.png"
-                  className="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
-                />
-              </label>
+              <ImageUploadField
+                label="Business Logo"
+                value={form.logoUrl}
+                onChange={(val) => updateField("logoUrl", val)}
+                placeholder="https://example.com/logo.png or upload image"
+                disabled={!canEdit}
+                previewAlt={form.name || "Business logo"}
+                labelClassName="block text-xs font-bold text-ink uppercase"
+                inputClassName="mt-1.5 w-full rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink disabled:bg-surface-muted disabled:text-ink-muted focus:border-brand-600 focus:outline-2 focus:outline-brand-600/25"
+              />
             </div>
 
             <div className="sm:col-span-2">

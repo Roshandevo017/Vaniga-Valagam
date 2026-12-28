@@ -1,5 +1,7 @@
 "use client";
 
+import { ImageUploadField } from "@/components/ui/ImageUploadField";
+
 export const UNIT_OPTIONS = ["PCS", "KG", "G", "L", "ML", "BOX", "PACK", "DOZEN", "SET"];
 export const TAX_CLASSIFICATION_OPTIONS = [
   { value: "TAXABLE", label: "Taxable (GST Applicable)" },
@@ -245,18 +247,15 @@ export function ProductFormFields({
         </div>
 
         <div>
-          <label className="block min-w-0">
-            <span className="block text-xs font-semibold text-ink">Image URL</span>
-            <input
-              type="url"
-              maxLength={500}
-              disabled={disabled}
-              value={form.imageUrl}
-              onChange={(e) => setField("imageUrl", e.target.value)}
-              placeholder="https://example.com/product.jpg"
-              className={INPUT_CLASS}
-            />
-          </label>
+          <ImageUploadField
+            label="Product Image"
+            value={form.imageUrl}
+            onChange={(val) => setField("imageUrl", val)}
+            placeholder="https://example.com/product.jpg or upload image"
+            disabled={disabled}
+            previewAlt={form.name || "Product preview"}
+            inputClassName={INPUT_CLASS}
+          />
         </div>
 
         <div>

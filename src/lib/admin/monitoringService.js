@@ -343,7 +343,10 @@ export async function revokeLoginSession(session, recordId) {
   const rec = data?.userSessionRecord;
   if (!rec) return { ok: false, status: 404, code: "NOT_FOUND", message: "Session record not found." };
 
-  revokeSessionId(rec.sessionJti);
+  await revokeSessionId(rec.sessionJti, {
+    userId: rec.userId,
+    revokedByUserId: session.user.id,
+  });
   await executeAdminGraphql(
     `mutation RevokeSessionRec($id: UUID!, $revokedAt: Timestamp!, $revokedByUserId: UUID) {
       userSessionRecord_update(

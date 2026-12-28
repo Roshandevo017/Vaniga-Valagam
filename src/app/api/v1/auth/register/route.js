@@ -6,6 +6,7 @@ import {
   isHttpsRequest,
 } from "@/lib/auth/session";
 import { signSessionToken } from "@/lib/auth/crypto";
+import { registerActiveSession } from "@/lib/auth/store";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { getDefaultRouteForRole } from "@/lib/auth/rbac";
 import {
@@ -53,6 +54,14 @@ export async function POST(request) {
   const { context, branchId, subscription, verificationEmailQueued } = result;
   const payload = buildSessionPayload(context, branchId);
   const token = signSessionToken(payload);
+
+  await registerActiveSession({
+    jti: payload.jti,
+    userId: context.user.id,
+    businessId: context.business?.id || null,
+    businessName: context.business?.name || null,
+    roleCode: context.user.role,
+  });
 
   const response = apiSuccess(
     {

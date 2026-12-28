@@ -25,7 +25,11 @@ export async function middleware(request) {
       return NextResponse.next();
     }
 
-    const rawHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const trustProxy =
+      String(process.env.TRUST_PROXY || "").trim().toLowerCase() === "true";
+    const rawHost = trustProxy
+      ? request.headers.get("x-forwarded-host") || request.headers.get("host")
+      : request.headers.get("host");
     const resolved = resolveStorefrontHost(rawHost);
 
     if (resolved.type === "invalid") {

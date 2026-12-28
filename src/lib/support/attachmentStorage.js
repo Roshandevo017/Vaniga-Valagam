@@ -241,6 +241,8 @@ const localSupportAttachmentStorage = {
       fileName,
       attachmentUrl: buildAttachmentUrl(businessId, fileName),
       size: buffer.length,
+      storageMode: "LOCAL_EPHEMERAL",
+      persistent: false,
     };
   },
 
@@ -301,6 +303,32 @@ const Q_ATTACHMENT_REFERENCES = `
     }
   }
 `;
+
+export function isInternalOnlyReferenceSet(refs) {
+  const ticketRefs = refs?.supportTickets || [];
+  const messageRefs = refs?.supportTicketMessages || [];
+  return (
+    ticketRefs.length === 0 &&
+    messageRefs.length > 0 &&
+    messageRefs.every((m) => Boolean(m.isInternalNote))
+  );
+}
+
+export async function isInternalOnlySupportAttachment(
+  businessId,
+  fileName,
+  graphql = executeAdminGraphql
+) {
+  if (!isValidAttachmentSegments(businessId, fileName)) {
+    return false;
+  }
+  const attachmentUrl = buildAttachmentUrl(businessId, fileName);
+  const refs = await graphql(Q_ATTACHMENT_REFERENCES, {
+    businessId,
+    attachmentUrl,
+  });
+  return isInternalOnlyReferenceSet(refs);
+}
 
 /**
  * Enforces RBAC, tenant ownership, and ticket/message linkage rules for
@@ -364,13 +392,7 @@ export async function authorizeAttachmentOperation({
   }
 
   // Never allow business users to download an attachment that belongs solely to a private internal admin note.
-  if (
-    action === "read" &&
-    !isSuperAdmin &&
-    ticketRefs.length === 0 &&
-    messageRefs.length > 0 &&
-    messageRefs.every((m) => Boolean(m.isInternalNote))
-  ) {
+  if (action === "read" && !isSuperAdmin && isInternalOnlyReferenceSet(refs)) {
     return {
       ok: false,
       status: 403,

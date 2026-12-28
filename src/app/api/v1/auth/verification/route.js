@@ -82,6 +82,20 @@ export async function POST(request) {
       });
     }
 
+    const emailKey = normalizeEmail(fbUser.email || email);
+    if (emailKey) {
+      const emailRl = checkRateLimit(`auth:verify:email:${emailKey}`, {
+        maxRequests: 2,
+        windowMs: 5 * 60_000,
+      });
+      if (!emailRl.allowed) {
+        return rateLimitExceededResponse(
+          emailRl.retryAfterSeconds,
+          `Verification email was recently sent. Please wait ${emailRl.retryAfterSeconds} seconds before requesting another.`
+        );
+      }
+    }
+
     const appUrl = String(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:8080").replace(/\/+$/, "");
     const sendRes = await dispatchFirebaseVerificationEmail({
       email: fbUser.email,

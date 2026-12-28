@@ -8,7 +8,8 @@ import { getDefaultRouteForRole, USER_ROLES } from "./rbac";
 import {
   findUserProfileByAuthUid,
   getFirebaseEmailVerificationStatus,
-  isSessionRevoked,
+  isSessionRevokedPersistent,
+  registerActiveSession,
   resolveAuthContextByUid,
   resolveImpersonationContext,
 } from "./store";
@@ -145,10 +146,18 @@ export function apiError(code, message, status = 400, details = undefined) {
 }
 
 export function isHttpsRequest(request) {
-  if (!request) return process.env.NODE_ENV === "production";
-  const forwardedProto = request.headers?.get("x-forwarded-proto");
-  if (forwardedProto) {
-    return forwardedProto.split(",")[0].trim() === "https";
+  if (
+    process.env.NODE_ENV === "production" &&
+    String(process.env.ALLOW_INSECURE_LOCAL_COOKIES || "").toLowerCase() !== "true"
+  ) {
+    return true;
+  }
+  if (!request) return false;
+  if (String(process.env.TRUST_PROXY || "").trim().toLowerCase() === "true") {
+    const forwardedProto = request.headers?.get("x-forwarded-proto");
+    if (forwardedProto) {
+      return forwardedProto.split(",")[0].trim().toLowerCase() === "https";
+    }
   }
   return request.nextUrl?.protocol === "https:";
 }
@@ -198,7 +207,8 @@ export function clearCustomerSessionCookie(response, secure = false) {
 }
 
 export function buildSessionPayload(authContext, activeBranchId = null) {
-  const nowSec = Math.floor(Date.now() / 1000);
+  const nowMs = Date.now();
+  const nowSec = Math.floor(nowMs / 1000);
   const { user, business } = authContext;
   const resolved = resolveBranchSelection(authContext, activeBranchId);
 
@@ -211,6 +221,7 @@ export function buildSessionPayload(authContext, activeBranchId = null) {
     role: user.role,
     permissions: user.permissions,
     iat: nowSec,
+    iatMs: nowMs,
     exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
   };
 }
@@ -258,8 +269,14 @@ export async function getServerSession() {
   }
 
   const { payload } = verified;
-  if (isSessionRevoked(payload.jti)) {
-    return { authenticated: false, reason: "revoked" };
+  const revocation = await isSessionRevokedPersistent({
+    jti: payload.jti,
+    userId: payload.sub,
+    iat: payload.iat,
+    iatMs: payload.iatMs,
+  });
+  if (revocation.revoked) {
+    return { authenticated: false, reason: revocation.reason || "revoked" };
   }
 
   if (payload.impersonatingBusinessId) {
@@ -346,8 +363,14 @@ export async function getCustomerServerSession() {
   }
 
   const { payload } = verified;
-  if (isSessionRevoked(payload.jti)) {
-    return { authenticated: false, reason: "revoked" };
+  const revocation = await isSessionRevokedPersistent({
+    jti: payload.jti,
+    userId: payload.sub,
+    iat: payload.iat,
+    iatMs: payload.iatMs,
+  });
+  if (revocation.revoked) {
+    return { authenticated: false, reason: revocation.reason || "revoked" };
   }
 
   if (payload.role !== "CUSTOMER") {
@@ -395,7 +418,7 @@ export async function getCustomerServerSession() {
   };
 }
 
-export function createSessionResponse(
+export async function createSessionResponse(
   authContext,
   activeBranchId = null,
   secure = false
@@ -406,6 +429,14 @@ export function createSessionResponse(
     authContext,
     payload.activeBranchId
   );
+
+  await registerActiveSession({
+    jti: payload.jti,
+    userId: authContext.user.id,
+    businessId: authContext.business?.id || null,
+    businessName: authContext.business?.name || null,
+    roleCode: authContext.user.role,
+  });
 
   const response = apiSuccess({
     redirectTo: getDefaultRouteForRole(authContext.user.role),

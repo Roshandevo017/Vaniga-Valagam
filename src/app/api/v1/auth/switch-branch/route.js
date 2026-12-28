@@ -12,6 +12,7 @@ import {
   resolveBranchSelection,
 } from "@/lib/auth/session";
 import {
+  registerActiveSession,
   resolveAuthContextByUid,
   resolveImpersonationContext,
   revokeSessionId,
@@ -76,24 +77,37 @@ export async function POST(request) {
     }
 
     const selection = resolveBranchSelection(impContext, targetBranchId);
-    const nowSec = Math.floor(Date.now() / 1000);
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
     const payload = {
       jti: crypto.randomUUID(),
       sub: impContext.originalAdminId,
       authUid: impContext.user.authUid,
       businessId: null,
       activeBranchId: selection.activeBranchId,
-      role: "SUPER_ADMIN",
+      role: impContext.user.role,
       permissions: impContext.user.permissions,
       impersonatingBusinessId: impContext.business.id,
       impersonationReason: session.impersonation.reason || null,
       impersonationStartedAt: session.impersonation.startedAt || null,
       iat: nowSec,
+      iatMs: nowMs,
       exp: nowSec + AUTH_CONFIG.sessionTtlSeconds,
     };
 
     const token = signSessionToken(payload);
-    revokeSessionId(session.jti);
+    await revokeSessionId(session.jti, {
+      userId: session.user.id,
+      roleCode: session.user.role,
+      businessId: session.business?.id || null,
+    });
+    await registerActiveSession({
+      jti: payload.jti,
+      userId: impContext.originalAdminId,
+      businessId: impContext.business.id,
+      businessName: impContext.business.name,
+      roleCode: impContext.user.role,
+    });
     const response = apiSuccess({
       redirectTo: "/dashboard",
       expiresAt: new Date(payload.exp * 1000).toISOString(),
@@ -114,6 +128,10 @@ export async function POST(request) {
     return apiError(context.code, context.message, context.status);
   }
 
-  revokeSessionId(session.jti);
+  await revokeSessionId(session.jti, {
+    userId: session.user.id,
+    roleCode: session.user.role,
+    businessId: session.business?.id || null,
+  });
   return createSessionResponse(context, targetBranchId, secure);
 }

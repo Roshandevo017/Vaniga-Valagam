@@ -1,0 +1,14 @@
+{
+  "name": "vaniga-valagam-functions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Firebase Cloud Functions v2 central cron dispatcher for Vaniga Valagam (deployment pending billing).",
+  "main": "index.js",
+  "engines": {
+    "node": "20"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

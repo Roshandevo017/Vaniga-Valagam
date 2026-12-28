@@ -36,9 +36,25 @@ export function normalizeRequestHost(rawHost) {
   return withoutPort;
 }
 
+const IPV4_REGEX = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+function isPrivateLanIp(host) {
+  const m = IPV4_REGEX.exec(host);
+  if (!m) return false;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  const c = Number(m[3]);
+  const d = Number(m[4]);
+  if ([a, b, c, d].some((n) => n < 0 || n > 255)) return false;
+  if (a === 127 || a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
 /**
  * Resolves a request hostname into:
- * - { type: "platform" } for root domain / www / localhost
+ * - { type: "platform" } for root domain / www / localhost / dev LAN IPs
  * - { type: "business", businessSlug } for <businessSlug>.<rootDomain>
  * - { type: "branch", businessSlug, branchSlug } for <branchSlug>.<businessSlug>.<rootDomain>
  * - { type: "custom", host } for any other valid external hostname
@@ -52,7 +68,8 @@ export function resolveStorefrontHost(rawHost) {
     host === rootDomain ||
     host === `www.${rootDomain}` ||
     host === "localhost" ||
-    host === "127.0.0.1"
+    host === "127.0.0.1" ||
+    (process.env.NODE_ENV !== "production" && isPrivateLanIp(host))
   ) {
     return { type: "platform", host };
   }

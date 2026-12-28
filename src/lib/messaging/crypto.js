@@ -1,16 +1,23 @@
 import crypto from "node:crypto";
-import { getSessionSecret } from "@/lib/auth/config";
 
 const ALGO = "aes-256-gcm";
 const PREFIX = "enc:v1:";
 
 function getEncryptionKey() {
-  const custom = process.env.MESSAGING_ENCRYPTION_KEY;
-  if (custom && custom.length >= 16) {
+  const custom = String(process.env.MESSAGING_ENCRYPTION_KEY || "").trim();
+  if (custom.length >= 16) {
     return crypto.createHash("sha256").update(`vv-messaging:${custom}`).digest();
   }
-  const sessionSecret = getSessionSecret();
-  return crypto.createHash("sha256").update(`vv-messaging:${sessionSecret}`).digest();
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "MESSAGING_ENCRYPTION_KEY must be configured with at least 16 characters in production."
+    );
+  }
+  // Development/test-only fallback; never falls back to AUTH_SESSION_SECRET.
+  return crypto
+    .createHash("sha256")
+    .update("vv-messaging:dev-only-key-change-before-production-2026")
+    .digest();
 }
 
 export function encryptSecret(plainText) {

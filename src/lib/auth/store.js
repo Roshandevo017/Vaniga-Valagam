@@ -1,3 +1,4 @@
+import { getPlatformConfigRecord, upsertPlatformConfigRecord } from "@/lib/admin/platformConfigStore";
 import { AUTH_CONFIG, normalizePhone } from "./config";
 import {
   applyModuleMatrixToPermissions,
@@ -510,10 +511,22 @@ export function checkLoginRateLimit(key) {
   };
 }
 
+const MAX_LOGIN_ATTEMPT_ENTRIES = 10_000;
+
 export function recordFailedLogin(key) {
   const now = Date.now();
   const entry = runtimeStore.loginAttempts.get(key);
   if (!entry || entry.resetAtMs <= now) {
+    if (runtimeStore.loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
+      for (const [k, v] of runtimeStore.loginAttempts.entries()) {
+        if (v.resetAtMs <= now) runtimeStore.loginAttempts.delete(k);
+      }
+      while (runtimeStore.loginAttempts.size >= MAX_LOGIN_ATTEMPT_ENTRIES) {
+        const oldest = runtimeStore.loginAttempts.keys().next().value;
+        if (oldest === undefined) break;
+        runtimeStore.loginAttempts.delete(oldest);
+      }
+    }
     runtimeStore.loginAttempts.set(key, {
       count: 1,
       resetAtMs: now + AUTH_CONFIG.lockoutWindowMs,
@@ -527,12 +540,234 @@ export function clearFailedLogins(key) {
   runtimeStore.loginAttempts.delete(key);
 }
 
-export function revokeSessionId(jti) {
-  if (jti) runtimeStore.revokedSessionIds.add(jti);
+export function getSessionCutoffConfigKey(userId) {
+  return `USER_SESSION_CUTOFF:${String(userId || "").trim()}`;
+}
+
+export async function registerActiveSession({
+  jti,
+  userId,
+  businessId = null,
+  businessName = null,
+  roleCode = null,
+  userAgent = null,
+}) {
+  if (!jti || !userId) return false;
+  try {
+    await executeAdminGraphql(
+      `mutation RegisterActiveSession(
+        $sessionJti: String!
+        $userId: UUID!
+        $businessId: UUID
+        $businessName: String
+        $roleCode: String
+        $userAgent: String
+      ) {
+        userSessionRecord_insert(
+          data: {
+            sessionJti: $sessionJti
+            userId: $userId
+            businessId: $businessId
+            businessName: $businessName
+            roleCode: $roleCode
+            userAgent: $userAgent
+            status: "ACTIVE"
+          }
+        )
+      }`,
+      {
+        sessionJti: String(jti).slice(0, 128),
+        userId,
+        businessId: businessId || null,
+        businessName: businessName ? String(businessName).slice(0, 150) : null,
+        roleCode: roleCode ? String(roleCode).slice(0, 40) : null,
+        userAgent: userAgent ? String(userAgent).slice(0, 255) : null,
+      }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function revokeSessionId(
+  jti,
+  { userId = null, revokedByUserId = null, roleCode = null, businessId = null } = {}
+) {
+  if (!jti) return false;
+  runtimeStore.revokedSessionIds.add(jti);
+
+  const nowIso = new Date().toISOString();
+  try {
+    const existingData = await executeAdminGraphql(
+      `query FindSessionByJti($jti: String!) {
+        userSessionRecords(where: { sessionJti: { eq: $jti } }, limit: 1) {
+          id
+          status
+        }
+      }`,
+      { jti: String(jti) }
+    );
+    const existing = existingData?.userSessionRecords?.[0] || null;
+    if (existing) {
+      if (existing.status !== "REVOKED") {
+        await executeAdminGraphql(
+          `mutation MarkSessionRevoked($id: UUID!, $revokedAt: Timestamp!, $revokedByUserId: UUID) {
+            userSessionRecord_update(
+              id: $id
+              data: { status: "REVOKED", revokedAt: $revokedAt, revokedByUserId: $revokedByUserId }
+            )
+          }`,
+          {
+            id: existing.id,
+            revokedAt: nowIso,
+            revokedByUserId: revokedByUserId || null,
+          }
+        );
+      }
+      return true;
+    }
+
+    if (userId) {
+      await executeAdminGraphql(
+        `mutation InsertRevokedSession(
+          $sessionJti: String!
+          $userId: UUID!
+          $businessId: UUID
+          $roleCode: String
+          $revokedAt: Timestamp!
+          $revokedByUserId: UUID
+        ) {
+          userSessionRecord_insert(
+            data: {
+              sessionJti: $sessionJti
+              userId: $userId
+              businessId: $businessId
+              roleCode: $roleCode
+              status: "REVOKED"
+              revokedAt: $revokedAt
+              revokedByUserId: $revokedByUserId
+            }
+          )
+        }`,
+        {
+          sessionJti: String(jti).slice(0, 128),
+          userId,
+          businessId: businessId || null,
+          roleCode: roleCode ? String(roleCode).slice(0, 40) : null,
+          revokedAt: nowIso,
+          revokedByUserId: revokedByUserId || null,
+        }
+      );
+      return true;
+    }
+  } catch (err) {
+    console.error("Persistent revokeSessionId failed:", err?.message || err);
+    return false;
+  }
+  return true;
+}
+
+export async function revokeAllUserSessions(
+  userId,
+  { authUid = null, revokedByUserId = null, invalidatedAtMs = Date.now() } = {}
+) {
+  if (!userId) return false;
+  const nowIso = new Date().toISOString();
+
+  await executeAdminGraphql(
+    `mutation RevokeAllActiveUserSessions($userId: UUID!, $revokedAt: Timestamp!, $revokedByUserId: UUID) {
+      userSessionRecord_updateMany(
+        where: { userId: { eq: $userId }, status: { eq: "ACTIVE" } }
+        data: { status: "REVOKED", revokedAt: $revokedAt, revokedByUserId: $revokedByUserId }
+      )
+    }`,
+    {
+      userId,
+      revokedAt: nowIso,
+      revokedByUserId: revokedByUserId || null,
+    }
+  );
+
+  await upsertPlatformConfigRecord({
+    configKey: getSessionCutoffConfigKey(userId),
+    category: "SECURITY",
+    value: { invalidatedAtMs },
+    updatedByUserId: revokedByUserId || null,
+  });
+
+  if (authUid) {
+    invalidateAuthContextCache(authUid);
+  }
+  return true;
 }
 
 export function isSessionRevoked(jti) {
   return Boolean(jti && runtimeStore.revokedSessionIds.has(jti));
+}
+
+export async function isSessionRevokedPersistent({ jti, userId, iat, iatMs } = {}) {
+  if (!jti) {
+    return { revoked: true, reason: "missing_jti" };
+  }
+  if (runtimeStore.revokedSessionIds.has(jti)) {
+    return { revoked: true, reason: "revoked" };
+  }
+
+  try {
+    const cutoffKey = userId ? getSessionCutoffConfigKey(userId) : null;
+    const data = await executeAdminGraphql(
+      cutoffKey
+        ? `query CheckPersistentSessionRevocation($jti: String!, $cutoffKey: String!) {
+            userSessionRecords(where: { sessionJti: { eq: $jti } }, limit: 1) {
+              id
+              status
+            }
+            platformConfigs(where: { configKey: { eq: $cutoffKey } }, limit: 1) {
+              valueJson
+            }
+          }`
+        : `query CheckPersistentSessionByJti($jti: String!) {
+            userSessionRecords(where: { sessionJti: { eq: $jti } }, limit: 1) {
+              id
+              status
+            }
+          }`,
+      cutoffKey ? { jti: String(jti), cutoffKey } : { jti: String(jti) }
+    );
+
+    const rec = data?.userSessionRecords?.[0] || null;
+    if (rec && rec.status !== "ACTIVE") {
+      runtimeStore.revokedSessionIds.add(jti);
+      return { revoked: true, reason: "revoked" };
+    }
+
+    const cutoffRow = data?.platformConfigs?.[0] || null;
+    if (cutoffRow?.valueJson) {
+      let parsed = null;
+      try {
+        parsed = JSON.parse(cutoffRow.valueJson);
+      } catch {
+        parsed = null;
+      }
+      const invalidatedAtMs = Number(parsed?.invalidatedAtMs || 0);
+      if (invalidatedAtMs > 0) {
+        const tokenIssuedAtMs = Number.isFinite(Number(iatMs))
+          ? Number(iatMs)
+          : Number(iat || 0) * 1000;
+        if (tokenIssuedAtMs < invalidatedAtMs) {
+          runtimeStore.revokedSessionIds.add(jti);
+          return { revoked: true, reason: "revoked" };
+        }
+      }
+    }
+
+    return { revoked: false };
+  } catch (err) {
+    // Fail closed: database errors must never silently bypass revocation checks.
+    console.error("Persistent session revocation check failed:", err?.message || err);
+    return { revoked: true, reason: "revocation_check_failed" };
+  }
 }
 
 /**

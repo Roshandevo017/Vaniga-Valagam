@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth/session";
 import {
   findUserProfileByAuthUid,
+  registerActiveSession,
   resolveAuthContextByUid,
   resolveImpersonationContext,
 } from "@/lib/auth/store";
@@ -208,6 +209,13 @@ export async function switchWorkspaceForSession(session, body, request = null) {
 
     const payload = buildSessionPayload(authContext, null);
     const token = signSessionToken(payload);
+    await registerActiveSession({
+      jti: payload.jti,
+      userId: profile.id,
+      businessId: null,
+      businessName: null,
+      roleCode: authContext.user.role,
+    });
     const response = apiSuccess({
       switched: true,
       restored: true,
@@ -273,7 +281,8 @@ export async function switchWorkspaceForSession(session, body, request = null) {
 
     const reason = body?.reason ? String(body.reason).trim().slice(0, 200) : null;
     const startedAt = new Date().toISOString();
-    const nowSec = Math.floor(Date.now() / 1000);
+    const nowMs = Date.now();
+    const nowSec = Math.floor(nowMs / 1000);
 
     await recordPlatformAudit({
       actorUserId: profile.id,
@@ -296,12 +305,20 @@ export async function switchWorkspaceForSession(session, body, request = null) {
       impersonationReason: reason,
       impersonationStartedAt: startedAt,
       role: impContext.user.role,
-      permissions: [],
+      permissions: impContext.user.permissions,
       iat: nowSec,
+      iatMs: nowMs,
       exp: nowSec + 3600,
     };
 
     const token = signSessionToken(payload);
+    await registerActiveSession({
+      jti: payload.jti,
+      userId: profile.id,
+      businessId: impContext.business.id,
+      businessName: impContext.business.name,
+      roleCode: impContext.user.role,
+    });
     const response = apiSuccess({
       switched: true,
       impersonating: true,
@@ -338,6 +355,13 @@ export async function switchWorkspaceForSession(session, body, request = null) {
 
   const payload = buildSessionPayload(authContext, null);
   const token = signSessionToken(payload);
+  await registerActiveSession({
+    jti: payload.jti,
+    userId: profile.id,
+    businessId: authContext.business?.id || null,
+    businessName: authContext.business?.name || null,
+    roleCode: authContext.user.role,
+  });
   const redirectTo = getDefaultRouteForRole(authContext.user.role);
   const response = apiSuccess({
     switched: true,

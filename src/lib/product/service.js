@@ -503,13 +503,15 @@ function validateNormalizedProductFields(candidate) {
     if (imageUrl.length > 500) {
       return { valid: false, message: "Image URL cannot exceed 500 characters." };
     }
-    try {
-      const parsed = new URL(imageUrl);
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-        return { valid: false, message: "Image URL must use http or https." };
+    if (!imageUrl.startsWith("/") || imageUrl.startsWith("//")) {
+      try {
+        const parsed = new URL(imageUrl);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          return { valid: false, message: "Image URL must use http, https, or a relative path." };
+        }
+      } catch {
+        return { valid: false, message: "Enter a valid image URL." };
       }
-    } catch {
-      return { valid: false, message: "Enter a valid image URL." };
     }
   }
 

@@ -500,7 +500,6 @@ export async function listPaymentTransactions({
 
 function getDetectedGatewayCatalog() {
   const safeCfg = getSafePaymentConfigSummary();
-  const stripeConfigured = Boolean(process.env.STRIPE_SECRET_KEY);
 
   return [
     {
@@ -522,15 +521,6 @@ function getDetectedGatewayCatalog() {
       supportsRefunds: safeCfg.razorpayLive.readyForLive,
       description:
         "Production Razorpay gateway for SaaS subscription billing. Blocked unless NODE_ENV=production, ALLOW_RAZORPAY_LIVE=true, and live keys + webhook secret are set.",
-    },
-    {
-      id: "STRIPE",
-      name: "Stripe",
-      mode: process.env.STRIPE_SECRET_KEY?.startsWith("sk_live_") ? "LIVE" : "TEST",
-      envConfigured: stripeConfigured,
-      requiredEnvKeys: ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"],
-      supportsRefunds: stripeConfigured,
-      description: "International card billing and recurring subscriptions via server-side env keys.",
     },
     {
       id: "MOCK_SANDBOX",

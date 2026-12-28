@@ -12,6 +12,8 @@ import {
 } from "@/lib/auth/rbac";
 import { isValidUuid } from "@/lib/branch/service";
 import { getAdminAuth } from "@/lib/firebase/admin";
+import { sendFirebasePasswordReset } from "@/lib/firebase/authRest";
+import { invalidateAuthContextCache, revokeAllUserSessions } from "@/lib/auth/store";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { calculateBillingSummary } from "@/lib/admin/billing";
 import { sanitizeCustomerPhone } from "@/lib/shop/customer-identity";
@@ -2257,6 +2259,14 @@ export async function updatePlatformUser(session, userId, body) {
     { id: userId, fullName, phone: phone || null, isActive, updatedAt: new Date().toISOString() }
   );
 
+  invalidateAuthContextCache(existing.authUid);
+  if (!isActive) {
+    await revokeAllUserSessions(userId, {
+      authUid: existing.authUid,
+      revokedByUserId: session.user.id,
+    });
+  }
+
   const action =
     isActive !== existing.isActive
       ? isActive
@@ -2292,25 +2302,37 @@ export async function performUserSecurityAction(session, userId, action) {
     if (!user.email) {
       return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "User has no email address for password reset." };
     }
-    const resetLink = await adminAuth.generatePasswordResetLink(user.email);
+    const dispatchRes = await sendFirebasePasswordReset(user.email).catch(() => null);
+    if (!dispatchRes?.ok) {
+      return {
+        ok: false,
+        status: 502,
+        code: "PASSWORD_RESET_DISPATCH_FAILED",
+        message: "Unable to dispatch password reset email right now.",
+      };
+    }
     await recordPlatformAudit({
       actorUserId: session.user.id,
       action: "PASSWORD_RESET_INITIATED",
       targetType: "USER",
       targetId: userId,
-      summary: `Initiated Firebase password reset for ${user.email}`,
+      summary: `Dispatched Firebase password reset email for ${user.email}`,
     });
-    return { ok: true, resetLinkGenerated: true, resetLink };
+    return { ok: true, resetEmailSent: true };
   }
 
   if (action === "FORCE_LOGOUT") {
     await adminAuth.revokeRefreshTokens(user.authUid);
+    await revokeAllUserSessions(user.id, {
+      authUid: user.authUid,
+      revokedByUserId: session.user.id,
+    });
     await recordPlatformAudit({
       actorUserId: session.user.id,
       action: "USER_FORCE_LOGOUT",
       targetType: "USER",
       targetId: userId,
-      summary: `Revoked Firebase refresh tokens (force logout) for ${user.email || user.fullName}`,
+      summary: `Revoked Firebase refresh tokens and active sessions (force logout) for ${user.email || user.fullName}`,
     });
     return { ok: true, revoked: true };
   }

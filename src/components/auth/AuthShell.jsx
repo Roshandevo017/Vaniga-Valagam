@@ -36,7 +36,7 @@ const HIGHLIGHTS = [
   },
 ];
 
-export function AuthShell({ title, subtitle, children, wide = false, error, badge, footer, snowfall = false }) {
+export function AuthShell({ title, subtitle, children, wide = false, error, badge, footer, snowfall = true }) {
   const { t } = useTranslation();
 
   return (
