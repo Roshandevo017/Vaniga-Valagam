@@ -20,10 +20,13 @@ export function WorkspaceSwitcherMenu({
   switching,
   error,
   isSuperAdmin,
+  canCreateBusiness = false,
   activeWorkspace,
   businesses,
+  pendingApplications = [],
   onSelectSuperAdmin,
   onSelectBusiness,
+  onAddBusiness,
   onClose,
 }) {
   const [query, setQuery] = useState("");
@@ -33,7 +36,9 @@ export function WorkspaceSwitcherMenu({
   const q = query.trim().toLowerCase();
   const filtered = q
     ? businesses.filter((b) =>
-        [b.name, b.slug].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+        [b.name, b.slug, b.businessType]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q))
       )
     : businesses;
 
@@ -137,7 +142,14 @@ export function WorkspaceSwitcherMenu({
                       {getInitials(biz.name)}
                     </span>
                   )}
-                  <span className="[overflow-wrap:anywhere]">{biz.name}</span>
+                  <span className="min-w-0">
+                    <span className="block [overflow-wrap:anywhere]">{biz.name}</span>
+                    {biz.businessType ? (
+                      <span className="block truncate text-[11px] font-normal text-ink-muted">
+                        {biz.businessType}
+                      </span>
+                    ) : null}
+                  </span>
                 </span>
                 {isActive ? (
                   <svg
@@ -155,6 +167,73 @@ export function WorkspaceSwitcherMenu({
           })
         )}
       </div>
+
+      {pendingApplications.length > 0 ? (
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+            Applications
+          </p>
+          <div className="space-y-1.5">
+            {pendingApplications.map((app) => {
+              const isRejected = app.status === "REJECTED";
+              return (
+                <div
+                  key={app.id}
+                  aria-disabled="true"
+                  className="rounded-control border border-border bg-surface-subtle px-3 py-2 text-left text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-ink">
+                      {app.name}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        isRejected
+                          ? "bg-danger/10 text-danger"
+                          : "bg-warning-50 text-warning"
+                      }`}
+                    >
+                      {isRejected ? "Rejected" : "Pending Approval"}
+                    </span>
+                  </div>
+                  {app.businessType ? (
+                    <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+                      {app.businessType}
+                    </p>
+                  ) : null}
+                  {isRejected && app.statusReason ? (
+                    <p className="mt-1 text-[11px] text-danger">
+                      Reason: {app.statusReason}
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      {canCreateBusiness && onAddBusiness ? (
+        <div className="mt-3 border-t border-border pt-3">
+          <button
+            type="button"
+            disabled={switching}
+            onClick={onAddBusiness}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-control border border-dashed border-primary/50 bg-brand-50 px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-brand-100 disabled:opacity-60"
+          >
+            <svg
+              className="h-4 w-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14M5 12h14" />
+            </svg>
+            <span>Add New Business</span>
+          </button>
+        </div>
+      ) : null}
     </ModalDialog>
   );
 }

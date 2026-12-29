@@ -122,15 +122,22 @@ const Q_POS_BOOTSTRAP = `
     products(where: { businessId: { eq: $businessId } }) {
       id
       branchId
+      categoryId
+      category {
+        id
+        name
+      }
       name
       sku
       barcode
       unit
+      productType
       sellingPrice
       taxRate
       taxInclusive
       hsnCode
       taxClassification
+      imageUrl
       isActive
     }
     inventoryItems(where: { businessId: { eq: $businessId } }) {

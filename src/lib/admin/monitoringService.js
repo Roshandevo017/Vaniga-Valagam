@@ -372,33 +372,143 @@ export async function revokeLoginSession(session, recordId) {
 // 5. Audit Logs (Tamper-evident SHA-256 digest per entry)
 // ---------------------------------------------------------------------------
 
+const SENSITIVE_META_KEY_RE = /(password|secret|token|apikey|api_key|authorization|cookie|credential)/i;
+
+export function sanitizeAuditMetadata(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  if (Array.isArray(raw)) {
+    return raw.map((item) =>
+      item && typeof item === "object" ? sanitizeAuditMetadata(item) : item
+    );
+  }
+  const clean = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (SENSITIVE_META_KEY_RE.test(k)) {
+      clean[k] = "[REDACTED]";
+    } else if (v && typeof v === "object") {
+      clean[k] = sanitizeAuditMetadata(v);
+    } else {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+export function parseSafeAuditMetadata(metadataJson) {
+  if (!metadataJson || typeof metadataJson !== "string") return null;
+  try {
+    const parsed = JSON.parse(metadataJson);
+    return sanitizeAuditMetadata(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function computeAuditIntegrityHash(row) {
+  const hashPayload = `${row.id}|${row.action}|${row.targetType}|${row.targetId || ""}|${row.actorUserId || ""}|${row.createdAt}|${row.summary}`;
+  return crypto.createHash("sha256").update(hashPayload).digest("hex").slice(0, 16);
+}
+
+function escapeAuditCsvCell(value) {
+  let str = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export function formatAuditLogsCsv(logs = []) {
+  const headers = [
+    "Timestamp",
+    "Action",
+    "Target Type",
+    "Business Name",
+    "Business ID",
+    "Actor Email",
+    "Result",
+    "Previous Status",
+    "New Status",
+    "Reason",
+    "Summary",
+    "Channel",
+    "Attempt Count",
+    "Integrity Hash",
+  ];
+  const rows = logs.map((l) => [
+    l.createdAt || "",
+    l.action || "",
+    l.targetType || "",
+    l.businessName || "",
+    l.businessId || "",
+    l.actor?.email || "System",
+    l.result || "",
+    l.details?.previousStatus || "",
+    l.details?.newStatus || "",
+    l.reason || "",
+    l.summary || "",
+    l.details?.channel || "",
+    l.details?.attemptCount ?? "",
+    l.integrityHash || "",
+  ]);
+  return [
+    headers.map(escapeAuditCsvCell).join(","),
+    ...rows.map((r) => r.map(escapeAuditCsvCell).join(",")),
+  ].join("\n");
+}
+
+const AUDIT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function listEnhancedAuditLogs({
   search = "",
+  businessId = "",
+  targetId = "",
+  businessName = "",
+  actorUserId = "",
   action = "ALL",
   targetType = "ALL",
+  result = "ALL",
   fromDate = "",
   toDate = "",
   page = 1,
   pageSize = 25,
+  exportAll = false,
 } = {}) {
-  const fromIso = fromDate ? `${fromDate}T00:00:00.000Z` : null;
-  const toIso = toDate ? `${toDate}T23:59:59.999Z` : null;
-  const fromMs = fromIso ? new Date(fromIso).getTime() : null;
-  const toMs = toIso ? new Date(toIso).getTime() : null;
+  const effectiveTargetId = String(targetId || businessId || "").trim();
+  const cleanTargetId = AUDIT_UUID_RE.test(effectiveTargetId) ? effectiveTargetId : null;
+  const cleanActorId = AUDIT_UUID_RE.test(String(actorUserId || "").trim())
+    ? String(actorUserId).trim()
+    : null;
+  const fromIso = fromDate && /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate && /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? `${toDate}T23:59:59.999Z` : null;
 
   const varDefs = [];
   const whereParts = [];
   const vars = {};
 
-  if (action !== "ALL") {
+  if (action && action !== "ALL") {
     varDefs.push("$action: String!");
     whereParts.push("action: { eq: $action }");
     vars.action = action;
   }
-  if (targetType !== "ALL") {
+  if (targetType && targetType !== "ALL") {
     varDefs.push("$targetType: String!");
     whereParts.push("targetType: { eq: $targetType }");
     vars.targetType = targetType;
+  }
+  if (cleanTargetId) {
+    varDefs.push("$targetId: UUID!");
+    whereParts.push("targetId: { eq: $targetId }");
+    vars.targetId = cleanTargetId;
+  }
+  if (cleanActorId) {
+    varDefs.push("$actorUserId: UUID!");
+    whereParts.push("actorUserId: { eq: $actorUserId }");
+    vars.actorUserId = cleanActorId;
+  }
+  if (result && result !== "ALL") {
+    varDefs.push("$result: String!");
+    whereParts.push("result: { eq: $result }");
+    vars.result = String(result).trim().toUpperCase();
   }
   const createdParts = [];
   if (fromIso) {
@@ -415,20 +525,31 @@ export async function listEnhancedAuditLogs({
     whereParts.push(`createdAt: { ${createdParts.join(", ")} }`);
   }
 
-  const sig = varDefs.length > 0 ? `(${varDefs.join(", ")})` : "";
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
+  const hasInMemoryTextFilter = Boolean(search.trim() || businessName.trim());
+
+  // Use true DB-level limit/offset when no substring text filter is active.
+  const queryLimit = exportAll ? 2000 : hasInMemoryTextFilter ? 1000 : safeSize + 1;
+  const queryOffset = exportAll || hasInMemoryTextFilter ? 0 : (safePage - 1) * safeSize;
+
+  varDefs.push("$limit: Int!");
+  varDefs.push("$offset: Int!");
+  vars.limit = queryLimit;
+  vars.offset = queryOffset;
+
+  const sig = `(${varDefs.join(", ")})`;
   const whereClause = whereParts.length > 0 ? `where: { ${whereParts.join(", ")} }, ` : "";
-  const facetsAlias =
-    whereParts.length > 0
-      ? `auditFacets: platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 500) { action targetType }`
-      : "";
 
   const data = await executeAdminGraphql(
     `query GetAllAuditLogs${sig} {
-      platformAuditLogs(${whereClause}orderBy: [{ createdAt: DESC }], limit: 500) {
+      platformAuditLogs(${whereClause}orderBy: [{ createdAt: DESC }], limit: $limit, offset: $offset) {
         id actorUserId action targetType targetId businessName reason result summary metadataJson createdAt
         actor { id fullName email }
       }
-      ${facetsAlias}
+      auditFacets: platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 500) {
+        action targetType result
+      }
     }`,
     vars
   );
@@ -437,37 +558,117 @@ export async function listEnhancedAuditLogs({
   const facetSource = data?.auditFacets || raw;
   const actions = Array.from(new Set(facetSource.map((r) => r.action).filter(Boolean))).sort();
   const targetTypes = Array.from(new Set(facetSource.map((r) => r.targetType).filter(Boolean))).sort();
+  const results = Array.from(new Set(facetSource.map((r) => r.result).filter(Boolean))).sort();
 
-  let rows = raw.map((r) => {
-    const hashPayload = `${r.id}|${r.action}|${r.targetType}|${r.targetId || ""}|${r.actorUserId || ""}|${r.createdAt}|${r.summary}`;
-    const integrityHash = crypto.createHash("sha256").update(hashPayload).digest("hex").slice(0, 16);
-    return { ...r, integrityHash };
-  });
+  const enrichRow = (r) => {
+    const metadata = parseSafeAuditMetadata(r.metadataJson);
+    const integrityHash = computeAuditIntegrityHash(r);
+    const isBusinessTarget = [
+      "BUSINESS",
+      "BUSINESS_VERIFICATION",
+      "GOVERNANCE_NOTIFICATION",
+      "GOVERNANCE_NOTIFICATION_RETRY",
+    ].includes(r.targetType);
+    const resolvedBusinessId =
+      metadata?.businessId || (isBusinessTarget && r.targetId ? r.targetId : null);
+    const resolvedOwnerId = metadata?.ownerId || null;
 
-  if (action !== "ALL") rows = rows.filter((r) => r.action === action);
-  if (targetType !== "ALL") rows = rows.filter((r) => r.targetType === targetType);
-  if (fromMs !== null) rows = rows.filter((r) => r.createdAt && new Date(r.createdAt).getTime() >= fromMs);
-  if (toMs !== null) rows = rows.filter((r) => r.createdAt && new Date(r.createdAt).getTime() <= toMs);
+    return {
+      ...r,
+      metadata,
+      integrityHash,
+      businessId: resolvedBusinessId,
+      ownerId: resolvedOwnerId,
+      details: {
+        previousStatus: metadata?.previousStatus || null,
+        newStatus: metadata?.newStatus || null,
+        changedFields: Array.isArray(metadata?.changedFields) ? metadata.changedFields : [],
+        notes: metadata?.notes || null,
+        channel: metadata?.channel || null,
+        deliveryStatus: metadata?.deliveryStatus || null,
+        attemptCount: metadata?.attemptCount ?? null,
+        failureReason: metadata?.failureReason || null,
+        parentDeliveryId: metadata?.parentDeliveryId || null,
+        outcome: metadata?.outcome || null,
+      },
+      links: {
+        businessUrl: resolvedBusinessId ? `/admin/businesses/${resolvedBusinessId}` : null,
+        ownerUrl: resolvedOwnerId ? `/admin/users/${resolvedOwnerId}` : null,
+        verificationsUrl:
+          isBusinessTarget && String(r.action || "").startsWith("BUSINESS_")
+            ? "/admin/verifications"
+            : null,
+      },
+    };
+  };
+
+  let rows = raw.map(enrichRow);
+
+  if (businessName.trim()) {
+    const bn = businessName.trim().toLowerCase();
+    rows = rows.filter((r) => r.businessName && r.businessName.toLowerCase().includes(bn));
+  }
   if (search.trim()) {
     const q = search.trim().toLowerCase();
     rows = rows.filter((r) =>
-      [r.action, r.summary, r.businessName, r.reason, r.actor?.fullName, r.actor?.email, r.integrityHash]
+      [
+        r.action,
+        r.summary,
+        r.businessName,
+        r.businessId,
+        r.ownerId,
+        r.reason,
+        r.result,
+        r.actor?.fullName,
+        r.actor?.email,
+        r.integrityHash,
+        r.details?.channel,
+        r.details?.failureReason,
+      ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
   }
 
-  const safePage = Math.max(1, Number(page) || 1);
-  const safeSize = Math.min(100, Math.max(1, Number(pageSize) || 25));
-  const start = (safePage - 1) * safeSize;
+  if (exportAll) {
+    return {
+      logs: rows,
+      total: rows.length,
+      hasMore: false,
+      page: 1,
+      pageSize: rows.length,
+      actions,
+      targetTypes,
+      results,
+    };
+  }
 
+  if (hasInMemoryTextFilter) {
+    const start = (safePage - 1) * safeSize;
+    const paged = rows.slice(start, start + safeSize);
+    return {
+      logs: paged,
+      total: rows.length,
+      hasMore: start + safeSize < rows.length,
+      page: safePage,
+      pageSize: safeSize,
+      actions,
+      targetTypes,
+      results,
+    };
+  }
+
+  const hasMore = rows.length > safeSize;
+  const paged = hasMore ? rows.slice(0, safeSize) : rows;
   return {
-    logs: rows.slice(start, start + safeSize),
-    total: rows.length,
+    logs: paged,
+    total: hasMore ? queryOffset + paged.length + 1 : queryOffset + paged.length,
+    hasMore,
     page: safePage,
     pageSize: safeSize,
     actions,
     targetTypes,
+    results,
   };
 }
 

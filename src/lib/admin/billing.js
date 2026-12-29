@@ -68,9 +68,18 @@ function isValidUuid(v) {
 
 /**
  * Deduplicates payment records and computes verified revenue & status totals.
- * Shared by both /admin Platform Overview and /admin/billing so totals always match.
+ * Shared by /admin Platform Overview, /admin/revenue, and /admin/billing so totals always match.
+ *
+ * Rules:
+ * - Never count free trials or ₹0 FREE_PLAN payments as paid revenue.
+ * - Never count pending or failed transactions as collected revenue.
+ * - Never count simulated/sandbox providers (MOCK_SANDBOX, RAZORPAY_TEST) as real collected revenue.
+ * - Never count duplicate payment IDs or duplicate verified providerPaymentIds.
  */
-export function calculateBillingSummary(payments = [], { fromDate = "", toDate = "" } = {}) {
+export function calculateBillingSummary(
+  payments = [],
+  { fromDate = "", toDate = "", invoices = [], refunds = [] } = {}
+) {
   const seenIds = new Set();
   const seenVerifiedProviderIds = new Set();
   const deduped = [];
@@ -97,38 +106,65 @@ export function calculateBillingSummary(payments = [], { fromDate = "", toDate =
     deduped.push(p);
   }
 
-  let totalVerifiedRevenue = 0;
+  const invoiceByPaymentId = new Map();
+  for (const inv of invoices || []) {
+    if (inv?.paymentId && !invoiceByPaymentId.has(inv.paymentId)) {
+      invoiceByPaymentId.set(inv.paymentId, inv);
+    }
+  }
+
+  let totalVerifiedPaise = 0n;
+  let revenueExclGstPaise = 0n;
+  let gstCollectedPaise = 0n;
   let verifiedCount = 0;
-  let simulatedAmount = 0;
+  let simulatedPaise = 0n;
   let simulatedCount = 0;
-  let pendingAmount = 0;
+  let simulatedTaxPaise = 0n;
+  let pendingPaise = 0n;
   let pendingCount = 0;
-  let failedAmount = 0;
+  let failedPaise = 0n;
   let failedCount = 0;
   let refundedCount = 0;
   let cancelledCount = 0;
+  let freeVerifiedCount = 0;
   let currency = process.env.PLATFORM_CURRENCY || "INR";
 
   for (const p of deduped) {
     const amount = Number(p.amount || 0);
+    const amtPaise = toPaise(amount);
     const status = String(p.status || "").toUpperCase();
-    const isSimulated = isSimulatedPaymentProvider(p.provider);
+    const providerNorm = String(p.provider || "").trim().toUpperCase();
+    const isSimulated = isSimulatedPaymentProvider(providerNorm);
+    const isFree = providerNorm === "FREE_PLAN" || amount <= 0;
     if (p.currency) currency = String(p.currency).toUpperCase();
 
     if (status === "VERIFIED") {
-      if (isSimulated) {
+      if (isFree) {
+        freeVerifiedCount++;
+      } else if (isSimulated) {
         // Never count simulated/mock transactions as real SaaS revenue
-        simulatedAmount += amount;
+        simulatedPaise += amtPaise;
         simulatedCount++;
+        const simInv = invoiceByPaymentId.get(p.id);
+        if (simInv && simInv.taxAmount != null) {
+          simulatedTaxPaise += toPaise(simInv.taxAmount);
+        }
       } else {
-        totalVerifiedRevenue += amount;
+        totalVerifiedPaise += amtPaise;
         verifiedCount++;
+        const inv = invoiceByPaymentId.get(p.id);
+        if (inv && inv.subtotalAmount != null && inv.taxAmount != null) {
+          revenueExclGstPaise += toPaise(inv.subtotalAmount);
+          gstCollectedPaise += toPaise(inv.taxAmount);
+        } else {
+          revenueExclGstPaise += amtPaise;
+        }
       }
     } else if (status === "PENDING") {
-      pendingAmount += amount;
+      pendingPaise += amtPaise;
       pendingCount++;
     } else if (status === "FAILED") {
-      failedAmount += amount;
+      failedPaise += amtPaise;
       failedCount++;
     } else if (status === "REFUNDED") {
       refundedCount++;
@@ -137,21 +173,102 @@ export function calculateBillingSummary(payments = [], { fromDate = "", toDate =
     }
   }
 
+  let refundedPaise = 0n;
+  let processedRefundsCount = 0;
+  for (const r of refunds || []) {
+    if (String(r?.status || "").toUpperCase() !== "PROCESSED") continue;
+    if (isSimulatedPaymentProvider(r?.gatewayProvider)) continue;
+    const dt = r.processedAt || r.createdAt;
+    if (fromMs !== null && dt && new Date(dt).getTime() < fromMs) continue;
+    if (toMs !== null && dt && new Date(dt).getTime() > toMs) continue;
+    refundedPaise += toPaise(r.refundAmount || 0);
+    processedRefundsCount++;
+  }
+
+  const netCollectedPaise = totalVerifiedPaise > refundedPaise ? totalVerifiedPaise - refundedPaise : 0n;
+
   return {
-    totalVerifiedRevenue: Number(totalVerifiedRevenue.toFixed(2)),
+    totalVerifiedRevenue: fromPaise(totalVerifiedPaise),
+    totalCollectedRevenue: fromPaise(netCollectedPaise),
+    revenueExcludingGst: fromPaise(revenueExclGstPaise),
+    gstCollected: fromPaise(gstCollectedPaise),
     verifiedCount,
-    simulatedAmount: Number(simulatedAmount.toFixed(2)),
+    freeVerifiedCount,
+    simulatedAmount: fromPaise(simulatedPaise),
+    simulatedTaxAmount: fromPaise(simulatedTaxPaise),
     simulatedCount,
-    pendingAmount: Number(pendingAmount.toFixed(2)),
+    pendingAmount: fromPaise(pendingPaise),
     pendingCount,
-    failedAmount: Number(failedAmount.toFixed(2)),
+    failedAmount: fromPaise(failedPaise),
     failedCount,
-    refundedCount,
+    refundedTotal: fromPaise(refundedPaise),
+    refundedCount: Math.max(refundedCount, processedRefundsCount),
     cancelledCount,
     totalTransactions: deduped.length,
     currency,
     deduplicatedPayments: deduped,
   };
+}
+
+/**
+ * Calculates MRR and ARR run-rate estimates from active PAID subscriptions.
+ * Clearly distinct from actual collected cash revenue.
+ * - Monthly paid subscription contributes its monthly price.
+ * - Yearly/Annual paid subscription contributes annualPrice / 12.
+ * - Trial subscriptions and ₹0 free plans contribute ₹0 to MRR/ARR.
+ */
+export function calculateRecurringRevenueMetrics(
+  activePaidSubscriptions = [],
+  plans = [],
+  verifiedPayments = []
+) {
+  const planByCode = new Map(
+    (plans || []).map((p) => [String(p.code || "").trim().toUpperCase(), p])
+  );
+  const realPaidBySubId = new Map();
+  for (const p of verifiedPayments || []) {
+    if (
+      String(p?.status || "").toUpperCase() === "VERIFIED" &&
+      !isSimulatedPaymentProvider(p?.provider) &&
+      Number(p?.amount || 0) > 0 &&
+      p?.subscriptionId
+    ) {
+      if (!realPaidBySubId.has(p.subscriptionId)) {
+        realPaidBySubId.set(p.subscriptionId, p);
+      }
+    }
+  }
+
+  let mrrPaise = 0n;
+  for (const sub of activePaidSubscriptions || []) {
+    if (!sub || String(sub.status || "").toUpperCase() !== "ACTIVE") continue;
+    const cycle = String(sub.billingCycle || "MONTHLY").trim().toUpperCase();
+    const isYearly = cycle === "ANNUAL" || cycle === "YEARLY";
+    const purchased = realPaidBySubId.get(sub.id);
+    const plan = planByCode.get(String(sub.planCode || "").trim().toUpperCase());
+
+    let monthlyEquivalent = 0;
+    if (purchased) {
+      const amt = Number(purchased.amount || 0);
+      monthlyEquivalent = isYearly ? amt / 12 : amt;
+    } else if (plan) {
+      const monthlyP = Number(plan.price ?? plan.monthlyPrice ?? 0);
+      const annualP = Number(plan.annualPrice ?? 0);
+      if (isYearly) {
+        monthlyEquivalent = annualP > 0 ? annualP / 12 : monthlyP;
+      } else {
+        monthlyEquivalent = monthlyP;
+      }
+    }
+
+    if (monthlyEquivalent > 0) {
+      mrrPaise += toPaise(monthlyEquivalent);
+    }
+  }
+
+  const mrr = fromPaise(mrrPaise);
+  const arr = fromPaise(mrrPaise * 12n);
+  return { mrr, arr };
 }
 
 /**

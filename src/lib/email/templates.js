@@ -6,6 +6,7 @@
 export const EMAIL_TEMPLATE_NAMES = [
   "registration",
   "email_verification",
+  "password_reset_success",
   "trial_reminder",
   "paid_renewal_reminder",
   "subscription_expired",
@@ -13,6 +14,13 @@ export const EMAIL_TEMPLATE_NAMES = [
   "payment_confirmation",
   "subscription_activated",
   "payment_failure",
+  "business_created",
+  "business_approved",
+  "business_rejected",
+  "business_suspended",
+  "business_blocked",
+  "business_reactivated",
+  "business_marked_pending",
 ];
 
 function escapeHtml(value) {
@@ -89,6 +97,38 @@ export function renderEmailTemplate(templateName, vars = {}) {
   const subscriptionUrl = `${appUrl}/dashboard/subscription`;
 
   switch (templateName) {
+    case "password_reset_success": {
+      const resetAt = vars.resetAt || new Date().toISOString();
+      const subject = "Security Alert — Your Vaniga Valagam Password Was Changed";
+      const text = [
+        `Hello ${ownerName},`,
+        "",
+        "Your Vaniga Valagam account password was successfully reset.",
+        `Time (UTC): ${resetAt}`,
+        "",
+        "For your security, all active sessions across your businesses were signed out.",
+        "All your business ownership records and data remain safely intact.",
+        "",
+        "If you did not make this change, contact support immediately:",
+        `${supportEmail} | ${appUrl}/contact?topic=account-recovery`,
+      ].join("\n");
+      const html = wrapHtml({
+        heading: "Password Changed",
+        badge: "Security Notice",
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hello <strong>${escapeHtml(ownerName)}</strong>,</p>
+          <p style="margin:0 0 12px;">Your Vaniga Valagam account password was successfully reset at <strong>${escapeHtml(resetAt)}</strong>.</p>
+          <p style="margin:0 0 12px;">For your security, all active sessions across your businesses have been signed out. None of your business ownership records or data were modified.</p>
+          <p style="margin:0;">If you did not make this change, contact our support team immediately.</p>
+        `,
+        ctaLabel: "Sign In",
+        ctaUrl: `${appUrl}/login`,
+        supportEmail,
+        supportUrl: `${appUrl}/contact?topic=account-recovery`,
+      });
+      return { subject, text, html, category: "security" };
+    }
+
     case "registration": {
       const trialEndsAt = vars.trialEndsAt || "14 days from signup";
       const subject = `Welcome to Vaniga Valagam — ${businessName} Workspace Ready`;
@@ -337,6 +377,100 @@ export function renderEmailTemplate(templateName, vars = {}) {
         supportUrl,
       });
       return { subject, text, html, category: "payment_failure" };
+    }
+
+    case "business_created":
+    case "business_approved":
+    case "business_rejected":
+    case "business_suspended":
+    case "business_blocked":
+    case "business_reactivated":
+    case "business_marked_pending": {
+      const META = {
+        business_created: {
+          heading: "Business Application Submitted",
+          badge: "Submitted",
+          statusLabel: "Submitted",
+          ctaLabel: "Open Dashboard",
+          ctaPath: "/dashboard",
+        },
+        business_approved: {
+          heading: "Business Application Approved",
+          badge: "Approved",
+          statusLabel: "Approved",
+          ctaLabel: "Open Business Dashboard",
+          ctaPath: "/dashboard",
+        },
+        business_rejected: {
+          heading: "Business Application Rejected",
+          badge: "Rejected",
+          statusLabel: "Rejected",
+          ctaLabel: "Contact Support",
+          ctaPath: "/contact?topic=application-status",
+        },
+        business_suspended: {
+          heading: "Business Suspended",
+          badge: "Suspended",
+          statusLabel: "Suspended",
+          ctaLabel: "Contact Support",
+          ctaPath: "/contact?topic=application-status",
+        },
+        business_blocked: {
+          heading: "Business Blocked",
+          badge: "Blocked",
+          statusLabel: "Blocked",
+          ctaLabel: "Contact Support",
+          ctaPath: "/contact?topic=application-status",
+        },
+        business_reactivated: {
+          heading: "Business Reactivated",
+          badge: "Reactivated",
+          statusLabel: "Reactivated",
+          ctaLabel: "Open Business Dashboard",
+          ctaPath: "/dashboard",
+        },
+        business_marked_pending: {
+          heading: "Business Moved to Pending Review",
+          badge: "Pending Review",
+          statusLabel: "Pending Review",
+          ctaLabel: "Open Dashboard",
+          ctaPath: "/dashboard",
+        },
+      };
+      const meta = META[templateName];
+      const reason = vars.reason ? String(vars.reason).trim() : "";
+      const eventTime = vars.eventTime || new Date().toISOString();
+      const actionUrl = vars.actionUrl
+        ? (String(vars.actionUrl).startsWith("http") ? String(vars.actionUrl) : `${appUrl}${vars.actionUrl}`)
+        : `${appUrl}${meta.ctaPath}`;
+      const subject = `${meta.heading} — ${businessName}`;
+      const text = [
+        `Hello ${ownerName},`,
+        "",
+        `Update for "${businessName}": status is now ${meta.statusLabel}.`,
+        reason ? `Reason: ${reason}` : null,
+        `Time (UTC): ${eventTime}`,
+        "",
+        `${meta.ctaLabel}: ${actionUrl}`,
+        `Support: ${supportEmail}`,
+      ]
+        .filter((line) => line !== null)
+        .join("\n");
+      const html = wrapHtml({
+        heading: meta.heading,
+        badge: meta.badge,
+        bodyHtml: `
+          <p style="margin:0 0 12px;">Hello <strong>${escapeHtml(ownerName)}</strong>,</p>
+          <p style="margin:0 0 12px;">Your business <strong>${escapeHtml(businessName)}</strong> status has been updated to <strong>${escapeHtml(meta.statusLabel)}</strong>.</p>
+          ${reason ? `<p style="margin:0 0 12px;"><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ""}
+          <p style="margin:0;font-size:12px;color:#6b7280;">Timestamp (UTC): ${escapeHtml(eventTime)}</p>
+        `,
+        ctaLabel: meta.ctaLabel,
+        ctaUrl: actionUrl,
+        supportEmail,
+        supportUrl,
+      });
+      return { subject, text, html, category: templateName };
     }
 
     default:

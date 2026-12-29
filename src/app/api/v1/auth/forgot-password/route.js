@@ -1,12 +1,6 @@
-import {
-  isValidEmail,
-  isValidPhone,
-  normalizeEmail,
-  normalizePhone,
-} from "@/lib/auth/config";
+import { isValidEmail, normalizeEmail } from "@/lib/auth/config";
 import { apiError, apiSuccess } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
-import { findUserProfileByPhone } from "@/lib/auth/store";
 import { sendFirebasePasswordReset } from "@/lib/firebase/authRest";
 
 export async function POST(request) {
@@ -21,32 +15,29 @@ export async function POST(request) {
     return apiError("INVALID_JSON", "Request body must be valid JSON.", 400);
   }
 
-  const rawIdentifier = String(body?.identifier || body?.email || "").trim();
-  const isEmail = isValidEmail(normalizeEmail(rawIdentifier));
-  const isPhone = isValidPhone(normalizePhone(rawIdentifier));
+  const rawEmail = String(body?.email || body?.identifier || "").trim();
+  const targetEmail = normalizeEmail(rawEmail);
 
-  if (!rawIdentifier || (!isEmail && !isPhone)) {
+  if (!rawEmail || !isValidEmail(targetEmail)) {
     return apiError(
       "VALIDATION_ERROR",
-      "Please enter a valid registered email address or phone number.",
+      "Please enter a valid registered email address. Phone OTP password reset is not enabled.",
       422
     );
   }
 
-  let targetEmail = isEmail ? normalizeEmail(rawIdentifier) : null;
-  if (!targetEmail && isPhone) {
-    const profile = await findUserProfileByPhone(rawIdentifier);
-    targetEmail = profile?.email ? normalizeEmail(profile.email) : null;
-  }
+  const acctRl = checkRateLimit(`auth:forgot:acct:${targetEmail}`, {
+    maxRequests: 5,
+    windowMs: 15 * 60_000,
+  });
+  if (!acctRl.allowed) return rateLimitExceededResponse(acctRl.retryAfterSeconds);
 
-  if (targetEmail) {
-    // Delegate password reset email/OOB generation to Firebase Authentication.
-    await sendFirebasePasswordReset(targetEmail).catch(() => null);
-  }
+  // Delegate password reset email/OOB generation to Firebase Authentication.
+  await sendFirebasePasswordReset(targetEmail).catch(() => null);
 
   // Always return a generic non-enumerating response.
   return apiSuccess({
     message:
-      "If an active account matches that email or phone number, password reset instructions have been sent.",
+      "If an active account matches that email address, password reset instructions have been sent.",
   });
 }

@@ -8,12 +8,13 @@ import { Badge } from "@/components/ui/Badge";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { TableSkeleton } from "@/components/ui/LoadingState";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
-import { LayoutGrid, List, Package } from "lucide-react";
+import { LayoutGrid, List, Package, QrCode } from "lucide-react";
 import {
   emptyProductForm,
   ProductFormFields,
   productToForm,
 } from "./ProductFormFields";
+import { ProductQrTab } from "./ProductQrTab";
 
 export function ProductManagementClient() {
   const { formatDecimal, t: ui } = useTranslation();
@@ -341,6 +342,18 @@ export function ProductManagementClient() {
           >
             {ui("operations.categories")} ({categories.length})
           </button>
+          <button aria-pressed={activeTab === "qr"}
+            type="button"
+            onClick={() => setActiveTab("qr")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              activeTab === "qr"
+                ? "bg-brand-600 text-white"
+                : "text-ink-muted hover:text-ink"
+            }`}
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            QR Codes
+          </button>
         </div>
 
         {permissions.canWrite ? (
@@ -368,7 +381,9 @@ export function ProductManagementClient() {
         ) : null}
       </div>
 
-      {activeTab === "products" ? (
+      {activeTab === "qr" ? (
+        <ProductQrTab />
+      ) : activeTab === "products" ? (
         <>
           {/* Search & Filters */}
           <div className="vv-filters rounded-card border border-border bg-surface p-4 shadow-card">

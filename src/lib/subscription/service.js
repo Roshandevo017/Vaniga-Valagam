@@ -16,6 +16,9 @@ import {
   completeWebhookEvent,
   failWebhookEvent,
 } from "@/lib/payments/webhookStore";
+import { getAuthoritativePlans } from "@/lib/subscription/planCatalogStore";
+import { calculatePlanGstBreakdown } from "@/lib/subscription/planCatalog";
+import { getPlatformGstConfig } from "@/lib/admin/billing";
 
 export const SUBSCRIPTION_STATUSES = [
   "TRIAL",
@@ -27,6 +30,14 @@ export const SUBSCRIPTION_STATUSES = [
 
 const Q_GET_BUSINESS_SUBSCRIPTIONS = `
   query GetBusinessSubscriptionOverview($businessId: UUID!) {
+    business(id: $businessId) {
+      id
+      name
+      state
+      city
+      postalCode
+      taxIdentifier
+    }
     businessSubscriptions(where: { businessId: { eq: $businessId } }) {
       id
       businessId
@@ -412,8 +423,9 @@ function mergePlansWithDefaults(rawDbPlans = [], { includeInactive = false } = {
 }
 
 export async function getConfiguredPlansFromDb({ includeInactive = false } = {}) {
-  const data = await executeAdminGraphql(Q_LIST_SUBSCRIPTION_PLANS, {});
-  return mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive });
+  const unified = await getAuthoritativePlans({ includeInactive });
+  if (unified.length > 0) return unified;
+  return getConfiguredPlans();
 }
 
 export function isMockPaymentsEnabled() {
@@ -570,7 +582,13 @@ export async function getActiveSubscriptionForBusiness(businessId) {
 }
 
 export async function getSubscriptionOverviewForBusiness(businessId) {
-  const data = await executeAdminGraphql(Q_GET_BUSINESS_SUBSCRIPTIONS, { businessId });
+  const [data, authPlans, allAuthPlans] = await Promise.all([
+    executeAdminGraphql(Q_GET_BUSINESS_SUBSCRIPTIONS, { businessId }),
+    getAuthoritativePlans({ includeInactive: false }).catch(() => []),
+    getAuthoritativePlans({ includeInactive: true }).catch(() => []),
+  ]);
+  const gstCfg = getPlatformGstConfig();
+  const biz = data?.business || null;
   const nowMs = Date.now();
   const history = [...(data?.businessSubscriptions || [])]
     .map((s) => {
@@ -589,8 +607,12 @@ export async function getSubscriptionOverviewForBusiness(businessId) {
     history[0] ||
     null;
 
-  const plans = mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: false });
-  const allPlans = mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: true });
+  const plans = authPlans.length > 0
+    ? authPlans
+    : mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: false });
+  const allPlans = allAuthPlans.length > 0
+    ? allAuthPlans
+    : mergePlansWithDefaults(data?.subscriptionPlans || [], { includeInactive: true });
 
   const currentPlanDef = currentSubscription
     ? allPlans.find((p) => p.code === String(currentSubscription.planCode).toUpperCase())
@@ -614,6 +636,16 @@ export async function getSubscriptionOverviewForBusiness(businessId) {
     history,
     payments,
     plans,
+    gstInfo: {
+      configured: gstCfg.configured,
+      gstRate: gstCfg.gstRate,
+      supplierState: gstCfg.state,
+      supplierGstin: gstCfg.gstin,
+      sacCode: gstCfg.sacCode,
+      buyerState: biz?.state || null,
+      buyerGstin: biz?.taxIdentifier || null,
+      businessName: biz?.name || null,
+    },
     usage: {
       usedBranches: activeBranches,
       maxBranches: currentSubscription?.maxBranches ?? null,
@@ -706,12 +738,26 @@ export async function changeSubscriptionPlan(session, body) {
     };
   }
 
-  const amount =
+  const rawBillingAmount =
     billingCycle === "ANNUAL"
       ? targetPlan.annualPrice > targetPlan.monthlyPrice * 2
         ? Number(targetPlan.annualPrice)
-        : Number(targetPlan.annualPrice) * 12
+        : Number(targetPlan.annualPrice || 0) > 0
+        ? Number(targetPlan.annualPrice) * 12
+        : Number(targetPlan.monthlyPrice) * 12
       : Number(targetPlan.monthlyPrice);
+  const gstInfo = overview.gstInfo || {};
+  const gstBreakdown = calculatePlanGstBreakdown({
+    price: rawBillingAmount,
+    gstRate: targetPlan.gstRate ?? gstInfo.gstRate ?? 0,
+    gstInclusive: Boolean(targetPlan.gstInclusive),
+    supplierState: gstInfo.supplierState || null,
+    supplierGstin: gstInfo.supplierGstin || null,
+    recipientState: gstInfo.buyerState || null,
+    recipientGstin: gstInfo.buyerGstin || null,
+    currency: targetPlan.currency || "INR",
+  });
+  const amount = gstBreakdown.finalPrice;
   const now = new Date();
   const nowIso = now.toISOString();
   const newSubId = crypto.randomUUID();

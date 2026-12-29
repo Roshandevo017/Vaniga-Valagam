@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { ModalDialog } from "@/components/ui/ModalDialog";
@@ -9,7 +10,7 @@ import { ChartCard, MultiSeriesBarChart } from "@/components/ui/Charts";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { AdminKpiCard, AdminPageFrame, AdminTableShell, exportCsvFile, formatDateTimeShort } from "@/components/admin/AdminSharedUi";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
-import { Activity, DatabaseBackup, Download, Gauge, KeyRound, Lock, RefreshCw, ScrollText, ServerCrash, ShieldAlert } from "lucide-react";
+import { Activity, ChevronDown, ChevronUp, DatabaseBackup, Download, Gauge, KeyRound, Lock, RefreshCw, ScrollText, ServerCrash, ShieldAlert } from "lucide-react";
 
 const STATUS_TONE = { HEALTHY: "success", DEGRADED: "warning", DOWN: "danger", UNCONFIGURED: "neutral", OPEN: "danger", INVESTIGATING: "warning", RESOLVED: "success", DISMISSED: "neutral", ACTIVE: "success", REVOKED: "danger", COMPLETED: "success", FAILED: "danger", RESTORE_REQUESTED: "warning", SCHEDULED: "aqua" };
 
@@ -397,23 +398,45 @@ export function AdminAuditLogsClient() {
   const { beginRequest, isCurrent } = useLatestRequest();
   const [data, setData] = useState(null);
   const [search, setSearch] = useState("");
+  const [businessId, setBusinessId] = useState("");
+  const [actorUserId, setActorUserId] = useState("");
   const [action, setAction] = useState("ALL");
   const [targetType, setTargetType] = useState("ALL");
+  const [resultFilter, setResultFilter] = useState("ALL");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
+  const [expandedId, setExpandedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const buildParams = useCallback(
+    (includePaging = true) => {
+      const params = new URLSearchParams({
+        action,
+        targetType,
+        result: resultFilter,
+      });
+      if (includePaging) {
+        params.set("page", String(page));
+        params.set("pageSize", "25");
+      }
+      if (search.trim()) params.set("q", search.trim());
+      if (businessId.trim()) params.set("businessId", businessId.trim());
+      if (actorUserId.trim()) params.set("actorUserId", actorUserId.trim());
+      if (fromDate) params.set("fromDate", fromDate);
+      if (toDate) params.set("toDate", toDate);
+      return params;
+    },
+    [action, targetType, resultFilter, page, search, businessId, actorUserId, fromDate, toDate]
+  );
 
   const load = useCallback(async () => {
     const { requestId, signal } = beginRequest();
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ action, targetType, page: String(page), pageSize: "25" });
-      if (search.trim()) params.set("q", search.trim());
-      if (fromDate) params.set("fromDate", fromDate);
-      if (toDate) params.set("toDate", toDate);
+      const params = buildParams(true);
       const { res, json } = await fetchJsonWithTimeout(`/api/v1/admin/audit-logs?${params}`, { signal });
       if (!isCurrent(requestId)) return;
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to load audit logs.");
@@ -424,50 +447,198 @@ export function AdminAuditLogsClient() {
     } finally {
       if (isCurrent(requestId)) setLoading(false);
     }
-  }, [beginRequest, isCurrent, search, action, targetType, fromDate, toDate, page]);
+  }, [beginRequest, isCurrent, buildParams]);
+
+  const handleServerCsvExport = () => {
+    const params = buildParams(false);
+    params.set("export", "csv");
+    window.location.href = `/api/v1/admin/audit-logs?${params.toString()}`;
+  };
 
   useEffect(() => { load(); }, [load]);
   const logs = data?.logs || [];
 
   return (
     <AdminPageFrame>
-      <div className="grid gap-2.5 rounded-card border border-border bg-surface p-4 shadow-card sm:grid-cols-2 lg:grid-cols-6">
-        <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search summary, actor, hash..." className="lg:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2 text-xs" />
-        <select aria-label="Audit action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
-          <option value="ALL">All Actions</option>
-          {(data?.actions || []).map((a) => <option key={a} value={a}>{a}</option>)}
-        </select>
-        <select aria-label="Target type" value={targetType} onChange={(e) => { setTargetType(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
-          <option value="ALL">All Targets</option>
-          {(data?.targetTypes || []).map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
-        <div className="flex gap-1.5">
-          <input aria-label="End date" type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="min-w-0 flex-1 rounded-control border border-border bg-porcelain px-2 py-2 text-xs" />
-          <button aria-label="Download audit logs as CSV" type="button" onClick={() => exportCsvFile("audit-logs.csv", ["Time", "Action", "Target", "Actor", "Summary", "SHA256"], logs.map((l) => [l.createdAt, l.action, l.targetType, l.actor?.email || "System", l.summary, l.integrityHash]))} className="rounded-control bg-primary px-2.5 text-on-primary"><Download className="size-3.5" /></button>
+      <div className="space-y-2.5 rounded-card border border-border bg-surface p-4 shadow-card">
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+          <input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search summary, business, actor, hash..." className="lg:col-span-2 rounded-control border border-border bg-porcelain px-3 py-2 text-xs" />
+          <select aria-label="Audit action" value={action} onChange={(e) => { setAction(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
+            <option value="ALL">All Actions</option>
+            {(data?.actions || []).map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <select aria-label="Target type" value={targetType} onChange={(e) => { setTargetType(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
+            <option value="ALL">All Targets</option>
+            {(data?.targetTypes || []).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <select aria-label="Audit result" value={resultFilter} onChange={(e) => { setResultFilter(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2.5 py-2 text-xs">
+            <option value="ALL">All Results</option>
+            {["SUCCESS", "SENT", "FAILED", "SKIPPED", "PENDING"].map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+          <button aria-label="Download audit logs as CSV" type="button" onClick={handleServerCsvExport} className="inline-flex items-center justify-center gap-1.5 rounded-control bg-primary px-3 py-2 text-xs font-semibold text-on-primary">
+            <Download className="size-3.5" />
+            Export CSV
+          </button>
+        </div>
+
+        <div className="grid gap-2.5 border-t border-border pt-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <input aria-label="Business ID" value={businessId} onChange={(e) => { setBusinessId(e.target.value); setPage(1); }} placeholder="Filter by Business ID (UUID)" className="rounded-control border border-border bg-porcelain px-3 py-1.5 text-xs font-mono" />
+          <input aria-label="Actor User ID" value={actorUserId} onChange={(e) => { setActorUserId(e.target.value); setPage(1); }} placeholder="Filter by Actor User ID (UUID)" className="rounded-control border border-border bg-porcelain px-3 py-1.5 text-xs font-mono" />
+          <input aria-label="Start date" type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2 py-1.5 text-xs" />
+          <input aria-label="End date" type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPage(1); }} className="rounded-control border border-border bg-porcelain px-2 py-1.5 text-xs" />
         </div>
       </div>
 
-      {loading && !data ? <TableSkeleton rows={6} columns={5} /> : error ? <ErrorState title="Audit Log Load Failed" message={error} onRetry={load} /> : logs.length === 0 ? (
+      {loading && !data ? <TableSkeleton rows={6} columns={6} /> : error ? <ErrorState title="Audit Log Load Failed" message={error} onRetry={load} /> : logs.length === 0 ? (
         <EmptyState icon={ScrollText} title="No audit logs found" />
       ) : (
         <AdminTableShell>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-border bg-surface-muted/70 text-[11px] font-semibold uppercase text-ink-muted">
-              <tr><th className="px-3 py-3">Timestamp</th><th className="px-3 py-3">Action / Target</th><th className="px-3 py-3">Summary</th><th className="hidden lg:table-cell px-3 py-3">Actor</th><th className="hidden xl:table-cell px-3 py-3">SHA-256 Digest</th></tr>
+              <tr>
+                <th className="px-3 py-3">Timestamp</th>
+                <th className="px-3 py-3">Action / Target</th>
+                <th className="px-3 py-3">Summary</th>
+                <th className="hidden lg:table-cell px-3 py-3">Result</th>
+                <th className="hidden lg:table-cell px-3 py-3">Actor</th>
+                <th className="hidden xl:table-cell px-3 py-3">SHA-256</th>
+                <th className="px-3 py-3 text-right">Details</th>
+              </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {logs.map((l) => (
-                <tr key={l.id}>
-                  <td className="px-3 py-2.5 whitespace-nowrap text-ink-muted">{formatDateTimeShort(l.createdAt)}</td>
-                  <td className="px-3 py-2.5"><Badge tone="brand">{l.action}</Badge><div className="text-[10px] text-ink-muted mt-0.5">{l.targetType}</div></td>
-                  <td className="px-3 py-2.5 max-w-sm text-ink">{l.summary}{l.reason ? <div className="text-[11px] text-ink-muted">Reason: {l.reason}</div> : null}</td>
-                  <td className="hidden lg:table-cell px-3 py-2.5 text-ink-muted">{l.actor?.email || "System"}</td>
-                  <td className="hidden xl:table-cell px-3 py-2.5 font-mono text-[11px] text-ink-muted">{l.integrityHash}</td>
-                </tr>
-              ))}
+              {logs.map((l) => {
+                const isExpanded = expandedId === l.id;
+                const d = l.details || {};
+                const resultTone =
+                  l.result === "SUCCESS" || l.result === "SENT"
+                    ? "success"
+                    : l.result === "FAILED"
+                    ? "danger"
+                    : "neutral";
+                return (
+                  <tr key={l.id} className="align-top">
+                    <td className="px-3 py-2.5 whitespace-nowrap text-ink-muted" colSpan={isExpanded ? 7 : 1}>
+                      {!isExpanded ? (
+                        formatDateTimeShort(l.createdAt)
+                      ) : (
+                        <div className="space-y-3 whitespace-normal py-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge tone="brand">{l.action}</Badge>
+                              <Badge tone={resultTone}>{l.result}</Badge>
+                              <span className="text-xs font-semibold text-ink">{l.summary}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(null)}
+                              className="inline-flex items-center gap-1 rounded-control border border-border bg-porcelain px-2 py-1 text-[11px] font-semibold text-ink"
+                            >
+                              <ChevronUp className="size-3.5" />
+                              Hide
+                            </button>
+                          </div>
+
+                          <div className="grid gap-2 text-[11px] sm:grid-cols-2 lg:grid-cols-3">
+                            <div><span className="text-ink-muted">Timestamp:</span> <span className="text-ink">{formatDateTimeShort(l.createdAt)}</span></div>
+                            <div><span className="text-ink-muted">Actor:</span> <span className="text-ink">{l.actor?.email || "System"}</span>{l.actorUserId ? <span className="ml-1 font-mono text-[10px] text-ink-muted">({l.actorUserId})</span> : null}</div>
+                            <div><span className="text-ink-muted">SHA-256 Digest:</span> <span className="font-mono text-ink">{l.integrityHash}</span></div>
+                            {l.businessName ? <div><span className="text-ink-muted">Business:</span> <span className="font-semibold text-ink">{l.businessName}</span></div> : null}
+                            {l.businessId ? <div><span className="text-ink-muted">Business ID:</span> <span className="font-mono text-ink">{l.businessId}</span></div> : null}
+                            {l.ownerId ? <div><span className="text-ink-muted">Owner ID:</span> <span className="font-mono text-ink">{l.ownerId}</span></div> : null}
+                            {d.previousStatus || d.newStatus ? (
+                              <div><span className="text-ink-muted">Status Change:</span> <span className="font-semibold text-ink">{d.previousStatus || "—"} &rarr; {d.newStatus || "—"}</span></div>
+                            ) : null}
+                            {d.changedFields?.length > 0 ? (
+                              <div><span className="text-ink-muted">Changed Fields:</span> <span className="text-ink">{d.changedFields.join(", ")}</span></div>
+                            ) : null}
+                            {l.reason ? <div><span className="text-ink-muted">Reason:</span> <span className="text-ink">{l.reason}</span></div> : null}
+                            {d.notes ? <div><span className="text-ink-muted">Notes:</span> <span className="text-ink">{d.notes}</span></div> : null}
+                            {d.channel ? <div><span className="text-ink-muted">Channel:</span> <span className="text-ink">{d.channel} ({d.deliveryStatus || l.result})</span></div> : null}
+                            {d.attemptCount !== null && d.attemptCount !== undefined ? <div><span className="text-ink-muted">Attempts:</span> <span className="text-ink">{d.attemptCount}</span></div> : null}
+                            {d.failureReason ? <div className="text-danger"><span>Failure:</span> {d.failureReason}</div> : null}
+                            {d.parentDeliveryId ? <div><span className="text-ink-muted">Parent Delivery:</span> <span className="font-mono text-ink">{d.parentDeliveryId}</span></div> : null}
+                          </div>
+
+                          {(l.links?.businessUrl || l.links?.ownerUrl || l.links?.verificationsUrl) ? (
+                            <div className="flex flex-wrap gap-2">
+                              {l.links.businessUrl ? (
+                                <Link href={l.links.businessUrl} className="rounded-control border border-border bg-porcelain px-2.5 py-1 text-[11px] font-semibold text-primary hover:underline">
+                                  Open Business &rarr;
+                                </Link>
+                              ) : null}
+                              {l.links.ownerUrl ? (
+                                <Link href={l.links.ownerUrl} className="rounded-control border border-border bg-porcelain px-2.5 py-1 text-[11px] font-semibold text-primary hover:underline">
+                                  Owner Portfolio &rarr;
+                                </Link>
+                              ) : null}
+                              {l.links.verificationsUrl ? (
+                                <Link href={l.links.verificationsUrl} className="rounded-control border border-border bg-porcelain px-2.5 py-1 text-[11px] font-semibold text-primary hover:underline">
+                                  Verification Queue &rarr;
+                                </Link>
+                              ) : null}
+                            </div>
+                          ) : null}
+
+                          {l.metadata ? (
+                            <pre className="max-h-48 overflow-auto rounded-control border border-border bg-porcelain p-2.5 font-mono text-[10px] text-ink">
+                              {JSON.stringify(l.metadata, null, 2)}
+                            </pre>
+                          ) : null}
+                        </div>
+                      )}
+                    </td>
+                    {!isExpanded ? (
+                      <>
+                        <td className="px-3 py-2.5">
+                          <Badge tone="brand">{l.action}</Badge>
+                          <div className="mt-0.5 text-[10px] text-ink-muted">{l.targetType}</div>
+                        </td>
+                        <td className="max-w-sm px-3 py-2.5 text-ink">
+                          <div>{l.summary}</div>
+                          {l.businessName ? <div className="text-[11px] font-medium text-ink-muted">{l.businessName}</div> : null}
+                          {l.reason ? <div className="text-[11px] text-ink-muted">Reason: {l.reason}</div> : null}
+                        </td>
+                        <td className="hidden lg:table-cell px-3 py-2.5"><Badge tone={resultTone}>{l.result}</Badge></td>
+                        <td className="hidden lg:table-cell px-3 py-2.5 text-ink-muted">{l.actor?.email || "System"}</td>
+                        <td className="hidden xl:table-cell px-3 py-2.5 font-mono text-[11px] text-ink-muted">{l.integrityHash}</td>
+                        <td className="px-3 py-2.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedId(l.id)}
+                            className="inline-flex items-center gap-1 rounded-control border border-border bg-porcelain px-2 py-1 text-[11px] font-semibold text-ink hover:border-primary hover:text-primary"
+                          >
+                            <ChevronDown className="size-3.5" />
+                            Details
+                          </button>
+                        </td>
+                      </>
+                    ) : null}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-ink-muted">
+            <span>Page {page} &bull; Showing {logs.length} record(s)</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="rounded-control border border-border px-3 py-1 font-semibold disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={!data?.hasMore}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-control border border-border px-3 py-1 font-semibold disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
         </AdminTableShell>
       )}
     </AdminPageFrame>

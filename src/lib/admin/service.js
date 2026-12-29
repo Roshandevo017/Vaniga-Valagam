@@ -15,9 +15,19 @@ import { getAdminAuth } from "@/lib/firebase/admin";
 import { sendFirebasePasswordReset } from "@/lib/firebase/authRest";
 import { invalidateAuthContextCache, revokeAllUserSessions } from "@/lib/auth/store";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
-import { calculateBillingSummary } from "@/lib/admin/billing";
+import { calculateBillingSummary, calculateRecurringRevenueMetrics } from "@/lib/admin/billing";
 import { sanitizeCustomerPhone } from "@/lib/shop/customer-identity";
 import { normalizePlanFeatures } from "@/lib/subscription/service";
+import {
+  deletePlanCatalogMeta,
+  getAuthoritativePlans,
+  revalidatePlanConsumers,
+  savePlanCatalogMeta,
+} from "@/lib/subscription/planCatalogStore";
+import {
+  PLAN_BILLING_CYCLES,
+  PLAN_CATEGORIES,
+} from "@/lib/subscription/planCatalog";
 
 export const BUSINESS_STATUSES = ["ACTIVE", "SUSPENDED", "BLOCKED", "ARCHIVED"];
 export const SUBSCRIPTION_STATUSES = [
@@ -32,7 +42,7 @@ const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
 const Q_PLATFORM_ALL = `
   query GetPlatformAllData {
-    businesses {
+    businesses(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       name
       slug
@@ -52,7 +62,7 @@ const Q_PLATFORM_ALL = `
       createdAt
       updatedAt
     }
-    branches {
+    branches(limit: 500) {
       id
       businessId
       name
@@ -60,7 +70,7 @@ const Q_PLATFORM_ALL = `
       city
       isActive
     }
-    userProfiles {
+    userProfiles(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       authUid
       fullName
@@ -72,7 +82,7 @@ const Q_PLATFORM_ALL = `
       lastLoginAt
       createdAt
     }
-    businessMemberships {
+    businessMemberships(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       userId
@@ -96,7 +106,7 @@ const Q_PLATFORM_ALL = `
         isSuperAdmin
       }
     }
-    userRoles {
+    userRoles(limit: 500) {
       membershipId
       businessId
       userId
@@ -106,7 +116,7 @@ const Q_PLATFORM_ALL = `
         name
       }
     }
-    customers {
+    customers(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       authUserId
       businessId
@@ -127,7 +137,7 @@ const Q_PLATFORM_ALL = `
         slug
       }
     }
-    businessSubscriptions {
+    businessSubscriptions(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       planCode
@@ -149,7 +159,7 @@ const Q_PLATFORM_ALL = `
         isActive
       }
     }
-    subscriptionPayments {
+    subscriptionPayments(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       subscriptionId
@@ -174,7 +184,7 @@ const Q_PLATFORM_ALL = `
         email
       }
     }
-    subscriptionPlans {
+    subscriptionPlans(limit: 200) {
       id
       code
       name
@@ -190,7 +200,7 @@ const Q_PLATFORM_ALL = `
       createdAt
       updatedAt
     }
-    roleModulePermissions {
+    roleModulePermissions(limit: 500) {
       id
       roleCode
       roleName
@@ -204,7 +214,7 @@ const Q_PLATFORM_ALL = `
       canDelete
       updatedAt
     }
-    platformAuditLogs {
+    platformAuditLogs(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       actorUserId
       action
@@ -553,6 +563,21 @@ export function assertSuperAdminSession(session) {
   return { ok: true };
 }
 
+export function resolveBusinessAuditAction(previousStatus, nextStatus) {
+  const prev = String(previousStatus || "").trim().toUpperCase();
+  const next = String(nextStatus || "").trim().toUpperCase();
+  if (!next || next === prev) return "BUSINESS_UPDATED";
+  if (next === "ACTIVE") {
+    return prev === "PENDING" ? "BUSINESS_APPROVED" : "BUSINESS_REACTIVATED";
+  }
+  if (next === "REJECTED") return "BUSINESS_REJECTED";
+  if (next === "SUSPENDED") return "BUSINESS_SUSPENDED";
+  if (next === "BLOCKED") return "BUSINESS_BLOCKED";
+  if (next === "ARCHIVED") return "BUSINESS_ARCHIVED";
+  if (next === "PENDING") return "BUSINESS_MARKED_PENDING";
+  return "BUSINESS_UPDATED";
+}
+
 export async function recordPlatformAudit({
   actorUserId,
   action,
@@ -563,22 +588,45 @@ export async function recordPlatformAudit({
   result = "SUCCESS",
   summary,
   metadata = null,
+  required = false,
 }) {
-  try {
-    await executeAdminGraphql(M_INSERT_PLATFORM_AUDIT, {
-      actorUserId: actorUserId || null,
-      action: String(action).slice(0, 60),
-      targetType: String(targetType).slice(0, 40),
-      targetId: targetId || null,
-      businessName: businessName ? String(businessName).slice(0, 150) : null,
-      reason: reason ? String(reason).slice(0, 255) : null,
-      result: String(result || "SUCCESS").slice(0, 20),
-      summary: String(summary).slice(0, 255),
-      metadataJson: metadata ? JSON.stringify(metadata) : null,
-    });
-  } catch (err) {
-    console.error("recordPlatformAudit error:", err);
+  const variables = {
+    actorUserId: actorUserId || null,
+    action: String(action).slice(0, 60),
+    targetType: String(targetType).slice(0, 40),
+    targetId: targetId || null,
+    businessName: businessName ? String(businessName).slice(0, 150) : null,
+    reason: reason ? String(reason).slice(0, 255) : null,
+    result: String(result || "SUCCESS").slice(0, 20),
+    summary: String(summary).slice(0, 255),
+    metadataJson: metadata ? JSON.stringify(metadata) : null,
+  };
+
+  let lastErr = null;
+  const maxAttempts = required ? 2 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await executeAdminGraphql(M_INSERT_PLATFORM_AUDIT, variables);
+      return { ok: true };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
   }
+
+  console.error("recordPlatformAudit error:", {
+    action: variables.action,
+    targetType: variables.targetType,
+    targetId: variables.targetId,
+    required,
+    message: lastErr?.message || String(lastErr),
+  });
+  if (required) {
+    throw lastErr || new Error("Required governance audit record could not be persisted.");
+  }
+  return { ok: false, error: lastErr };
 }
 
 async function ensureDefaultPlansExist(existingPlans) {
@@ -660,6 +708,7 @@ const Q_PLATFORM_OVERVIEW = `
       id
       businessId
       planCode
+      billingCycle
       status
       endsAt
       trialEndsAt
@@ -667,7 +716,9 @@ const Q_PLATFORM_OVERVIEW = `
     }
     subscriptionPayments(limit: ${ADMIN_LIST_LIMIT}) {
       id
+      subscriptionId
       planCode
+      billingCycle
       amount
       currency
       provider
@@ -676,9 +727,26 @@ const Q_PLATFORM_OVERVIEW = `
       verifiedAt
       createdAt
     }
-    subscriptionPlans(limit: 100) {
+    billingInvoices(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      paymentId
+      subtotalAmount
+      taxAmount
+      totalAmount
+    }
+    subscriptionRefunds(limit: ${ADMIN_LIST_LIMIT}) {
+      id
+      paymentId
+      refundAmount
+      status
+      gatewayProvider
+      processedAt
+      createdAt
+    }
+    subscriptionPlans(limit: 200) {
       code
       price
+      annualPrice
     }
     platformAuditLogs(orderBy: [{ createdAt: DESC }], limit: 10) {
       id
@@ -869,7 +937,7 @@ const Q_PLATFORM_SUBSCRIPTIONS = `
   }
 `;
 
-export async function getPlatformOverview() {
+export async function getPlatformOverview({ fromDate = "", toDate = "" } = {}) {
   const data = await executeAdminGraphql(Q_PLATFORM_OVERVIEW, {});
   const rawBusinesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
   const businessById = new Map();
@@ -881,6 +949,8 @@ export async function getPlatformOverview() {
   const subscriptions = data?.businessSubscriptions || [];
   const plans = data?.subscriptionPlans || [];
   const payments = data?.subscriptionPayments || [];
+  const invoices = data?.billingInvoices || [];
+  const refunds = data?.subscriptionRefunds || [];
   const users = data?.userProfiles || [];
   const branches = data?.branches || [];
   const customers = data?.customers || [];
@@ -918,6 +988,11 @@ export async function getPlatformOverview() {
     .filter((s) => businessById.has(s.businessId))
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 
+  const subCountByBiz = new Map();
+  for (const sub of sortedSubs) {
+    subCountByBiz.set(sub.businessId, (subCountByBiz.get(sub.businessId) || 0) + 1);
+  }
+
   const activePaidBizIds = new Set();
   const activePaidSubByBiz = new Map();
   for (const sub of sortedSubs) {
@@ -941,6 +1016,22 @@ export async function getPlatformOverview() {
     }
   }
 
+  let expiredTrials = 0;
+  let expiredSubscriptions = 0;
+  let cancelledSubscriptions = 0;
+  for (const sub of sortedSubs) {
+    const expStr = sub.status === "TRIAL" ? (sub.trialEndsAt || sub.endsAt) : sub.endsAt;
+    const isPastDue = Boolean(expStr && new Date(expStr).getTime() < nowMs);
+    if (sub.status === "TRIAL" && isPastDue) expiredTrials++;
+    else if (sub.status === "EXPIRED" || (sub.status === "ACTIVE" && isPastDue)) expiredSubscriptions++;
+    else if (sub.status === "CANCELLED") cancelledSubscriptions++;
+  }
+
+  let renewalsCount = 0;
+  for (const bizId of activePaidBizIds) {
+    if ((subCountByBiz.get(bizId) || 0) > 1) renewalsCount++;
+  }
+
   let activeBusinesses = 0;
   let suspendedBusinesses = 0;
   let blockedBusinesses = 0;
@@ -955,10 +1046,20 @@ export async function getPlatformOverview() {
   const trialBusinesses = activeTrialBizIds.size;
   const activeSubscriptions = activePaidBizIds.size;
 
-  // Synchronized with /admin/billing via shared calculateBillingSummary helper
-  const billingSummary = calculateBillingSummary(payments);
-  const totalRevenue = billingSummary.totalVerifiedRevenue;
+  // Synchronized with /admin/billing and /admin/revenue via shared calculateBillingSummary helper
+  const billingSummary = calculateBillingSummary(payments, {
+    fromDate,
+    toDate,
+    invoices,
+    refunds,
+  });
+  const totalRevenue = billingSummary.totalCollectedRevenue;
   const failedPayments = billingSummary.failedCount;
+  const { mrr, arr } = calculateRecurringRevenueMetrics(
+    Array.from(activePaidSubByBiz.values()),
+    plans,
+    billingSummary.deduplicatedPayments
+  );
 
   let expiringIn7Days = 0;
   const subDistMap = {};
@@ -992,7 +1093,7 @@ export async function getPlatformOverview() {
   }));
 
   const paymentSummaryMap = {};
-  for (const p of payments) {
+  for (const p of billingSummary.deduplicatedPayments) {
     if (!paymentSummaryMap[p.status]) {
       paymentSummaryMap[p.status] = { status: p.status, count: 0, amount: 0 };
     }
@@ -1011,9 +1112,28 @@ export async function getPlatformOverview() {
       totalCustomers: customers.length,
       totalBranches: branches.length,
       totalRevenue: Math.round(totalRevenue * 100) / 100,
+      grossVerifiedRevenue: billingSummary.totalVerifiedRevenue,
+      revenueExcludingGst: billingSummary.revenueExcludingGst,
+      gstCollected: billingSummary.gstCollected,
+      mrr,
+      arr,
       activeSubscriptions,
+      expiredTrials,
+      expiredSubscriptions,
+      cancelledSubscriptions,
+      renewalsCount,
       expiringIn7Days,
       failedPayments,
+      failedAmount: billingSummary.failedAmount,
+      pendingPayments: billingSummary.pendingCount,
+      pendingAmount: billingSummary.pendingAmount,
+      refundedCount: billingSummary.refundedCount,
+      refundedTotal: billingSummary.refundedTotal,
+      simulatedCount: billingSummary.simulatedCount,
+      simulatedAmount: billingSummary.simulatedAmount,
+      freeVerifiedCount: billingSummary.freeVerifiedCount,
+      currency: billingSummary.currency,
+      dateRange: { fromDate: fromDate || null, toDate: toDate || null },
     },
     charts: {
       registrationTrends,
@@ -1460,21 +1580,29 @@ export async function updatePlatformBusiness(session, businessId, body) {
   }
 
   const isActive = nextStatus === "ACTIVE";
+  const nextAddressLine1 = body?.addressLine1 !== undefined ? String(body.addressLine1).trim() : biz.addressLine1;
+  const nextCity = body?.city !== undefined ? String(body.city).trim() : biz.city;
+  const nextState = body?.state !== undefined ? String(body.state).trim() : biz.state;
+  const nextPostalCode = body?.postalCode !== undefined ? String(body.postalCode).trim() : biz.postalCode;
+  const nextLogoUrl = body?.logoUrl !== undefined ? body.logoUrl || null : biz.logoUrl;
+  const nextStatusReason = reason || biz.statusReason || null;
+  const updatedAt = new Date().toISOString();
+
   await executeAdminGraphql(M_UPDATE_BUSINESS, {
     id: businessId,
     name,
     email,
     phone: phone || null,
-    addressLine1: body?.addressLine1 !== undefined ? String(body.addressLine1).trim() : biz.addressLine1,
-    city: body?.city !== undefined ? String(body.city).trim() : biz.city,
-    state: body?.state !== undefined ? String(body.state).trim() : biz.state,
-    postalCode: body?.postalCode !== undefined ? String(body.postalCode).trim() : biz.postalCode,
+    addressLine1: nextAddressLine1,
+    city: nextCity,
+    state: nextState,
+    postalCode: nextPostalCode,
     taxIdentifier,
-    logoUrl: body?.logoUrl !== undefined ? body.logoUrl || null : biz.logoUrl,
+    logoUrl: nextLogoUrl,
     status: nextStatus,
-    statusReason: reason || biz.statusReason || null,
+    statusReason: nextStatusReason,
     isActive,
-    updatedAt: new Date().toISOString(),
+    updatedAt,
   });
 
   if (body?.planCode !== undefined || body?.subscriptionStatus !== undefined) {
@@ -1490,16 +1618,23 @@ export async function updatePlatformBusiness(session, businessId, body) {
     }
   }
 
-  const action =
-    nextStatus !== biz.status
-      ? nextStatus === "ACTIVE"
-        ? "BUSINESS_ACTIVATED"
-        : nextStatus === "SUSPENDED"
-        ? "BUSINESS_SUSPENDED"
-        : nextStatus === "BLOCKED"
-        ? "BUSINESS_BLOCKED"
-        : "BUSINESS_ARCHIVED"
-      : "BUSINESS_EDITED";
+  const changedFields = [];
+  if (name !== biz.name) changedFields.push("name");
+  if (email !== biz.email) changedFields.push("email");
+  if ((phone || null) !== (biz.phone || null)) changedFields.push("phone");
+  if (nextAddressLine1 !== biz.addressLine1) changedFields.push("addressLine1");
+  if (nextCity !== biz.city) changedFields.push("city");
+  if (nextState !== biz.state) changedFields.push("state");
+  if (nextPostalCode !== biz.postalCode) changedFields.push("postalCode");
+  if ((taxIdentifier || null) !== (biz.taxIdentifier || null)) changedFields.push("taxIdentifier");
+  if ((nextLogoUrl || null) !== (biz.logoUrl || null)) changedFields.push("logoUrl");
+  if (nextStatus !== biz.status) changedFields.push("status", "isActive");
+  if (nextStatusReason !== (biz.statusReason || null)) changedFields.push("statusReason");
+  if (body?.planCode !== undefined) changedFields.push("planCode");
+  if (body?.subscriptionStatus !== undefined) changedFields.push("subscriptionStatus");
+
+  const statusChanged = nextStatus !== biz.status;
+  const action = resolveBusinessAuditAction(biz.status, nextStatus);
 
   await recordPlatformAudit({
     actorUserId: session.user.id,
@@ -1508,7 +1643,16 @@ export async function updatePlatformBusiness(session, businessId, body) {
     targetId: businessId,
     businessName: name,
     reason,
+    result: "SUCCESS",
     summary: `${action.replace(/_/g, " ")} for "${name}"`,
+    metadata: {
+      businessId,
+      previousStatus: biz.status,
+      newStatus: nextStatus,
+      changedFields,
+      timestamp: updatedAt,
+    },
+    required: statusChanged,
   });
 
   return { ok: true, detail: await getPlatformBusinessDetail(businessId) };
@@ -1523,18 +1667,67 @@ export async function archivePlatformBusiness(session, businessId, reason = null
 
 // --- Plans & Subscriptions ---
 
+function extractPlanMetaFromBody(body = {}, existingMeta = null) {
+  const rawCategory = body?.category !== undefined ? String(body.category).trim().toUpperCase() : existingMeta?.category;
+  const category = PLAN_CATEGORIES.includes(rawCategory) ? rawCategory : undefined;
+  const isTrial = category === "TRIAL";
+
+  let billingCycle = body?.billingCycle !== undefined ? String(body.billingCycle).trim().toUpperCase() : existingMeta?.billingCycle;
+  if (billingCycle === "ANNUAL") billingCycle = "YEARLY";
+  if (isTrial) billingCycle = "TRIAL";
+  else if (!PLAN_BILLING_CYCLES.includes(billingCycle)) billingCycle = undefined;
+
+  const meta = {};
+  if (category) meta.category = category;
+  if (billingCycle) meta.billingCycle = billingCycle;
+  if (body?.headline !== undefined) meta.headline = String(body.headline || "").trim().slice(0, 140);
+  if (body?.shortDescription !== undefined) meta.shortDescription = String(body.shortDescription || "").trim().slice(0, 255);
+  if (body?.detailedDescription !== undefined) meta.detailedDescription = String(body.detailedDescription || "").trim().slice(0, 2000);
+  if (body?.currency !== undefined) meta.currency = String(body.currency || "INR").trim().toUpperCase().slice(0, 3);
+  if (body?.gstRate !== undefined && body.gstRate !== null && String(body.gstRate).trim() !== "") {
+    const r = Number(body.gstRate);
+    if (Number.isFinite(r) && r >= 0 && r <= 100) meta.gstRate = r;
+  }
+  if (body?.gstInclusive !== undefined) meta.gstInclusive = Boolean(body.gstInclusive);
+  if (body?.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))) {
+    meta.sortOrder = Number(body.sortOrder);
+  }
+  if (body?.isFeatured !== undefined) meta.isFeatured = Boolean(body.isFeatured);
+  if (body?.showOnLanding !== undefined) meta.showOnLanding = Boolean(body.showOnLanding);
+  if (body?.eligibilityRules !== undefined) meta.eligibilityRules = String(body.eligibilityRules || "").trim().slice(0, 500);
+
+  if (body?.featureLimits && typeof body.featureLimits === "object") {
+    const fl = {};
+    for (const [k, v] of Object.entries(body.featureLimits)) {
+      const n = Number(v);
+      if (Number.isFinite(n) && n >= 0) fl[k] = Math.round(n);
+    }
+    meta.featureLimits = fl;
+  }
+
+  if (isTrial || (body?.trialConfig && typeof body.trialConfig === "object")) {
+    const tc = body?.trialConfig || {};
+    meta.trialConfig = {
+      durationDays: Math.max(1, Number(tc.durationDays ?? body?.validityDays ?? 14)),
+      paymentMethodRequired: Boolean(tc.paymentMethodRequired ?? false),
+      autoConvertToPaid: Boolean(tc.autoConvertToPaid ?? false),
+      expiryBehavior: String(tc.expiryBehavior || "LOCK_PAID_FEATURES").trim().toUpperCase(),
+      eligibilityRules: String(tc.eligibilityRules || body?.eligibilityRules || "New businesses only (one trial per business)").trim().slice(0, 500),
+    };
+  } else if (category === "PAID") {
+    meta.trialConfig = null;
+  }
+
+  return meta;
+}
+
 export async function listPlatformPlans() {
   const data = await executeAdminGraphql(
     `query { subscriptionPlans { id code name tagline price annualPrice validityDays maxBranches maxEmployees maxCustomers featuresJson isActive createdAt updatedAt } }`,
     {}
   );
-  const plans = await ensureDefaultPlansExist(data?.subscriptionPlans || []);
-  return plans
-    .map((p) => ({
-      ...p,
-      features: normalizePlanFeatures(p.featuresJson || "[]"),
-    }))
-    .sort((a, b) => Number(a.price) - Number(b.price));
+  await ensureDefaultPlansExist(data?.subscriptionPlans || []);
+  return getAuthoritativePlans({ includeInactive: true });
 }
 
 function invalidPlanLimits(body) {
@@ -1559,9 +1752,10 @@ export async function createPlatformPlan(session, body) {
     .toUpperCase()
     .replace(/[^A-Z0-9_]+/g, "_");
   const name = String(body?.name || "").trim();
-  const price = Number(body?.price ?? body?.monthlyPrice ?? 0);
-  const annualPrice = Number(body?.annualPrice ?? body?.yearlyPrice ?? price);
-  const validityDays = Number(body?.validityDays ?? 30);
+  const isTrial = String(body?.category || "").trim().toUpperCase() === "TRIAL";
+  const price = isTrial ? 0 : Number(body?.price ?? body?.monthlyPrice ?? 0);
+  const annualPrice = isTrial ? 0 : Number(body?.annualPrice ?? body?.yearlyPrice ?? price);
+  const validityDays = Number(body?.trialConfig?.durationDays ?? body?.validityDays ?? (isTrial ? 14 : 30));
   const maxBranches = Number(body?.maxBranches ?? 1);
   const maxEmployees = Number(body?.maxEmployees ?? 2);
   const maxCustomers = Number(body?.maxCustomers ?? 500);
@@ -1587,11 +1781,12 @@ export async function createPlatformPlan(session, body) {
     `mutation InsertPlan(
       $code: String! $name: String! $tagline: String $price: Float! $annualPrice: Float!
       $validityDays: Int! $maxBranches: Int! $maxEmployees: Int! $maxCustomers: Int! $featuresJson: String
+      $isActive: Boolean!
     ) {
       subscriptionPlan_insert(data: {
         code: $code name: $name tagline: $tagline price: $price annualPrice: $annualPrice
         validityDays: $validityDays maxBranches: $maxBranches maxEmployees: $maxEmployees
-        maxCustomers: $maxCustomers featuresJson: $featuresJson isActive: true
+        maxCustomers: $maxCustomers featuresJson: $featuresJson isActive: $isActive
       })
     }`,
     {
@@ -1605,17 +1800,28 @@ export async function createPlatformPlan(session, body) {
       maxEmployees,
       maxCustomers,
       featuresJson: JSON.stringify(features),
+      isActive: body?.isActive !== undefined ? Boolean(body.isActive) : true,
     }
   );
+
+  const metaPatch = extractPlanMetaFromBody({
+    ...body,
+    category: isTrial ? "TRIAL" : body?.category || "PAID",
+    billingCycle: isTrial ? "TRIAL" : body?.billingCycle || "MONTHLY",
+    validityDays,
+  });
+  await savePlanCatalogMeta(code, metaPatch, session.user.id);
 
   await recordPlatformAudit({
     actorUserId: session.user.id,
     action: "PLAN_CREATED",
     targetType: "PLAN",
     targetId: res?.subscriptionPlan_insert?.id || null,
-    summary: `Created plan ${name} (${code}) at ₹${price}`,
+    summary: `Created ${isTrial ? "trial " : ""}plan ${name} (${code}) at ₹${price}`,
+    metadata: { code, category: metaPatch.category, billingCycle: metaPatch.billingCycle, price, annualPrice, validityDays, featuresCount: features.length },
   });
 
+  revalidatePlanConsumers();
   return { ok: true, plans: await listPlatformPlans() };
 }
 
@@ -1636,12 +1842,19 @@ export async function updatePlatformPlan(session, planId, body) {
   if (invalidPlanPrices(body)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Prices must be non-negative numbers." };
   }
-  const price = Number(body?.price ?? body?.monthlyPrice ?? existing.price);
-  const priceChanged = price !== Number(existing.price);
+  const isTrial = String(body?.category || "").trim().toUpperCase() === "TRIAL";
+  const price = isTrial ? 0 : Number(body?.price ?? body?.monthlyPrice ?? existing.price);
+  const annualPrice = isTrial ? 0 : Number(body?.annualPrice ?? body?.yearlyPrice ?? existing.annualPrice);
+  const priceChanged = price !== Number(existing.price) || annualPrice !== Number(existing.annualPrice);
   const features =
     body?.features !== undefined
       ? normalizePlanFeatures(body.features)
       : normalizePlanFeatures(existing.featuresJson || "[]");
+  const validityDays = body?.trialConfig?.durationDays !== undefined
+    ? Number(body.trialConfig.durationDays)
+    : body?.validityDays !== undefined
+      ? Number(body.validityDays)
+      : existing.validityDays;
 
   await executeAdminGraphql(
     `mutation UpdatePlan(
@@ -1660,8 +1873,8 @@ export async function updatePlatformPlan(session, planId, body) {
       name: body?.name ? String(body.name).trim() : existing.name,
       tagline: body?.tagline !== undefined ? String(body.tagline).trim() : existing.tagline,
       price,
-      annualPrice: Number(body?.annualPrice ?? body?.yearlyPrice ?? existing.annualPrice),
-      validityDays: body?.validityDays !== undefined ? Number(body.validityDays) : existing.validityDays,
+      annualPrice,
+      validityDays,
       maxBranches: body?.maxBranches !== undefined ? Number(body.maxBranches) : existing.maxBranches,
       maxEmployees: body?.maxEmployees !== undefined ? Number(body.maxEmployees) : existing.maxEmployees,
       maxCustomers: body?.maxCustomers !== undefined ? Number(body.maxCustomers) : existing.maxCustomers,
@@ -1671,14 +1884,27 @@ export async function updatePlatformPlan(session, planId, body) {
     }
   );
 
+  const metaPatch = extractPlanMetaFromBody({ ...body, validityDays });
+  if (Object.keys(metaPatch).length > 0) {
+    await savePlanCatalogMeta(existing.code, metaPatch, session.user.id);
+  }
+
   await recordPlatformAudit({
     actorUserId: session.user.id,
     action: priceChanged ? "PLAN_PRICE_CHANGED" : "PLAN_EDITED",
     targetType: "PLAN",
     targetId: planId,
     summary: `${priceChanged ? "Changed price" : "Updated plan"} for ${existing.name} (${existing.code})`,
+    metadata: {
+      code: existing.code,
+      previousPrice: Number(existing.price),
+      newPrice: price,
+      previousAnnualPrice: Number(existing.annualPrice),
+      newAnnualPrice: annualPrice,
+    },
   });
 
+  revalidatePlanConsumers();
   return { ok: true, plans: await listPlatformPlans() };
 }
 
@@ -1709,6 +1935,7 @@ export async function archivePlatformPlan(session, planId, { isActive = false } 
     summary: `${nextActive ? "Activated" : "Archived"} plan ${existing.name} (${existing.code})`,
   });
 
+  revalidatePlanConsumers();
   return { ok: true, archived: !nextActive, plans: await listPlatformPlans() };
 }
 
@@ -1724,6 +1951,7 @@ export async function deleteOrArchivePlatformPlan(session, planId) {
   if (!existing) return { ok: false, status: 404, code: "NOT_FOUND", message: "Plan not found." };
 
   await executeAdminGraphql(`mutation DelPlan($id: UUID!) { subscriptionPlan_delete(id: $id) }`, { id: planId });
+  await deletePlanCatalogMeta(existing.code, session.user.id).catch(() => null);
   await recordPlatformAudit({
     actorUserId: session.user.id,
     action: "PLAN_DELETED",
@@ -1731,6 +1959,7 @@ export async function deleteOrArchivePlatformPlan(session, planId) {
     targetId: planId,
     summary: `Deleted plan ${existing.name} (${existing.code})`,
   });
+  revalidatePlanConsumers();
   return { ok: true, deleted: true, archived: false, plans: await listPlatformPlans() };
 }
 
@@ -1955,42 +2184,115 @@ export async function assignOrUpdateSubscription(session, body) {
 
 // --- User Management & Firebase Auth Security ---
 
-export async function listPlatformUsers({
+function toUserBizVerificationStatus(biz) {
+  const st = String(biz?.status || (biz?.isActive ? "ACTIVE" : "SUSPENDED")).toUpperCase();
+  if (st === "PENDING") return "PENDING";
+  if (st === "REJECTED") return "REJECTED";
+  if (st === "SUSPENDED") return "SUSPENDED";
+  if (st === "BLOCKED") return "BLOCKED";
+  if (st === "ARCHIVED") return "ARCHIVED";
+  return "APPROVED";
+}
+
+async function fetchAllCollectionPages(queryTemplate, fieldName, pageSize = 500) {
+  const all = [];
+  let offset = 0;
+  while (true) {
+    const data = await executeAdminGraphql(queryTemplate, { limit: pageSize, offset });
+    const batch = Array.isArray(data?.[fieldName]) ? data[fieldName] : [];
+    all.push(...batch);
+    if (batch.length < pageSize) break;
+    offset += pageSize;
+    if (offset >= 25000) break; // safety guard
+  }
+  return all;
+}
+
+/**
+ * Pure row-builder & filter engine for Super Admin /admin/users.
+ * Strips authUid from public rows so sensitive Firebase identifiers are never exposed.
+ */
+export function buildPlatformUserRows({
+  users = [],
+  memberships = [],
+  userRoles = [],
+  customerRecords = [],
+  businesses = [],
+  branches = [],
+  subscriptions = [],
   search = "",
   businessId = "ALL",
+  businessStatus = "ALL",
   roleCode = "ALL",
   status = "ALL",
   accountType = "ALL",
+  fromDate = "",
+  toDate = "",
+  sortBy = "createdAt_desc",
   page = 1,
   pageSize = 20,
 } = {}) {
-  const data = await executeAdminGraphql(Q_PLATFORM_ALL, {});
-  const users = data?.userProfiles || [];
-  const memberships = data?.businessMemberships || [];
-  const userRoles = data?.userRoles || [];
-  const customerRecords = data?.customers || [];
-  const businesses = (data?.businesses || []).filter((b) => b.status !== "ARCHIVED");
+  const businessById = new Map();
+  for (const b of businesses) {
+    if (b?.id) businessById.set(b.id, b);
+  }
+  const activeBusinesses = businesses.filter(
+    (b) => String(b?.status || "").toUpperCase() !== "ARCHIVED"
+  );
+
+  const branchCountByBiz = new Map();
+  for (const br of branches) {
+    if (!br?.businessId) continue;
+    branchCountByBiz.set(br.businessId, (branchCountByBiz.get(br.businessId) || 0) + 1);
+  }
+
+  const latestSubByBiz = new Map();
+  const sortedSubs = [...subscriptions].sort((a, b) =>
+    String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  );
+  for (const sub of sortedSubs) {
+    if (sub?.businessId && !latestSubByBiz.has(sub.businessId)) {
+      latestSubByBiz.set(sub.businessId, sub);
+    }
+  }
 
   const rolesByMembership = new Map();
   for (const ur of userRoles) {
+    if (!ur?.membershipId) continue;
     if (!rolesByMembership.has(ur.membershipId)) rolesByMembership.set(ur.membershipId, []);
-    if (ur.role?.code) rolesByMembership.get(ur.membershipId).push(ur.role.code);
+    if (ur.role?.code) rolesByMembership.get(ur.membershipId).push(String(ur.role.code).toUpperCase());
   }
 
   const memByUser = new Map();
   for (const m of memberships) {
+    if (!m?.userId) continue;
+    const biz = businessById.get(m.businessId) || m.business || null;
+    const sub = latestSubByBiz.get(m.businessId) || null;
+    const rawBizStatus = String(
+      biz?.status || (biz?.isActive ? "ACTIVE" : "SUSPENDED")
+    ).toUpperCase();
+    const verificationStatus = toUserBizVerificationStatus(biz);
     if (!memByUser.has(m.userId)) memByUser.set(m.userId, []);
     memByUser.get(m.userId).push({
       id: m.id,
       businessId: m.businessId,
-      businessName: m.business?.name || "Unknown",
+      businessName: biz?.name || "Unknown",
+      businessSlug: biz?.slug || "",
+      businessType: biz?.businessType || null,
+      city: biz?.city || null,
+      status: rawBizStatus,
+      verificationStatus,
+      isActive: Boolean(biz?.isActive),
+      branchCount: branchCountByBiz.get(m.businessId) ?? 0,
+      planCode: sub?.planCode || null,
+      subscriptionStatus: sub?.status || null,
       roles: rolesByMembership.get(m.id) || [],
     });
   }
 
   const customersByUser = new Map();
   for (const c of customerRecords) {
-    if (!c.authUserId) continue;
+    if (!c?.authUserId) continue;
     if (!customersByUser.has(c.authUserId)) customersByUser.set(c.authUserId, []);
     customersByUser.get(c.authUserId).push({
       id: c.id,
@@ -2009,12 +2311,19 @@ export async function listPlatformUsers({
     });
   }
 
+  const authUidByUserId = new Map();
+
   let rows = users.map((u) => {
+    if (u.authUid) authUidByUserId.set(u.id, u.authUid);
     const bizList = memByUser.get(u.id) || [];
+    const ownedBusinesses = bizList.filter((b) => (b.roles || []).includes("BUSINESS_OWNER"));
     const custList = customersByUser.get(u.id) || [];
     const isSuper = Boolean(u.isSuperAdmin || u.isPlatformAdmin);
+    const isOwner = ownedBusinesses.length > 0;
     const primaryRole = isSuper
       ? "SUPER_ADMIN"
+      : isOwner
+      ? "BUSINESS_OWNER"
       : bizList[0]?.roles?.[0] || (custList.length > 0 ? "CUSTOMER" : "BUSINESS_USER");
     const cleanPhone =
       sanitizeCustomerPhone(u.phone) ||
@@ -2025,6 +2334,12 @@ export async function listPlatformUsers({
       associatedBusinessMap.set(b.businessId, {
         businessId: b.businessId,
         businessName: b.businessName,
+        businessType: b.businessType,
+        status: b.status,
+        verificationStatus: b.verificationStatus,
+        planCode: b.planCode,
+        subscriptionStatus: b.subscriptionStatus,
+        branchCount: b.branchCount,
         relation: b.roles?.[0] || "STAFF",
       });
     }
@@ -2039,19 +2354,24 @@ export async function listPlatformUsers({
     }
     const totalOrders = custList.reduce((sum, c) => sum + c.totalOrders, 0);
     const totalSpent = custList.reduce((sum, c) => sum + c.totalSpent, 0);
-    const lastPurchaseAt = custList
-      .map((c) => c.lastPurchaseAt)
-      .filter(Boolean)
-      .sort()
-      .pop() || null;
+    const lastPurchaseAt =
+      custList
+        .map((c) => c.lastPurchaseAt)
+        .filter(Boolean)
+        .sort()
+        .pop() || null;
+    const latestActivityAt =
+      [u.lastLoginAt, lastPurchaseAt, u.createdAt].filter(Boolean).sort().pop() || null;
 
     return {
       id: u.id,
-      authUid: u.authUid,
       fullName: u.fullName,
       email: u.email,
       phone: cleanPhone,
       isSuperAdmin: isSuper,
+      isOwner,
+      ownedBusinessCount: ownedBusinesses.length,
+      ownedBusinesses,
       isActive: Boolean(u.isActive),
       primaryRole,
       businesses: bizList,
@@ -2060,6 +2380,7 @@ export async function listPlatformUsers({
       totalOrders,
       totalSpent,
       lastPurchaseAt,
+      latestActivityAt,
       createdAt: u.createdAt,
       lastLoginAt: u.lastLoginAt,
     };
@@ -2067,12 +2388,15 @@ export async function listPlatformUsers({
 
   const summary = {
     totalUsers: rows.length,
+    ownerCount: rows.filter((u) => u.isOwner).length,
     customerCount: rows.filter((u) => u.primaryRole === "CUSTOMER" || u.customerProfiles.length > 0).length,
     staffCount: rows.filter((u) => u.isSuperAdmin || u.businesses.length > 0).length,
     activeCount: rows.filter((u) => u.isActive).length,
   };
 
-  if (accountType === "CUSTOMERS") {
+  if (accountType === "OWNERS") {
+    rows = rows.filter((u) => u.isOwner);
+  } else if (accountType === "CUSTOMERS") {
     rows = rows.filter((u) => u.primaryRole === "CUSTOMER" || u.customerProfiles.length > 0);
   } else if (accountType === "STAFF") {
     rows = rows.filter((u) => u.isSuperAdmin || u.businesses.length > 0);
@@ -2091,23 +2415,180 @@ export async function listPlatformUsers({
         .some((v) => String(v).toLowerCase().includes(q))
     );
   }
-  if (businessId !== "ALL") {
+  if (businessId && businessId !== "ALL") {
     rows = rows.filter((u) => u.associatedBusinesses.some((b) => b.businessId === businessId));
   }
-  if (roleCode !== "ALL") {
+  if (businessStatus && businessStatus !== "ALL") {
+    const targetBs = String(businessStatus).trim().toUpperCase();
+    rows = rows.filter((u) =>
+      u.businesses.some((b) => b.status === targetBs || b.verificationStatus === targetBs)
+    );
+  }
+  if (roleCode && roleCode !== "ALL") {
     rows = rows.filter((u) => u.primaryRole === roleCode || u.businesses.some((b) => b.roles.includes(roleCode)));
   }
   if (status === "ACTIVE") rows = rows.filter((u) => u.isActive);
   else if (status === "INACTIVE") rows = rows.filter((u) => !u.isActive);
 
-  rows.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const fromMs =
+    fromDate && /^\d{4}-\d{2}-\d{2}$/.test(fromDate)
+      ? new Date(`${fromDate}T00:00:00.000Z`).getTime()
+      : null;
+  const toMs =
+    toDate && /^\d{4}-\d{2}-\d{2}$/.test(toDate)
+      ? new Date(`${toDate}T23:59:59.999Z`).getTime()
+      : null;
+  if (fromMs !== null) {
+    rows = rows.filter((u) => u.createdAt && new Date(u.createdAt).getTime() >= fromMs);
+  }
+  if (toMs !== null) {
+    rows = rows.filter((u) => u.createdAt && new Date(u.createdAt).getTime() <= toMs);
+  }
+
+  switch (String(sortBy || "createdAt_desc")) {
+    case "createdAt_asc":
+      rows.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+      break;
+    case "name_asc":
+      rows.sort((a, b) => String(a.fullName || "").localeCompare(String(b.fullName || "")));
+      break;
+    case "businessCount_desc":
+      rows.sort(
+        (a, b) =>
+          b.ownedBusinessCount - a.ownedBusinessCount ||
+          String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+      );
+      break;
+    case "lastActivity_desc":
+      rows.sort((a, b) =>
+        String(b.latestActivityAt || "").localeCompare(String(a.latestActivityAt || ""))
+      );
+      break;
+    case "createdAt_desc":
+    default:
+      rows.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+      break;
+  }
+
   const total = rows.length;
   const pNum = Math.max(1, Number(page) || 1);
   const pSize = Math.max(1, Math.min(100, Number(pageSize) || 20));
   const pagedUsers = rows.slice((pNum - 1) * pSize, pNum * pSize);
 
+  return {
+    pagedUsers,
+    allMatching: rows,
+    total,
+    summary,
+    page: pNum,
+    pageSize: pSize,
+    businesses: activeBusinesses.map((b) => ({ id: b.id, name: b.name })),
+    authUidByUserId,
+  };
+}
+
+export async function listPlatformUsers({
+  search = "",
+  businessId = "ALL",
+  businessStatus = "ALL",
+  roleCode = "ALL",
+  status = "ALL",
+  accountType = "ALL",
+  fromDate = "",
+  toDate = "",
+  sortBy = "createdAt_desc",
+  page = 1,
+  pageSize = 20,
+} = {}) {
+  // Fetch complete collections with explicit limit/offset pagination so Data Connect's
+  // default 100-row cap never truncates recently registered business owners or memberships.
+  const [users, memberships, userRoles, customerRecords, businesses, branches, subscriptions] =
+    await Promise.all([
+      fetchAllCollectionPages(
+        `query UsersPage($limit: Int!, $offset: Int!) {
+          userProfiles(limit: $limit, offset: $offset, orderBy: [{ createdAt: DESC }]) {
+            id authUid fullName email phone isSuperAdmin isPlatformAdmin isActive lastLoginAt createdAt
+          }
+        }`,
+        "userProfiles"
+      ),
+      fetchAllCollectionPages(
+        `query MembershipsPage($limit: Int!, $offset: Int!) {
+          businessMemberships(limit: $limit, offset: $offset, orderBy: [{ createdAt: DESC }]) {
+            id businessId userId branchId status isActive createdAt
+            business { id name slug businessType city status isActive }
+          }
+        }`,
+        "businessMemberships"
+      ),
+      fetchAllCollectionPages(
+        `query UserRolesPage($limit: Int!, $offset: Int!) {
+          userRoles(limit: $limit, offset: $offset) {
+            membershipId businessId userId role { id code name }
+          }
+        }`,
+        "userRoles"
+      ),
+      fetchAllCollectionPages(
+        `query CustomersPage($limit: Int!, $offset: Int!) {
+          customers(limit: $limit, offset: $offset, orderBy: [{ createdAt: DESC }]) {
+            id authUserId businessId fullName phone email segment loyaltyTier loyaltyPoints totalOrders totalSpent lastPurchaseAt isActive createdAt
+            business { id name slug }
+          }
+        }`,
+        "customers"
+      ),
+      fetchAllCollectionPages(
+        `query BusinessesPage($limit: Int!, $offset: Int!) {
+          businesses(limit: $limit, offset: $offset, orderBy: [{ createdAt: DESC }]) {
+            id name slug businessType city state status isActive createdAt
+          }
+        }`,
+        "businesses"
+      ),
+      fetchAllCollectionPages(
+        `query BranchesPage($limit: Int!, $offset: Int!) {
+          branches(limit: $limit, offset: $offset) {
+            id businessId isActive
+          }
+        }`,
+        "branches"
+      ),
+      fetchAllCollectionPages(
+        `query SubscriptionsPage($limit: Int!, $offset: Int!) {
+          businessSubscriptions(limit: $limit, offset: $offset, orderBy: [{ createdAt: DESC }]) {
+            id businessId planCode billingCycle status createdAt
+          }
+        }`,
+        "businessSubscriptions"
+      ),
+    ]);
+
+  const built = buildPlatformUserRows({
+    users,
+    memberships,
+    userRoles,
+    customerRecords,
+    businesses,
+    branches,
+    subscriptions,
+    search,
+    businessId,
+    businessStatus,
+    roleCode,
+    status,
+    accountType,
+    fromDate,
+    toDate,
+    sortBy,
+    page,
+    pageSize,
+  });
+
   const authMap = new Map();
-  const uids = pagedUsers.map((u) => u.authUid).filter(Boolean);
+  const uids = built.pagedUsers
+    .map((u) => built.authUidByUserId.get(u.id))
+    .filter(Boolean);
   if (uids.length > 0) {
     try {
       const fbRes = await getAdminAuth().getUsers(uids.map((uid) => ({ uid })));
@@ -2122,8 +2603,9 @@ export async function listPlatformUsers({
     }
   }
 
-  const enrichedPage = pagedUsers.map((u) => {
-    const authInfo = u.authUid ? authMap.get(u.authUid) : null;
+  const enrichedPage = built.pagedUsers.map((u) => {
+    const uid = built.authUidByUserId.get(u.id);
+    const authInfo = uid ? authMap.get(uid) : null;
     return {
       ...u,
       emailVerified: authInfo ? authInfo.emailVerified : null,
@@ -2133,12 +2615,12 @@ export async function listPlatformUsers({
 
   return {
     users: enrichedPage,
-    allMatching: rows,
-    total,
-    summary,
-    page: pNum,
-    pageSize: pSize,
-    businesses: businesses.map((b) => ({ id: b.id, name: b.name })),
+    allMatching: built.allMatching,
+    total: built.total,
+    summary: built.summary,
+    page: built.page,
+    pageSize: built.pageSize,
+    businesses: built.businesses,
   };
 }
 

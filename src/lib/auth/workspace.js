@@ -9,9 +9,11 @@ import {
 } from "@/lib/auth/session";
 import {
   findUserProfileByAuthUid,
+  invalidateAuthContextCache,
   registerActiveSession,
   resolveAuthContextByUid,
   resolveImpersonationContext,
+  revokeSessionId,
 } from "@/lib/auth/store";
 import { recordPlatformAudit } from "@/lib/admin/service";
 import { isValidUuid } from "@/lib/branch/service";
@@ -23,6 +25,7 @@ const Q_ALL_ACTIVE_BUSINESSES = `
       id
       name
       slug
+      businessType
       logoUrl
       status
       isActive
@@ -40,8 +43,10 @@ const Q_USER_BUSINESSES = `
         id
         name
         slug
+        businessType
         logoUrl
         status
+        statusReason
         isActive
       }
     }
@@ -78,6 +83,7 @@ export async function getAvailableWorkspacesForSession(session) {
         id: b.id,
         name: b.name,
         slug: b.slug,
+        businessType: b.businessType || null,
         logoUrl: b.logoUrl || null,
         status: b.status || (b.isActive ? "ACTIVE" : "SUSPENDED"),
       }))
@@ -109,20 +115,40 @@ export async function getAvailableWorkspacesForSession(session) {
   const memData = await executeAdminGraphql(Q_USER_BUSINESSES, {
     userId: profile.id,
   });
-  const businesses = (memData?.businessMemberships || [])
+  const activeMemberships = (memData?.businessMemberships || []).filter(
+    (m) => m.isActive && m.status === "ACTIVE" && m.business?.status !== "ARCHIVED"
+  );
+  const businesses = activeMemberships
     .filter(
       (m) =>
-        m.isActive &&
-        m.status === "ACTIVE" &&
         m.business?.isActive &&
-        m.business?.status !== "ARCHIVED"
+        !["PENDING", "REJECTED", "SUSPENDED", "BLOCKED"].includes(
+          String(m.business?.status || "ACTIVE").toUpperCase()
+        )
     )
     .map((m) => ({
       id: m.business.id,
       name: m.business.name,
       slug: m.business.slug,
+      businessType: m.business.businessType || null,
       logoUrl: m.business.logoUrl || null,
       status: m.business.status || "ACTIVE",
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const pendingApplications = activeMemberships
+    .filter((m) => {
+      const st = String(m.business?.status || "").toUpperCase();
+      return st === "PENDING" || st === "REJECTED";
+    })
+    .map((m) => ({
+      id: m.business.id,
+      name: m.business.name,
+      slug: m.business.slug,
+      businessType: m.business.businessType || null,
+      logoUrl: m.business.logoUrl || null,
+      status: String(m.business.status || "PENDING").toUpperCase(),
+      statusReason: m.business.statusReason || null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -139,6 +165,7 @@ export async function getAvailableWorkspacesForSession(session) {
           }
         : null,
       businesses,
+      pendingApplications,
     },
   };
 }
@@ -209,6 +236,13 @@ export async function switchWorkspaceForSession(session, body, request = null) {
 
     const payload = buildSessionPayload(authContext, null);
     const token = signSessionToken(payload);
+    if (session.jti) {
+      await revokeSessionId(session.jti, {
+        userId: profile.id,
+        roleCode: session.user?.role || null,
+        businessId: session.business?.id || null,
+      });
+    }
     await registerActiveSession({
       jti: payload.jti,
       userId: profile.id,
@@ -312,6 +346,13 @@ export async function switchWorkspaceForSession(session, body, request = null) {
     };
 
     const token = signSessionToken(payload);
+    if (session.jti) {
+      await revokeSessionId(session.jti, {
+        userId: profile.id,
+        roleCode: session.user?.role || null,
+        businessId: session.business?.id || null,
+      });
+    }
     await registerActiveSession({
       jti: payload.jti,
       userId: profile.id,
@@ -325,6 +366,8 @@ export async function switchWorkspaceForSession(session, body, request = null) {
       workspaceType: "BUSINESS",
       businessId: impContext.business.id,
       businessName: impContext.business.name,
+      businessType: impContext.business.businessType || null,
+      logoUrl: impContext.business.logoUrl || null,
       redirectTo: "/dashboard",
     });
     return {
@@ -334,6 +377,7 @@ export async function switchWorkspaceForSession(session, body, request = null) {
   }
 
   // 2b. Normal Business User -> Validate Active Membership in PostgreSQL
+  invalidateAuthContextCache(profile.authUid);
   const authContext = await resolveAuthContextByUid(profile.authUid, businessId);
   if (!authContext.ok) {
     return {
@@ -355,6 +399,13 @@ export async function switchWorkspaceForSession(session, body, request = null) {
 
   const payload = buildSessionPayload(authContext, null);
   const token = signSessionToken(payload);
+  if (session.jti) {
+    await revokeSessionId(session.jti, {
+      userId: profile.id,
+      roleCode: session.user?.role || null,
+      businessId: session.business?.id || null,
+    });
+  }
   await registerActiveSession({
     jti: payload.jti,
     userId: profile.id,
@@ -369,6 +420,8 @@ export async function switchWorkspaceForSession(session, body, request = null) {
     workspaceType: "BUSINESS",
     businessId: authContext.business.id,
     businessName: authContext.business.name,
+    businessType: authContext.business.businessType || null,
+    logoUrl: authContext.business.logoUrl || null,
     redirectTo,
   });
   return {

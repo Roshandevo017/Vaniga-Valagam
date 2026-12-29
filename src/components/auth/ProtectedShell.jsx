@@ -881,18 +881,31 @@ function ProtectedShellLayout({ session: serverSession, pageTitle, pageSubtitle,
         ) : null}
 
         <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#0C2922] font-mono text-[11px] font-bold text-[#CBE88B]"
-          >
-            {businessInitials}
-          </span>
+          {session.business?.logoUrl ? (
+            <img
+              src={session.business.logoUrl}
+              alt=""
+              width={32}
+              height={32}
+              decoding="async"
+              className="size-8 shrink-0 rounded-lg border border-border object-cover"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#0C2922] font-mono text-[11px] font-bold text-[#CBE88B]"
+            >
+              {businessInitials}
+            </span>
+          )}
           <div className="min-w-0">
             <p className="font-display truncate text-xs font-bold text-ink" title={businessTitle}>
               {businessTitle}
             </p>
             <p className="mt-0.5 truncate text-[11px] font-medium text-ink-muted">
-              {translateRole(session.user.role)}
+              {session.business?.businessType
+                ? `${session.business.businessType} · ${translateRole(session.user.role)}`
+                : translateRole(session.user.role)}
             </p>
           </div>
         </div>

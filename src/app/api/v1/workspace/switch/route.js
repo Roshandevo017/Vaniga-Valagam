@@ -1,3 +1,8 @@
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitExceededResponse,
+} from "@/lib/auth/rateLimit";
 import { apiError, getServerSession } from "@/lib/auth/session";
 import { switchWorkspaceForSession } from "@/lib/auth/workspace";
 
@@ -5,6 +10,15 @@ export async function POST(request) {
   const session = await getServerSession();
   if (!session.authenticated) {
     return apiError("UNAUTHORIZED", "Authentication required.", 401);
+  }
+
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`workspace:switch:${session.user.id}:${ip}`, {
+    maxRequests: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return rateLimitExceededResponse(rl.retryAfterSeconds);
   }
 
   let body;

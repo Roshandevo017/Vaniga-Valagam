@@ -1,5 +1,5 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
-import { USER_ROLES } from "@/lib/auth/rbac";
+import { assertSuperAdminSession } from "@/lib/admin/service";
 import {
   getGlobalMessagingConfig,
   saveMessagingTemplate,
@@ -11,12 +11,8 @@ import { checkSmsProviderHealth } from "@/lib/messaging/providers/sms";
 
 export async function POST(request) {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (session.user?.role !== USER_ROLES.SUPER_ADMIN) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   let body;
   try {

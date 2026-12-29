@@ -16,6 +16,8 @@ import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import { getEmailConfig } from "@/lib/email/config";
 import { sendTransactionalEmail } from "@/lib/email/service";
 import { dispatchFirebaseVerificationEmail } from "@/lib/auth/verification";
+import { getAuthoritativePlans } from "@/lib/subscription/planCatalogStore";
+import { getGlobalPlatformSettings } from "@/lib/admin/saasConfigService";
 
 export const ALLOWED_BUSINESS_TYPES = [
   "Mobile & Electronics",
@@ -41,10 +43,10 @@ export const ALLOWED_BUSINESS_TYPES = [
 ];
 
 export const PLAN_QUOTAS = {
-  FREE: { maxBranches: 1, maxUsers: 2, status: "ACTIVE" },
-  BASIC: { maxBranches: 3, maxUsers: 10, status: "TRIAL" },
-  PREMIUM: { maxBranches: 25, maxUsers: 100, status: "TRIAL" },
-  GOLD: { maxBranches: 999999, maxUsers: 999999, status: "TRIAL" },
+  FREE: { maxBranches: 1, maxUsers: 2, status: "ACTIVE", trialDays: 0 },
+  BASIC: { maxBranches: 3, maxUsers: 10, status: "TRIAL", trialDays: 7 },
+  PREMIUM: { maxBranches: 10, maxUsers: 25, status: "TRIAL", trialDays: 7 },
+  GOLD: { maxBranches: 999999, maxUsers: 999999, status: "TRIAL", trialDays: 7 },
 };
 
 const M_REGISTER_OWNER = `
@@ -311,11 +313,11 @@ export function validateRegistrationPayload(body) {
   if (!/^[A-Z]{3}$/.test(currency)) {
     return { valid: false, message: "Currency must be a 3-letter ISO code." };
   }
-  if (!PLAN_QUOTAS[planCode]) {
-    return { valid: false, message: "Select Free, Basic, or Premium plan." };
+  if (!planCode || !/^[A-Z0-9_-]{2,40}$/.test(planCode)) {
+    return { valid: false, message: "Select a valid subscription plan." };
   }
-  if (billingCycle !== "MONTHLY" && billingCycle !== "ANNUAL") {
-    return { valid: false, message: "Billing cycle must be Monthly or Annual." };
+  if (billingCycle !== "MONTHLY" && billingCycle !== "ANNUAL" && billingCycle !== "YEARLY" && billingCycle !== "TRIAL") {
+    return { valid: false, message: "Billing cycle must be Monthly, Yearly, or Trial." };
   }
   if (!acceptedTerms) {
     return {
@@ -347,14 +349,72 @@ export function validateRegistrationPayload(body) {
       country,
       timezone,
       planCode,
-      billingCycle,
-      quota: PLAN_QUOTAS[planCode],
+      billingCycle: billingCycle === "YEARLY" ? "ANNUAL" : billingCycle,
+      quota: PLAN_QUOTAS[planCode] || null,
     },
   };
 }
 
 export async function registerBusinessAndOwner(input) {
   const adminAuth = getAdminAuth();
+
+  // 0. Resolve the selected plan from the single authoritative DB plan catalog.
+  const [allPlans, globalCfg] = await Promise.all([
+    getAuthoritativePlans({ includeInactive: true }).catch(() => []),
+    getGlobalPlatformSettings().catch(() => ({ settings: { defaultTrialDays: 14 } })),
+  ]);
+  const defaultTrialDays = Math.max(1, Number(globalCfg?.settings?.defaultTrialDays || 14));
+  let resolvedPlan = null;
+  if (allPlans.length > 0) {
+    resolvedPlan = allPlans.find((p) => p.code === String(input.planCode).toUpperCase()) || null;
+    if (!resolvedPlan) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INVALID_PLAN",
+        message: `Selected plan "${input.planCode}" does not exist.`,
+      };
+    }
+    if (!resolvedPlan.isActive) {
+      return {
+        ok: false,
+        status: 422,
+        code: "PLAN_UNAVAILABLE",
+        message: `Selected plan "${resolvedPlan.name}" is no longer available for new registrations.`,
+      };
+    }
+  } else if (!PLAN_QUOTAS[input.planCode]) {
+    return {
+      ok: false,
+      status: 422,
+      code: "INVALID_PLAN",
+      message: "Select a valid subscription plan.",
+    };
+  }
+
+  const isTrialPlan = resolvedPlan
+    ? resolvedPlan.category === "TRIAL" || resolvedPlan.isTrial
+    : PLAN_QUOTAS[input.planCode]?.status === "TRIAL";
+  const resolvedStatus = resolvedPlan
+    ? (isTrialPlan || Number(resolvedPlan.price || 0) > 0 ? "TRIAL" : "ACTIVE")
+    : PLAN_QUOTAS[input.planCode].status;
+  const resolvedMaxBranches = resolvedPlan
+    ? Number(resolvedPlan.maxBranches || 1)
+    : PLAN_QUOTAS[input.planCode].maxBranches;
+  const resolvedMaxUsers = resolvedPlan
+    ? Number(resolvedPlan.maxEmployees || resolvedPlan.maxUsers || 2)
+    : PLAN_QUOTAS[input.planCode].maxUsers;
+  const resolvedBillingCycle = isTrialPlan ? "TRIAL" : input.billingCycle;
+  const validityDays = resolvedPlan
+    ? Math.max(
+        1,
+        Number(
+          isTrialPlan
+            ? (resolvedPlan.trialConfig?.durationDays ?? resolvedPlan.validityDays ?? defaultTrialDays)
+            : resolvedPlan.validityDays ?? 30
+        )
+      )
+    : (isTrialPlan ? defaultTrialDays : 30);
 
   // 1. Check PostgreSQL for duplicate email / phone / slug before creating Auth user.
   const dupCheck = await executeAdminGraphql(Q_CHECK_DUPLICATE, {
@@ -447,16 +507,14 @@ export async function registerBusinessAndOwner(input) {
   const roleId = crypto.randomUUID().replace(/-/g, "");
   const membershipId = crypto.randomUUID().replace(/-/g, "");
 
-  // Compute subscription timestamps: only set trialEndsAt for TRIAL plans,
-  // endsAt for ACTIVE (free) plans. Never invent dates for existing records.
+  // Compute subscription timestamps from the authoritative plan duration.
   const now = new Date();
   const startsAtIso = now.toISOString();
   let endsAtIso = null;
   let trialEndsAtIso = null;
-  const validityDays = 30;
-  if (input.quota.status === "TRIAL") {
+  if (resolvedStatus === "TRIAL") {
     trialEndsAtIso = new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString();
-  } else if (input.quota.status === "ACTIVE") {
+  } else if (resolvedStatus === "ACTIVE") {
     endsAtIso = new Date(now.getTime() + validityDays * 24 * 60 * 60 * 1000).toISOString();
   }
 
@@ -486,11 +544,11 @@ export async function registerBusinessAndOwner(input) {
       ownerFullName: input.ownerFullName,
       roleId,
       membershipId,
-      planCode: input.planCode,
-      billingCycle: input.billingCycle,
-      subscriptionStatus: input.quota.status,
-      maxBranches: input.quota.maxBranches,
-      maxUsers: input.quota.maxUsers,
+      planCode: resolvedPlan ? resolvedPlan.code : input.planCode,
+      billingCycle: resolvedBillingCycle,
+      subscriptionStatus: resolvedStatus,
+      maxBranches: resolvedMaxBranches,
+      maxUsers: resolvedMaxUsers,
       startsAt: startsAtIso,
       endsAt: endsAtIso,
       trialEndsAt: trialEndsAtIso,
@@ -504,6 +562,75 @@ export async function registerBusinessAndOwner(input) {
       code: "REGISTRATION_FAILED",
       message: "Unable to complete business onboarding. Please try again.",
     };
+  }
+
+  // 4b. Record BUSINESS_CREATED audit log idempotently (non-blocking so committed onboarding is never disrupted).
+  try {
+    const existingAudit = await executeAdminGraphql(
+      `query FindBusinessCreatedAudit($targetId: UUID!) {
+        platformAuditLogs(
+          where: {
+            _and: [
+              { action: { eq: "BUSINESS_CREATED" } }
+              { targetId: { eq: $targetId } }
+            ]
+          }
+          limit: 1
+        ) {
+          id
+        }
+      }`,
+      { targetId: businessId }
+    );
+    if (!(existingAudit?.platformAuditLogs?.length > 0)) {
+      await executeAdminGraphql(
+        `mutation InsertRegistrationBusinessAudit(
+          $actorUserId: UUID
+          $targetId: UUID
+          $businessName: String
+          $summary: String!
+          $metadataJson: String
+        ) {
+          platformAuditLog_insert(
+            data: {
+              actorUserId: $actorUserId
+              action: "BUSINESS_CREATED"
+              targetType: "BUSINESS"
+              targetId: $targetId
+              businessName: $businessName
+              result: "SUCCESS"
+              summary: $summary
+              metadataJson: $metadataJson
+            }
+          )
+        }`,
+        {
+          actorUserId: userId,
+          targetId: businessId,
+          businessName: String(input.businessName).slice(0, 150),
+          summary: `Initial business registration completed for "${input.businessName}"`.slice(0, 255),
+          metadataJson: JSON.stringify({
+            businessId,
+            previousStatus: null,
+            newStatus: "ACTIVE",
+            initialRegistration: true,
+            planCode: resolvedPlan ? resolvedPlan.code : input.planCode,
+            billingCycle: resolvedBillingCycle,
+            subscriptionStatus: resolvedStatus,
+            validityDays,
+            trialEndsAt: trialEndsAtIso,
+            changedFields: ["business", "branch", "owner", "subscription"],
+            timestamp: startsAtIso,
+          }),
+        }
+      );
+    }
+  } catch (auditErr) {
+    console.error("Initial registration BUSINESS_CREATED audit error:", {
+      businessId,
+      userId,
+      message: auditErr?.message || String(auditErr),
+    });
   }
 
   // 5. Dispatch Firebase email verification (non-blocking).
@@ -533,8 +660,8 @@ export async function registerBusinessAndOwner(input) {
       variables: {
         ownerName: input.ownerFullName,
         businessName: input.businessName,
-        planName: input.planCode,
-        trialEndsAt: input.quota.status === "TRIAL" ? "14 days trial" : "Active",
+        planName: resolvedPlan ? resolvedPlan.name : input.planCode,
+        trialEndsAt: resolvedStatus === "TRIAL" ? `${validityDays} days trial` : "Active",
       },
       dedupeKey: `registration:${businessId}`,
       businessId,
@@ -565,11 +692,16 @@ export async function registerBusinessAndOwner(input) {
     },
     branchId,
     subscription: {
-      planCode: input.planCode,
-      billingCycle: input.billingCycle,
-      status: input.quota.status,
-      maxBranches: input.quota.maxBranches,
-      maxUsers: input.quota.maxUsers,
+      planCode: resolvedPlan ? resolvedPlan.code : input.planCode,
+      planName: resolvedPlan ? resolvedPlan.name : input.planCode,
+      billingCycle: resolvedBillingCycle,
+      status: resolvedStatus,
+      maxBranches: resolvedMaxBranches,
+      maxUsers: resolvedMaxUsers,
+      startsAt: startsAtIso,
+      endsAt: endsAtIso,
+      trialEndsAt: trialEndsAtIso,
+      validityDays,
     },
     verificationEmailQueued,
   };

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { formatPlanName } from "@/lib/subscription/formatPlanName";
+import { calculatePlanGstBreakdown } from "@/lib/subscription/planCatalog";
 import { useSyncedFlash } from "@/components/providers/FlashNotificationProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Badge } from "@/components/ui/Badge";
@@ -362,10 +363,39 @@ export function SubscriptionClient() {
 
   const current = data?.currentSubscription;
   const plans = data?.plans || [];
+  const gstInfo = data?.gstInfo || {};
   const history = data?.history || [];
   const payments = data?.payments || [];
   const usage = data?.usage || {};
   const canManage = Boolean(data?.permissions?.canManage);
+
+  const computePlanOrderPricing = (plan, cycle) => {
+    const isTrial = plan?.category === "TRIAL" || plan?.isTrial;
+    const isYearly = cycle === "ANNUAL" || cycle === "YEARLY" || plan?.billingCycle === "YEARLY";
+    const monthlyAmt = Number(plan?.monthlyPrice ?? plan?.price ?? 0);
+    const annualAmt = Number(plan?.annualPrice ?? 0);
+    const rawPrice = isTrial
+      ? 0
+      : isYearly
+      ? annualAmt > monthlyAmt * 2
+        ? annualAmt
+        : annualAmt > 0
+        ? annualAmt * 12
+        : monthlyAmt * 12
+      : monthlyAmt;
+    const gstRate = isTrial ? 0 : Number(plan?.gstRate ?? gstInfo?.gstRate ?? 0);
+    const gst = calculatePlanGstBreakdown({
+      price: rawPrice,
+      gstRate,
+      gstInclusive: Boolean(plan?.gstInclusive),
+      supplierState: gstInfo?.supplierState || null,
+      supplierGstin: gstInfo?.supplierGstin || null,
+      recipientState: gstInfo?.buyerState || null,
+      recipientGstin: gstInfo?.buyerGstin || null,
+      currency: plan?.currency || "INR",
+    });
+    return { rawPrice, isTrial, isYearly, gst };
+  };
 
   return (
     <div className="space-y-6">
@@ -517,23 +547,23 @@ export function SubscriptionClient() {
               .filter(
                 (p) =>
                   p.isActive !== false &&
-                  !/^(FREE_\d+|UPG_\d+|UNLIM_\d+|TRAIL|TRIAL(_.*)?|TR12|CST70)$/i.test(String(p.code || ""))
+                  p.category !== "TRIAL" &&
+                  !p.isTrial &&
+                  !/^(QA_|NEG_|FREE_\d+|UPG_\d+|UNLIM_\d+|TRAIL|TRIAL(_.*)?|TR12|CST70)$/i.test(String(p.code || "")) &&
+                  (billingCycle === "ANNUAL" ? p.billingCycle === "YEARLY" || Number(p.annualPrice || 0) > 0 : p.billingCycle !== "YEARLY")
               )
               .map((plan) => {
-              const price =
-                billingCycle === "ANNUAL"
-                  ? plan.annualPrice > plan.monthlyPrice * 2
-                    ? plan.annualPrice
-                    : plan.annualPrice * 12
-                  : plan.monthlyPrice;
+              const { gst, isYearly } = computePlanOrderPricing(plan, billingCycle);
+              const price = gst.basePrice;
               const isCurrent =
                 current?.planCode === plan.code &&
                 ["ACTIVE", "TRIAL"].includes(current?.effectiveStatus || current?.status) &&
-                current?.billingCycle === billingCycle;
-              const daysCount = Number(plan.validityDays || 30);
+                (current?.billingCycle === billingCycle || (billingCycle === "ANNUAL" && current?.billingCycle === "YEARLY"));
+              const daysCount = Number(plan.validityDays || (isYearly ? 365 : 30));
               const limitsText = String(plan.limits || "")
                 .replace(/\b1 Branches\b/g, "1 Branch")
                 .replace(/\b1 Users\b/g, "1 User");
+              const currencySym = plan.currency && plan.currency !== "INR" ? `${plan.currency} ` : "₹";
               return (
                 <div
                   key={plan.code}
@@ -560,18 +590,52 @@ export function SubscriptionClient() {
                       )}
                     </div>
                     <p className="mt-1 text-xs text-ink-muted">{plan.tagline}</p>
-                    <div className="mt-4 text-2xl font-extrabold text-ink">
-                      {plan.currency && plan.currency !== "INR" ? `${plan.currency} ` : "₹"}{price}
+                    <div className="mt-4 text-2xl font-extrabold text-ink tabular-nums">
+                      {currencySym}{formatDecimal(price)}
                       <span className="text-xs font-medium text-ink-muted">
                         {" "}
-                        / {billingCycle === "ANNUAL" ? "year" : daysCount === 1 ? "1 day" : `${daysCount} days`}
+                        / {isYearly ? "year" : daysCount === 1 ? "1 day" : `${daysCount} days`}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs font-semibold text-brand-700">
+                    {gst.isTaxApplicable ? (
+                      <div className="mt-2.5 space-y-1 rounded-xl border border-border bg-surface-subtle p-2.5 text-[11px] text-ink-muted tabular-nums">
+                        <div className="flex justify-between">
+                          <span>Base Price (Excl. GST)</span>
+                          <span className="font-medium text-ink">{currencySym}{formatDecimal(gst.basePrice)}</span>
+                        </div>
+                        {gst.supplyType === "INTER_STATE" ? (
+                          <div className="flex justify-between">
+                            <span>IGST ({gst.igstRate}%)</span>
+                            <span>{currencySym}{formatDecimal(gst.igstAmount)}</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex justify-between">
+                              <span>CGST ({gst.cgstRate}%)</span>
+                              <span>{currencySym}{formatDecimal(gst.cgstAmount)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>SGST ({gst.sgstRate}%)</span>
+                              <span>{currencySym}{formatDecimal(gst.sgstAmount)}</span>
+                            </div>
+                          </>
+                        )}
+                        <div className="flex justify-between border-t border-border pt-1 font-bold text-primary">
+                          <span>Total Payable (Incl. GST)</span>
+                          <span>{currencySym}{formatDecimal(gst.finalPrice)}</span>
+                        </div>
+                        {gst.placeOfSupply ? (
+                          <div className="text-[10px] text-ink-subtle">
+                            {gst.supplyType === "INTER_STATE" ? "Inter-State" : "Intra-State"} · Place of Supply: {gst.placeOfSupply}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="mt-3 text-xs font-semibold text-brand-700">
                       {limitsText}
                     </div>
-                    <ul className="mt-4 space-y-1.5 text-xs text-ink-muted">
-                      {plan.features.map((f) => (
+                    <ul className="mt-3 space-y-1.5 text-xs text-ink-muted">
+                      {(plan.featureLabels?.length ? plan.featureLabels : plan.features).map((f) => (
                         <li key={f}>&bull; {f}</li>
                       ))}
                     </ul>
@@ -580,7 +644,7 @@ export function SubscriptionClient() {
                   {canManage ? (
                     <button
                       type="button"
-                      disabled={submitting || (isCurrent && Number(price) <= 0)}
+                      disabled={submitting || (isCurrent && Number(gst.finalPrice) <= 0)}
                       onClick={() => {
                         setOrderAction(isCurrent ? "RENEW" : "CHANGE_PLAN");
                         setOrderPlan(plan);
@@ -588,7 +652,7 @@ export function SubscriptionClient() {
                       className="mt-5 w-full rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
                     >
                       {isCurrent
-                        ? Number(price) > 0
+                        ? Number(gst.finalPrice) > 0
                           ? `Renew ${formatPlanName(plan.code, plan.name)}`
                           : "Active Plan"
                         : `Select ${formatPlanName(plan.code, plan.name)}`}
@@ -749,34 +813,65 @@ export function SubscriptionClient() {
             </div>
 
             {(() => {
-              const orderAmount =
-                billingCycle === "ANNUAL"
-                  ? orderPlan.annualPrice > orderPlan.monthlyPrice * 2
-                    ? Number(orderPlan.annualPrice)
-                    : Number(orderPlan.annualPrice) * 12
-                  : Number(orderPlan.monthlyPrice);
-              const validityDays =
-                billingCycle === "ANNUAL"
-                  ? Math.max(365, Number(orderPlan.validityDays || 30) * 12)
-                  : Number(orderPlan.validityDays || 30);
+              const { gst, isYearly } = computePlanOrderPricing(orderPlan, billingCycle);
+              const orderAmount = gst.finalPrice;
+              const validityDays = isYearly
+                ? Math.max(365, Number(orderPlan.validityDays || 365))
+                : Number(orderPlan.validityDays || 30);
               const needsPayment = orderAmount > 0;
               const providerReady = Boolean(data?.paymentProvider?.configured);
+              const currencySym = orderPlan.currency && orderPlan.currency !== "INR" ? `${orderPlan.currency} ` : "₹";
 
               return (
                 <div className="mt-4 space-y-4 text-xs">
-                  <div className="rounded-xl border border-border bg-surface-muted/40 p-4">
+                  <div className="space-y-2 rounded-xl border border-border bg-surface-muted/40 p-4 tabular-nums">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-ink">
                         {formatPlanName(orderPlan.code, orderPlan.name)}
                       </span>
                       <span className="text-base font-extrabold text-brand-700">
-                        ₹{formatDecimal(orderAmount)}
+                        {currencySym}{formatDecimal(orderAmount)}
                       </span>
                     </div>
-                    <p className="mt-1 text-ink-muted">
-                      {ui("operations.billingCycle")}: {billingCycle} • Validity: {validityDays} {ui("operations.days")}
+                    <p className="text-ink-muted">
+                      {ui("operations.billingCycle")}: {isYearly ? "YEARLY" : billingCycle} • Validity: {validityDays} {ui("operations.days")}
                     </p>
-                    <p className="mt-1 font-semibold text-ink">{orderPlan.limits}</p>
+                    <p className="font-semibold text-ink">{orderPlan.limits}</p>
+
+                    {gst.isTaxApplicable ? (
+                      <div className="mt-2 space-y-1 border-t border-border pt-2 text-ink-muted">
+                        <div className="flex justify-between">
+                          <span>Taxable Base Price</span>
+                          <span>{currencySym}{formatDecimal(gst.basePrice)}</span>
+                        </div>
+                        {gst.supplyType === "INTER_STATE" ? (
+                          <div className="flex justify-between">
+                            <span>IGST ({gst.igstRate}%)</span>
+                            <span>{currencySym}{formatDecimal(gst.igstAmount)}</span>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex justify-between">
+                              <span>CGST ({gst.cgstRate}%)</span>
+                              <span>{currencySym}{formatDecimal(gst.cgstAmount)}</span>
+                            </div>
+                            <div className="flex justify-between">
+                              <span>SGST ({gst.sgstRate}%)</span>
+                              <span>{currencySym}{formatDecimal(gst.sgstAmount)}</span>
+                            </div>
+                          </>
+                        )}
+                        <div className="flex justify-between border-t border-border pt-1.5 font-bold text-ink">
+                          <span>Final Payable (Incl. {gst.gstRate}% GST)</span>
+                          <span>{currencySym}{formatDecimal(gst.finalPrice)}</span>
+                        </div>
+                        <p className="text-[10px] text-ink-subtle">
+                          {gst.supplyType === "INTER_STATE" ? "Inter-State Supply" : "Intra-State Supply"}
+                          {gst.placeOfSupply ? ` · Place of Supply: ${gst.placeOfSupply}` : ""}
+                          {gstInfo?.sacCode ? ` · SAC: ${gstInfo.sacCode}` : ""}
+                        </p>
+                      </div>
+                    ) : null}
                   </div>
 
                   {orderPlan.features?.length ? (

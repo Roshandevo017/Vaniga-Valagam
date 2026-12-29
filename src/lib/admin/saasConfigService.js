@@ -165,13 +165,13 @@ export async function getUsageAndLimitsOverview() {
     }),
     executeAdminGraphql(
       `query GetUsageAndLimits {
-        businesses { id name slug status }
-        branches { id businessId isActive }
-        businessMemberships { id businessId isActive }
-        products { id businessId isActive }
-        customers { id businessId }
-        businessSubscriptions { id businessId planCode status maxBranches maxUsers createdAt }
-        subscriptionPlans { code name maxBranches maxEmployees maxCustomers }
+        businesses(limit: 500) { id name slug status }
+        branches(limit: 500) { id businessId isActive }
+        businessMemberships(limit: 500) { id businessId isActive }
+        products(limit: 500) { id businessId isActive }
+        customers(limit: 500) { id businessId }
+        businessSubscriptions(limit: 500, orderBy: [{ createdAt: DESC }]) { id businessId planCode status maxBranches maxUsers createdAt }
+        subscriptionPlans(limit: 200) { code name maxBranches maxEmployees maxCustomers }
       }`,
       {}
     ),
@@ -345,7 +345,7 @@ export async function updateGlobalPlatformSettings(session, body) {
 
 async function ensureSeedTemplates() {
   const existing = await executeAdminGraphql(
-    `query { notificationTemplates { id templateKey channel name subject bodyHtml bodyText variablesJson version isActive updatedAt } }`,
+    `query { notificationTemplates(limit: 200) { id templateKey channel name subject bodyHtml bodyText variablesJson version isActive updatedAt } }`,
     {}
   );
   const rows = existing?.notificationTemplates || [];
@@ -380,7 +380,7 @@ async function ensureSeedTemplates() {
     }
   }
   const refreshed = await executeAdminGraphql(
-    `query { notificationTemplates { id templateKey channel name subject bodyHtml bodyText variablesJson version isActive updatedAt } }`,
+    `query { notificationTemplates(limit: 200) { id templateKey channel name subject bodyHtml bodyText variablesJson version isActive updatedAt } }`,
     {}
   );
   return refreshed?.notificationTemplates || [];

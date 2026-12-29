@@ -6,7 +6,7 @@ import { resolveStorefrontHost } from "@/lib/shop/domain";
 
 const PROTECTED_PREFIXES = ["/admin", "/dashboard"];
 const AUTH_PAGES = ["/login", "/register", "/forgot-password", "/reset-password"];
-const NON_STOREFRONT_PREFIXES = ["/api", "/_next", "/admin", "/dashboard", ...AUTH_PAGES];
+const NON_STOREFRONT_PREFIXES = ["/api", "/_next", "/admin", "/dashboard", "/p", ...AUTH_PAGES];
 
 export async function middleware(request) {
   const { pathname, search } = request.nextUrl;

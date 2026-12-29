@@ -1369,6 +1369,43 @@ export async function getActiveAnnouncementsForBusinessSession(session) {
     .sort((a, b) => String(b.startsAt || b.createdAt).localeCompare(String(a.startsAt || a.createdAt)));
 }
 
+const globalForDismiss = globalThis;
+if (!globalForDismiss.__vvDismissInFlight) {
+  globalForDismiss.__vvDismissInFlight = new Map();
+}
+const inFlightDismissals = globalForDismiss.__vvDismissInFlight;
+
+export function isAnnouncementDismissalUniqueConflict(err) {
+  const msg = String(err?.message || err || "");
+  if (msg.includes("announcement_dismissals_announcementId_userId_businessId_uidx")) {
+    return true;
+  }
+  const lower = msg.toLowerCase();
+  const isUniqueErr =
+    lower.includes("23505") ||
+    lower.includes("unique constraint") ||
+    lower.includes("duplicate key");
+  const isDismissalTable =
+    lower.includes("announcement_dismissal") ||
+    lower.includes("announcementdismissal");
+  return isUniqueErr && isDismissalTable;
+}
+
+const Q_CHECK_DISMISSAL = `
+  query CheckDismissal($announcementId: UUID!, $userId: UUID!, $businessId: UUID!) {
+    announcementDismissals(
+      where: {
+        _and: [
+          { announcementId: { eq: $announcementId } },
+          { userId: { eq: $userId } },
+          { businessId: { eq: $businessId } }
+        ]
+      },
+      limit: 1
+    ) { id }
+  }
+`;
+
 export async function dismissAnnouncementForBusinessSession(session, announcementId) {
   const businessId = session?.business?.id;
   const userId = session?.user?.id;
@@ -1376,30 +1413,51 @@ export async function dismissAnnouncementForBusinessSession(session, announcemen
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid announcementId or business context." };
   }
 
-  const existing = await executeAdminGraphql(
-    `query CheckDismissal($announcementId: UUID!, $userId: UUID!, $businessId: UUID!) {
-      announcementDismissals(
-        where: {
-          _and: [
-            { announcementId: { eq: $announcementId } },
-            { userId: { eq: $userId } },
-            { businessId: { eq: $businessId } }
-          ]
-        },
-        limit: 1
-      ) { id }
-    }`,
-    { announcementId, userId, businessId }
-  );
-
-  if (!existing?.announcementDismissals?.length) {
-    await executeAdminGraphql(
-      `mutation InsertDismissal($announcementId: UUID!, $userId: UUID!, $businessId: UUID!) {
-        announcementDismissal_insert(data: { announcementId: $announcementId, userId: $userId, businessId: $businessId })
-      }`,
-      { announcementId, userId, businessId }
-    );
+  const key = `${announcementId}:${userId}:${businessId}`;
+  const inFlight = inFlightDismissals.get(key);
+  if (inFlight) {
+    return inFlight;
   }
 
-  return { ok: true };
+  const promise = (async () => {
+    const existing = await executeAdminGraphql(Q_CHECK_DISMISSAL, {
+      announcementId,
+      userId,
+      businessId,
+    });
+    if (existing?.announcementDismissals?.length) {
+      return { ok: true, alreadyDismissed: true };
+    }
+
+    try {
+      await executeAdminGraphql(
+        `mutation InsertDismissal($announcementId: UUID!, $userId: UUID!, $businessId: UUID!) {
+          announcementDismissal_insert(data: { announcementId: $announcementId, userId: $userId, businessId: $businessId })
+        }`,
+        { announcementId, userId, businessId }
+      );
+      return { ok: true, alreadyDismissed: false };
+    } catch (err) {
+      // Only treat verified unique-constraint conflicts on this exact dismissal
+      // record as idempotent success; rethrow all other database errors.
+      if (isAnnouncementDismissalUniqueConflict(err)) {
+        const recheck = await executeAdminGraphql(Q_CHECK_DISMISSAL, {
+          announcementId,
+          userId,
+          businessId,
+        }).catch(() => null);
+        if (recheck?.announcementDismissals?.length) {
+          return { ok: true, alreadyDismissed: true };
+        }
+      }
+      throw err;
+    }
+  })();
+
+  inFlightDismissals.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightDismissals.delete(key);
+  }
 }

@@ -158,6 +158,7 @@ const Q_MEMBERSHIPS_BY_USER = `
         id
         name
         slug
+        businessType
         logoUrl
         status
         isActive
@@ -471,11 +472,14 @@ async function fetchAuthContextByUid(authUid, preferredBusinessId = null) {
       id: membership.business.id,
       name: membership.business.name,
       slug: membership.business.slug,
+      businessType: membership.business.businessType || null,
+      logoUrl: membership.business.logoUrl || null,
     },
     authorizedBusinesses: activeMemberships.map((m) => ({
       id: m.business.id,
       name: m.business.name,
       slug: m.business.slug,
+      businessType: m.business.businessType || null,
       logoUrl: m.business.logoUrl || null,
     })),
     authorizedBranches,

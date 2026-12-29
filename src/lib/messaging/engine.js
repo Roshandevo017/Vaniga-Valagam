@@ -963,9 +963,9 @@ export async function getSuperAdminMessagingOverview() {
     listDeliveryLogs({ limit: 300 }),
     executeAdminGraphql(
       `query GetBusinessesForMsgOverview {
-        businesses { id name slug status isActive }
-        businessSubscriptions { businessId planCode status createdAt }
-        platformConfigs(where: { category: { eq: "MESSAGING_BIZ" } }) { configKey updatedAt valueJson }
+        businesses(limit: 500, orderBy: [{ createdAt: DESC }]) { id name slug status isActive }
+        businessSubscriptions(limit: 500, orderBy: [{ createdAt: DESC }]) { businessId planCode status createdAt }
+        platformConfigs(where: { category: { eq: "MESSAGING_BIZ" } }, limit: 500) { configKey updatedAt valueJson }
       }`,
       {}
     ),

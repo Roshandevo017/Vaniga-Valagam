@@ -9,8 +9,11 @@ import { CardSkeleton, TableSkeleton } from "@/components/ui/LoadingState";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { fetchJsonWithTimeout, isAbortError, useLatestRequest } from "@/lib/utils/asyncRequest";
 import {
+  Ban,
+  Building2,
   CheckCircle2,
   Clock,
+  Download,
   Eye,
   FileCheck2,
   RefreshCw,
@@ -26,6 +29,7 @@ const STATUS_TABS = [
   { key: "APPROVED", label: "Approved" },
   { key: "REJECTED", label: "Rejected" },
   { key: "SUSPENDED", label: "Suspended" },
+  { key: "BLOCKED", label: "Blocked" },
 ];
 
 function getStatusTone(status) {
@@ -77,13 +81,19 @@ export function AdminVerificationsClient() {
   const { beginRequest, isCurrent } = useLatestRequest();
 
   const [items, setItems] = useState([]);
-  const [counts, setCounts] = useState({ total: 0, pending: 0, approved: 0, rejected: 0, suspended: 0 });
+  const [counts, setCounts] = useState({ total: 0, pending: 0, approved: 0, rejected: 0, suspended: 0, blocked: 0 });
+  const [filterFacets, setFilterFacets] = useState({ cities: [], businessTypes: [], planCodes: [] });
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 15;
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [cityFilter, setCityFilter] = useState("ALL");
+  const [businessTypeFilter, setBusinessTypeFilter] = useState("ALL");
+  const [planFilter, setPlanFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -96,18 +106,30 @@ export function AdminVerificationsClient() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const buildFilterParams = useCallback(
+    (includePaging = true) => {
+      const params = new URLSearchParams({ status: statusFilter });
+      if (includePaging) {
+        params.set("page", String(page));
+        params.set("pageSize", String(pageSize));
+      }
+      if (search.trim()) params.set("q", search.trim());
+      if (cityFilter !== "ALL") params.set("city", cityFilter);
+      if (businessTypeFilter !== "ALL") params.set("businessType", businessTypeFilter);
+      if (planFilter !== "ALL") params.set("planCode", planFilter);
+      if (fromDate) params.set("fromDate", fromDate);
+      if (toDate) params.set("toDate", toDate);
+      return params;
+    },
+    [statusFilter, page, pageSize, search, cityFilter, businessTypeFilter, planFilter, fromDate, toDate]
+  );
+
   const loadList = useCallback(async () => {
     const { requestId, signal } = beginRequest();
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(pageSize),
-        status: statusFilter,
-      });
-      if (search.trim()) params.set("q", search.trim());
-
+      const params = buildFilterParams(true);
       const { res, json } = await fetchJsonWithTimeout(
         `/api/v1/admin/verifications?${params.toString()}`,
         { signal }
@@ -117,7 +139,10 @@ export function AdminVerificationsClient() {
         throw new Error(json?.error?.message || "Failed to load business verifications.");
       }
       setItems(json.data.items || []);
-      setCounts(json.data.counts || { total: 0, pending: 0, approved: 0, rejected: 0, suspended: 0 });
+      setCounts(
+        json.data.counts || { total: 0, pending: 0, approved: 0, rejected: 0, suspended: 0, blocked: 0 }
+      );
+      setFilterFacets(json.data.filters || { cities: [], businessTypes: [], planCodes: [] });
       setTotal(json.data.total || 0);
     } catch (err) {
       if (isAbortError(err) || !isCurrent(requestId)) return;
@@ -125,7 +150,13 @@ export function AdminVerificationsClient() {
     } finally {
       if (isCurrent(requestId)) setLoading(false);
     }
-  }, [beginRequest, isCurrent, page, statusFilter, search]);
+  }, [beginRequest, isCurrent, buildFilterParams]);
+
+  const handleExportCsv = () => {
+    const params = buildFilterParams(false);
+    params.set("export", "csv");
+    window.location.href = `/api/v1/admin/verifications?${params.toString()}`;
+  };
 
   useEffect(() => {
     loadList();
@@ -169,6 +200,7 @@ export function AdminVerificationsClient() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action: actionConfirm.action,
+            expectedStatus: detail?.business?.status,
             reason: reason.trim() || undefined,
             notes: notes.trim() || undefined,
           }),
@@ -195,7 +227,7 @@ export function AdminVerificationsClient() {
   return (
     <div className="min-w-0 max-w-full space-y-6">
       {/* KPI Summary */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-card border border-border bg-surface p-4 shadow-card">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Pending Review</span>
@@ -224,52 +256,125 @@ export function AdminVerificationsClient() {
           </div>
           <p className="font-display mt-2 text-2xl font-bold text-ink">{counts.suspended}</p>
         </div>
+        <div className="rounded-card border border-border bg-surface p-4 shadow-card">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Blocked</span>
+            <Ban className="size-4 text-danger" />
+          </div>
+          <p className="font-display mt-2 text-2xl font-bold text-ink">{counts.blocked || 0}</p>
+        </div>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 shadow-card lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((tab) => (
+      <div className="space-y-3 rounded-card border border-border bg-surface p-4 shadow-card">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-1.5">
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  setPage(1);
+                }}
+                className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${
+                  statusFilter === tab.key
+                    ? "bg-primary text-on-primary shadow-xs"
+                    : "bg-surface-muted text-ink-muted hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search business, owner, GSTIN..."
+                className="w-full rounded-control border border-border bg-porcelain py-2 pl-9 pr-3 text-xs text-ink outline-none focus:border-primary"
+              />
+            </div>
             <button
-              key={tab.key}
               type="button"
-              onClick={() => {
-                setStatusFilter(tab.key);
-                setPage(1);
-              }}
-              className={`rounded-control px-3 py-1.5 text-xs font-semibold transition ${
-                statusFilter === tab.key
-                  ? "bg-primary text-on-primary shadow-xs"
-                  : "bg-surface-muted text-ink-muted hover:text-ink"
-              }`}
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-porcelain px-3 py-2 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
             >
-              {tab.label}
+              <Download className="size-3.5" />
+              Export CSV
             </button>
-          ))}
+            <Link
+              href="/admin/notifications"
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-porcelain px-3 py-2 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+            >
+              Notifications
+            </Link>
+            <button
+              type="button"
+              onClick={loadList}
+              className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface-muted px-3 py-2 text-xs font-semibold text-ink hover:bg-border/40"
+            >
+              <RefreshCw className="size-3.5" />
+              Refresh
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search business, owner, GSTIN..."
-              className="w-full rounded-control border border-border bg-porcelain py-2 pl-9 pr-3 text-xs text-ink outline-none focus:border-primary"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={loadList}
-            className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface-muted px-3 py-2 text-xs font-semibold text-ink hover:bg-border/40"
+        <div className="grid gap-2.5 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-5">
+          <select
+            aria-label="Filter by city"
+            value={cityFilter}
+            onChange={(e) => { setCityFilter(e.target.value); setPage(1); }}
+            className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-xs text-ink"
           >
-            <RefreshCw className="size-3.5" />
-            Refresh
-          </button>
+            <option value="ALL">All Cities</option>
+            {filterFacets.cities.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by business type"
+            value={businessTypeFilter}
+            onChange={(e) => { setBusinessTypeFilter(e.target.value); setPage(1); }}
+            className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-xs text-ink"
+          >
+            <option value="ALL">All Business Types</option>
+            {filterFacets.businessTypes.map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter by plan"
+            value={planFilter}
+            onChange={(e) => { setPlanFilter(e.target.value); setPage(1); }}
+            className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-xs text-ink"
+          >
+            <option value="ALL">All Plans</option>
+            {filterFacets.planCodes.map((p) => (
+              <option key={p} value={p}>{p}</option>
+            ))}
+          </select>
+          <input
+            aria-label="Application start date"
+            type="date"
+            value={fromDate}
+            onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+            className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-xs text-ink"
+          />
+          <input
+            aria-label="Application end date"
+            type="date"
+            value={toDate}
+            onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+            className="rounded-control border border-border bg-porcelain px-2.5 py-1.5 text-xs text-ink"
+          />
         </div>
       </div>
 
@@ -494,25 +599,85 @@ export function AdminVerificationsClient() {
                   ) : null}
                 </div>
 
+                {/* Owner Business Summary */}
+                {detail.ownerSummary ? (
+                  <div className="rounded-card border border-border bg-surface p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                        <Building2 className="size-4 text-primary" />
+                        Owner Business Portfolio Summary
+                      </div>
+                      {detail.ownerSummary.id ? (
+                        <Link
+                          href={`/admin/users/${detail.ownerSummary.id}`}
+                          className="text-xs font-semibold text-primary hover:underline"
+                        >
+                          Full Owner Portfolio &rarr;
+                        </Link>
+                      ) : null}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+                      <span className="font-semibold text-ink">{detail.ownerSummary.fullName}</span>
+                      <span>{detail.ownerSummary.email}</span>
+                      {detail.ownerSummary.phone ? <span>{detail.ownerSummary.phone}</span> : null}
+                      <Badge tone={detail.ownerSummary.isActive ? "success" : "danger"}>
+                        {detail.ownerSummary.businesses?.length || 0} Business(es)
+                      </Badge>
+                    </div>
+                    <div className="mt-3 space-y-1.5">
+                      {(detail.ownerSummary.businesses || []).map((ob) => (
+                        <div
+                          key={ob.id}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-control border px-3 py-2 text-xs ${
+                            ob.isCurrent
+                              ? "border-primary/40 bg-primary/5"
+                              : "border-border bg-porcelain"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-ink">{ob.name}</span>
+                            {ob.isCurrent ? (
+                              <Badge tone="brand">Current Application</Badge>
+                            ) : null}
+                            <span className="text-[11px] text-ink-muted">
+                              {ob.branchCount} branch(es)
+                            </span>
+                          </div>
+                          <Badge tone={getStatusTone(ob.verificationStatus)}>
+                            {ob.verificationStatus}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
                 {/* Action Bar or Confirmation Form */}
                 {!actionConfirm ? (
                   <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-                    {detail.business.verificationStatus !== "APPROVED" ? (
+                    {["PENDING", "REJECTED"].includes(detail.business.status) ? (
                       <button
                         type="button"
                         onClick={() =>
-                          setActionConfirm({
-                            action: detail.business.verificationStatus === "SUSPENDED" ? "REACTIVATE" : "APPROVE",
-                            label: detail.business.verificationStatus === "SUSPENDED" ? "Reactivate" : "Approve",
-                            requireReason: false,
-                          })
+                          setActionConfirm({ action: "APPROVE", label: "Approve", requireReason: false })
                         }
                         className="rounded-control bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover"
                       >
-                        {detail.business.verificationStatus === "SUSPENDED" ? "Reactivate Business" : "Approve Business"}
+                        Approve Business
                       </button>
                     ) : null}
-                    {detail.business.verificationStatus !== "REJECTED" ? (
+                    {["SUSPENDED", "BLOCKED"].includes(detail.business.status) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActionConfirm({ action: "REACTIVATE", label: "Reactivate", requireReason: false })
+                        }
+                        className="rounded-control bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover"
+                      >
+                        Reactivate Business
+                      </button>
+                    ) : null}
+                    {detail.business.status === "PENDING" ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -523,7 +688,7 @@ export function AdminVerificationsClient() {
                         Reject Registration
                       </button>
                     ) : null}
-                    {detail.business.verificationStatus !== "SUSPENDED" ? (
+                    {["PENDING", "ACTIVE"].includes(detail.business.status) ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -532,6 +697,17 @@ export function AdminVerificationsClient() {
                         className="rounded-control border border-amber/50 bg-warning-50 px-4 py-2 text-xs font-semibold text-warning-700 hover:bg-warning-100"
                       >
                         Suspend Business
+                      </button>
+                    ) : null}
+                    {["PENDING", "ACTIVE", "REJECTED", "SUSPENDED"].includes(detail.business.status) ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActionConfirm({ action: "BLOCK", label: "Block", requireReason: true })
+                        }
+                        className="rounded-control border border-danger bg-danger px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+                      >
+                        Block Business
                       </button>
                     ) : null}
                   </div>

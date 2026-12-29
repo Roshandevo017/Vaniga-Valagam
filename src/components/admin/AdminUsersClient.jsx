@@ -2,6 +2,7 @@
 
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useFlash } from "@/components/providers/FlashNotificationProvider";
 import { Skeleton } from "@/components/ui/LoadingState";
@@ -37,8 +38,12 @@ export function AdminUsersClient() {
   const [accountTypeFilter, setAccountTypeFilter] = useState("ALL");
   const [summary, setSummary] = useState(null);
   const [businessFilter, setBusinessFilter] = useState("ALL");
+  const [businessStatusFilter, setBusinessStatusFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [sortBy, setSortBy] = useState("createdAt_desc");
 
   const [formModal, setFormModal] = useState(null);
   const [formState, setFormState] = useState({ fullName: "", email: "", phone: "", businessId: "", roleCode: "EMPLOYEE" });
@@ -56,8 +61,12 @@ export function AdminUsersClient() {
       if (search.trim()) params.set("q", search.trim());
       if (accountTypeFilter !== "ALL") params.set("accountType", accountTypeFilter);
       if (businessFilter !== "ALL") params.set("businessId", businessFilter);
+      if (businessStatusFilter !== "ALL") params.set("businessStatus", businessStatusFilter);
       if (roleFilter !== "ALL") params.set("roleCode", roleFilter);
       if (statusFilter !== "ALL") params.set("status", statusFilter);
+      if (fromDate) params.set("fromDate", fromDate);
+      if (toDate) params.set("toDate", toDate);
+      if (sortBy && sortBy !== "createdAt_desc") params.set("sortBy", sortBy);
 
       const { res, json } = await fetchJsonWithTimeout(
         `/api/v1/admin/users?${params.toString()}`,
@@ -85,7 +94,7 @@ export function AdminUsersClient() {
         setLoading(false);
       }
     }
-  }, [page, search, accountTypeFilter, businessFilter, roleFilter, statusFilter, beginRequest, isCurrent, flash]);
+  }, [page, search, accountTypeFilter, businessFilter, businessStatusFilter, roleFilter, statusFilter, fromDate, toDate, sortBy, beginRequest, isCurrent, flash]);
 
   useEffect(() => {
     loadUsers();
@@ -178,6 +187,7 @@ export function AdminUsersClient() {
       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         {[
           { key: "ALL", label: "All Platform Accounts", count: summary?.totalUsers },
+          { key: "OWNERS", label: "Business Owners", count: summary?.ownerCount },
           { key: "CUSTOMERS", label: "Centralized Customers", count: summary?.customerCount },
           { key: "STAFF", label: "Business Owners & Staff", count: summary?.staffCount },
         ].map((tab) => (
@@ -204,17 +214,38 @@ export function AdminUsersClient() {
         ))}
       </div>
 
+      {error ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-xs text-danger">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadUsers()}
+            className="rounded-lg border border-danger-200 bg-surface px-2.5 py-1 font-semibold text-danger hover:bg-danger-100"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <input aria-label="Search name, email, phone..."
             value={search}
             onChange={(e) => { setPage(1); setSearch(e.target.value); }}
-            placeholder="Search name, email, phone..."
+            placeholder="Search name, email, phone, business..."
             className="w-60 rounded-xl border border-border bg-surface px-3 py-2 text-xs"
           />
           <select aria-label={ui("operations.allBusinesses")} value={businessFilter} onChange={(e) => { setPage(1); setBusinessFilter(e.target.value); }} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs">
             <option value="ALL">{ui("operations.allBusinesses")}</option>
             {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <select aria-label="Filter by business status" value={businessStatusFilter} onChange={(e) => { setPage(1); setBusinessStatusFilter(e.target.value); }} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs">
+            <option value="ALL">All Business Statuses</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="PENDING">PENDING</option>
+            <option value="REJECTED">REJECTED</option>
+            <option value="SUSPENDED">SUSPENDED</option>
+            <option value="BLOCKED">BLOCKED</option>
           </select>
           <select aria-label={ui("operations.allRoles")} value={roleFilter} onChange={(e) => { setPage(1); setRoleFilter(e.target.value); }} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs">
             <option value="ALL">{ui("operations.allRoles")}</option>
@@ -231,6 +262,15 @@ export function AdminUsersClient() {
             <option value="ALL">{ui("operations.allStatuses")}</option>
             <option value="ACTIVE">{ui("statuses.ACTIVE")}</option>
             <option value="INACTIVE">Deactivated</option>
+          </select>
+          <input aria-label="Registered from date" type="date" value={fromDate} onChange={(e) => { setPage(1); setFromDate(e.target.value); }} className="rounded-xl border border-border bg-surface px-2.5 py-2 text-xs" />
+          <input aria-label="Registered to date" type="date" value={toDate} onChange={(e) => { setPage(1); setToDate(e.target.value); }} className="rounded-xl border border-border bg-surface px-2.5 py-2 text-xs" />
+          <select aria-label="Sort users" value={sortBy} onChange={(e) => { setPage(1); setSortBy(e.target.value); }} className="rounded-xl border border-border bg-surface px-3 py-2 text-xs">
+            <option value="createdAt_desc">Newest Registered</option>
+            <option value="createdAt_asc">Oldest Registered</option>
+            <option value="name_asc">Name (A–Z)</option>
+            <option value="businessCount_desc">Most Businesses</option>
+            <option value="lastActivity_desc">Latest Activity</option>
           </select>
         </div>
 
@@ -320,16 +360,42 @@ export function AdminUsersClient() {
                     {(u.associatedBusinesses || []).length === 0 ? (
                       "Platform"
                     ) : (
-                      <div className="flex flex-wrap gap-1">
-                        {u.associatedBusinesses.map((b) => (
-                          <span
-                            key={`${b.businessId}-${b.relation}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2 py-0.5 text-[11px] text-ink"
-                          >
-                            {b.businessName}
-                            <span className="text-[10px] text-ink-subtle">({b.relation})</span>
-                          </span>
-                        ))}
+                      <div className="space-y-1">
+                        {u.ownedBusinessCount > 0 ? (
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-primary">
+                            {u.ownedBusinessCount} Owned Business{u.ownedBusinessCount === 1 ? "" : "es"}
+                          </div>
+                        ) : null}
+                        <div className="flex flex-wrap gap-1">
+                          {u.associatedBusinesses.map((b) => (
+                            <span
+                              key={`${b.businessId}-${b.relation}`}
+                              className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2 py-0.5 text-[11px] text-ink"
+                            >
+                              <span className="font-medium">{b.businessName}</span>
+                              {b.verificationStatus ? (
+                                <span
+                                  className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                                    b.verificationStatus === "APPROVED"
+                                      ? "bg-success-50 text-success"
+                                      : b.verificationStatus === "PENDING"
+                                      ? "bg-warning-50 text-warning"
+                                      : "bg-danger-50 text-danger"
+                                  }`}
+                                >
+                                  {b.status || b.verificationStatus}
+                                </span>
+                              ) : null}
+                              {b.businessType ? (
+                                <span className="text-[10px] text-ink-subtle">&bull; {b.businessType}</span>
+                              ) : null}
+                              {b.planCode ? (
+                                <span className="text-[10px] font-mono text-ink-subtle">[{b.planCode}]</span>
+                              ) : null}
+                              <span className="text-[10px] text-ink-subtle">({b.relation})</span>
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </td>
@@ -356,6 +422,14 @@ export function AdminUsersClient() {
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      {u.isOwner ? (
+                        <Link
+                          href={`/admin/users/${u.id}`}
+                          className="rounded-lg border border-primary/40 bg-primary/5 px-2 py-1 font-semibold text-primary hover:bg-primary/10"
+                        >
+                          Portfolio
+                        </Link>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => setDetailUser(u)}

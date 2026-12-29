@@ -1,4 +1,4 @@
-import { PRICING_TIERS } from "@/data/landing";
+import { getPublicPlansPayload } from "@/lib/subscription/planCatalogStore";
 import {
   Introduction,
   LandingFooter,
@@ -16,40 +16,28 @@ import {
 import { RetailCarousel } from "@/components/storefront/RetailCarousel";
 import { Workflow } from "@/components/storefront/Workflow";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "Vaniga Valagam | Emerald Spatial Commerce & Enterprise Retail OS",
   description:
     "Manage counter POS billing, multi-branch inventory, CRM loyalty, suppliers, accounting, GST compliance, and your branded online storefront in Vaniga Valagam.",
 };
 
-const planHighlights = {
-  free: [
-    "Product catalogue and POS billing",
-    "Customer directory",
-    "1:1 GST tax invoices",
-    "Daily sales summary",
-  ],
-  basic: [
-    "Customer profiles and purchase history",
-    "Branch inventory and stock movements",
-    "Suppliers and purchase orders",
-    "Branch sales and inventory reports",
-    "Published online storefront",
-  ],
-  premium: [
-    "Everything in Basic, plus:",
-    "Atomic stock transfers between branches",
-    "Low-stock indicators & alerts",
-    "Customer loyalty & segmentation",
-    "Consolidated multi-branch analytics",
-  ],
-};
+export default async function HomePage() {
+  let publicCatalog = {
+    plans: [],
+    trialPlans: [],
+    paidMonthlyPlans: [],
+    paidYearlyPlans: [],
+    gstInfo: { configured: false, gstRate: null, supplierState: null, sacCode: null },
+  };
+  try {
+    publicCatalog = await getPublicPlansPayload({ landingOnly: true });
+  } catch (err) {
+    console.error("HomePage failed to load authoritative plans:", err?.message || err);
+  }
 
-const publicPlans = PRICING_TIERS.filter((plan) =>
-  Object.hasOwn(planHighlights, plan.id)
-).map((plan) => ({ ...plan, features: planHighlights[plan.id] }));
-
-export default function HomePage() {
   return (
     <div id="home" className="min-h-screen bg-background text-ink">
       {/* 1. Floating Frosted-Glass Navigation */}
@@ -100,7 +88,13 @@ export default function HomePage() {
         <RetailCarousel />
 
         {/* 8 & 10. Pricing & FAQ */}
-        <PricingAndFaq publicPlans={publicPlans} />
+        <PricingAndFaq
+          publicPlans={publicCatalog.plans}
+          trialPlans={publicCatalog.trialPlans}
+          paidMonthlyPlans={publicCatalog.paidMonthlyPlans}
+          paidYearlyPlans={publicCatalog.paidYearlyPlans}
+          gstInfo={publicCatalog.gstInfo}
+        />
 
         {/* 9. Trust & Security */}
         <TrustSecuritySection />

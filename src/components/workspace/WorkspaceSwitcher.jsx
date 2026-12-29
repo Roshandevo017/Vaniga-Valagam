@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { USER_ROLES } from "@/lib/auth/rbac";
 import { WorkspaceSwitcherMenu } from "./WorkspaceSwitcherMenu";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useTranslation } from "@/components/providers/LanguageProvider";
@@ -15,9 +16,17 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState("");
   const [businesses, setBusinesses] = useState(session.authorizedBusinesses || []);
+  const [pendingApplications, setPendingApplications] = useState([]);
   const [activeWorkspace, setActiveWorkspace] = useState(null);
   const isSuperAdmin = Boolean(session.hasSuperAdminAccess);
-  const canSwitch = isSuperAdmin || (session.authorizedBusinesses || []).length > 1;
+  const isOwner = session.user?.role === USER_ROLES.BUSINESS_OWNER;
+  const canCreateBusiness = Boolean(
+    !isSuperAdmin && !session.impersonation?.active && isOwner
+  );
+  const canSwitch =
+    isSuperAdmin ||
+    canCreateBusiness ||
+    (session.authorizedBusinesses || []).length > 1;
 
   async function handleToggle() {
     if (!canSwitch) return;
@@ -33,6 +42,7 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
         throw new Error(json?.error?.message || t("navigation.workspace.loadError"));
       }
       setBusinesses(json.data.businesses || []);
+      setPendingApplications(json.data.pendingApplications || []);
       setActiveWorkspace(json.data.activeWorkspace || null);
     } catch (err) {
       setError(err.message || t("navigation.workspace.loadError"));
@@ -66,6 +76,12 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
     }
   }
 
+  function handleAddBusiness() {
+    setOpen(false);
+    onSwitched?.();
+    router.push("/dashboard/business/new");
+  }
+
   // Normal user with no business
   if (!isSuperAdmin && !session.business) {
     return (
@@ -77,7 +93,7 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
     );
   }
 
-  // The sidebar identity already shows the only assigned business.
+  // Hide only for non-owner users assigned to a single business.
   if (!canSwitch) return null;
 
   return (
@@ -88,20 +104,23 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
           switching={switching}
           error={error}
           isSuperAdmin={isSuperAdmin}
+          canCreateBusiness={canCreateBusiness}
           activeWorkspace={activeWorkspace || (
             isSuperAdmin && !session.impersonation?.active
               ? { type: "SUPER_ADMIN" }
               : { type: "BUSINESS", id: session.business?.id }
           )}
           businesses={businesses}
+          pendingApplications={pendingApplications}
           onSelectSuperAdmin={() => handleSwitch({ type: "SUPER_ADMIN" })}
           onSelectBusiness={(biz) =>
             handleSwitch({
               type: "BUSINESS",
               businessId: biz.id,
-              reason: "Workspace Switcher inspection",
+              reason: isSuperAdmin ? "Workspace Switcher inspection" : undefined,
             })
           }
+          onAddBusiness={handleAddBusiness}
           onClose={() => { if (!switching) setOpen(false); }}
         />
       )}
@@ -115,7 +134,11 @@ export function WorkspaceSwitcher({ session, onSwitched }) {
         onClick={handleToggle}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-control border border-border-strong bg-surface px-3 py-2 text-left text-sm transition-colors hover:bg-surface-subtle"
       >
-        <span>{t("navigation.workspace.switcherTitle")}</span>
+        <span className="truncate font-medium">
+          {session.business?.name && !isSuperAdmin
+            ? session.business.name
+            : t("navigation.workspace.switcherTitle")}
+        </span>
         <svg
           className={`h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-150 ${
             open ? "rotate-180" : ""

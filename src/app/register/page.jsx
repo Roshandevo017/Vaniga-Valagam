@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "@/components/providers/LanguageProvider";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -28,30 +28,18 @@ const BUSINESS_TYPES = [
   { value: "Multi-Branch Business", label: "landing.registration.multi" },
 ];
 
-const PLANS = [
-  {
-    code: "FREE",
-    name: "Free",
-  },
-  {
-    code: "BASIC",
-    name: "Basic",
-  },
-  {
-    code: "PREMIUM",
-    name: "Premium",
-  },
-];
-
 function RegisterForm() {
   const { t } = useTranslation();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialPlanParam = (searchParams.get("plan") || "FREE").toUpperCase();
-  const initialPlan = ["FREE", "BASIC", "PREMIUM"].includes(initialPlanParam)
-    ? initialPlanParam
-    : "FREE";
+  const initialPlanParam = (searchParams.get("plan") || "").toUpperCase();
+  const initialCycleParam = (searchParams.get("cycle") || "MONTHLY").toUpperCase();
+  const initialCycle = ["MONTHLY", "ANNUAL", "YEARLY", "TRIAL"].includes(initialCycleParam)
+    ? (initialCycleParam === "YEARLY" ? "ANNUAL" : initialCycleParam)
+    : "MONTHLY";
 
+  const [catalog, setCatalog] = useState({ plans: [], trialPlans: [], paidMonthlyPlans: [], paidYearlyPlans: [], gstInfo: {} });
+  const [plansLoading, setPlansLoading] = useState(true);
   const [step, setStep] = useState(1);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -115,10 +103,37 @@ function RegisterForm() {
     postalCode: "",
     country: "IN",
     timezone: "Asia/Kolkata",
-    planCode: initialPlan,
-    billingCycle: "MONTHLY",
+    planCode: initialPlanParam,
+    billingCycle: initialCycle,
     acceptedTerms: false,
   });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/public/plans", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active || !json?.success || !json?.data) return;
+        setCatalog(json.data);
+        const all = Array.isArray(json.data.plans) ? json.data.plans : [];
+        if (all.length > 0) {
+          setForm((prev) => {
+            const matched = all.find((p) => p.code === prev.planCode);
+            const chosen = matched || all.find((p) => p.category === "TRIAL") || all[0];
+            return {
+              ...prev,
+              planCode: chosen.code,
+              billingCycle: chosen.category === "TRIAL" ? "TRIAL" : (prev.billingCycle === "TRIAL" ? "MONTHLY" : prev.billingCycle),
+            };
+          });
+        }
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (active) setPlansLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   const updateField = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -612,33 +627,111 @@ function RegisterForm() {
                   </div>
                 </div>
 
-                <div className="grid gap-3">
-                  {PLANS.map((plan) => {
-                    const selected = form.planCode === plan.code;
-                    return (
-                      <button
-                        key={plan.code}
-                        aria-pressed={selected}
-                        type="button"
-                        onClick={() => updateField("planCode", plan.code)}
-                        className={`min-w-0 cursor-pointer rounded-control border p-4 text-left transition-colors ${
-                          selected
-                            ? "border-accent bg-brand-50"
-                            : "border-border bg-surface hover:border-border-strong"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-bold text-ink">
-                            {t("landing.registration." + plan.code.toLowerCase(), plan.name)}
-                          </span>
-                          <Badge tone="neutral">{plan.code}</Badge>
+                <div className="space-y-4">
+                  {plansLoading ? (
+                    <div className="rounded-control border border-border bg-surface-muted p-4 text-xs text-ink-muted">
+                      Loading available plans...
+                    </div>
+                  ) : catalog.plans.length === 0 ? (
+                    <div className="rounded-control border border-border bg-surface-muted p-4 text-xs text-ink-muted">
+                      No plans are currently published. Please contact support.
+                    </div>
+                  ) : (
+                    <>
+                      {catalog.trialPlans.length > 0 ? (
+                        <div className="space-y-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+                            Trial Plans
+                          </p>
+                          <div className="grid gap-2.5">
+                            {catalog.trialPlans.map((plan) => {
+                              const selected = form.planCode === plan.code;
+                              const days = plan.trialConfig?.durationDays ?? plan.validityDays ?? 14;
+                              return (
+                                <button
+                                  key={plan.code}
+                                  aria-pressed={selected}
+                                  type="button"
+                                  onClick={() => {
+                                    updateField("planCode", plan.code);
+                                    updateField("billingCycle", "TRIAL");
+                                  }}
+                                  className={`min-w-0 cursor-pointer rounded-control border p-4 text-left transition-colors ${
+                                    selected
+                                      ? "border-accent bg-brand-50"
+                                      : "border-border bg-surface hover:border-border-strong"
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-sm font-bold text-ink">{plan.name}</span>
+                                    <Badge tone="success">{days} Day Trial</Badge>
+                                  </div>
+                                  {plan.headline && plan.headline !== plan.name ? (
+                                    <p className="mt-1 text-xs font-semibold text-primary">{plan.headline}</p>
+                                  ) : null}
+                                  <p className="mt-1 text-xs text-ink-muted">
+                                    {plan.tagline || plan.limits}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                        <p className="mt-1 text-xs text-ink-muted">
-                          {t("landing.registration.availability")}
-                        </p>
-                      </button>
-                    );
-                  })}
+                      ) : null}
+
+                      {(catalog.paidMonthlyPlans.length > 0 || catalog.paidYearlyPlans.length > 0) ? (
+                        <div className="space-y-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-ink-subtle">
+                            Paid Plans ({form.billingCycle === "ANNUAL" ? "Yearly" : "Monthly"})
+                          </p>
+                          <div className="grid gap-2.5">
+                            {(form.billingCycle === "ANNUAL"
+                              ? (catalog.paidYearlyPlans.length > 0 ? catalog.paidYearlyPlans : catalog.paidMonthlyPlans)
+                              : (catalog.paidMonthlyPlans.length > 0 ? catalog.paidMonthlyPlans : catalog.paidYearlyPlans)
+                            ).map((plan) => {
+                              const selected = form.planCode === plan.code;
+                              const price = form.billingCycle === "ANNUAL" && Number(plan.annualPrice || 0) > 0
+                                ? Number(plan.annualPrice)
+                                : Number(plan.monthlyPrice ?? plan.price ?? 0);
+                              const gstNote = price > 0 && plan.gstRate > 0
+                                ? (plan.gstInclusive ? `Incl. ${plan.gstRate}% GST` : `+ ${plan.gstRate}% GST`)
+                                : "";
+                              return (
+                                <button
+                                  key={plan.code}
+                                  aria-pressed={selected}
+                                  type="button"
+                                  onClick={() => {
+                                    updateField("planCode", plan.code);
+                                    if (form.billingCycle === "TRIAL") updateField("billingCycle", "MONTHLY");
+                                  }}
+                                  className={`min-w-0 cursor-pointer rounded-control border p-4 text-left transition-colors ${
+                                    selected
+                                      ? "border-accent bg-brand-50"
+                                      : "border-border bg-surface hover:border-border-strong"
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-sm font-bold text-ink">{plan.name}</span>
+                                    <span className="text-xs font-bold text-primary">
+                                      ₹{price.toLocaleString("en-IN")} / {form.billingCycle === "ANNUAL" ? "yr" : "mo"}{" "}
+                                      {gstNote ? <span className="font-normal text-ink-subtle">({gstNote})</span> : null}
+                                    </span>
+                                  </div>
+                                  {plan.headline && plan.headline !== plan.name ? (
+                                    <p className="mt-1 text-xs font-semibold text-primary">{plan.headline}</p>
+                                  ) : null}
+                                  <p className="mt-1 text-xs text-ink-muted">
+                                    {plan.tagline || plan.limits}
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
 
                 <div className="rounded-control bg-surface-muted p-4 text-sm">

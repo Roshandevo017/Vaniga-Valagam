@@ -1,7 +1,7 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { assertSuperAdminSession, getPlatformOverview } from "@/lib/admin/service";
 
-export async function GET() {
+export async function GET(request) {
   const session = await getServerSession();
   const guard = assertSuperAdminSession(session);
   if (!guard.ok) {
@@ -9,7 +9,10 @@ export async function GET() {
   }
 
   try {
-    const overview = await getPlatformOverview();
+    const { searchParams } = new URL(request.url);
+    const fromDate = searchParams.get("fromDate") || "";
+    const toDate = searchParams.get("toDate") || "";
+    const overview = await getPlatformOverview({ fromDate, toDate });
     return apiSuccess(overview);
   } catch (err) {
     console.error("GET /api/v1/admin/overview failed:", err);

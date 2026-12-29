@@ -132,6 +132,151 @@ html[lang="ml"] td {
   }
 }
 
+/* Shining Glass Effect for Landing Page Pricing Cards */
+.vv-pricing-glass {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(244, 249, 245, 0.58) 52%,
+    rgba(232, 244, 236, 0.72) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 20px 50px -18px rgba(12, 41, 34, 0.16),
+    0 2px 6px rgba(12, 41, 34, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(35, 107, 80, 0.08);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-pricing-glass {
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+  }
+}
+
+.vv-pricing-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.55) 38%,
+    rgba(203, 232, 139, 0.18) 48%,
+    transparent 66%
+  );
+  transform: translateX(-115%);
+  transition: transform 750ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vv-pricing-glass::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95), transparent);
+}
+
+.vv-pricing-glass:hover {
+  transform: translateY(-4px);
+  border-color: rgba(35, 107, 80, 0.32);
+  box-shadow:
+    0 28px 64px -20px rgba(12, 41, 34, 0.24),
+    0 0 0 1px rgba(255, 255, 255, 0.9) inset,
+    0 0 28px rgba(203, 232, 139, 0.22);
+}
+
+.vv-pricing-glass:hover::before {
+  transform: translateX(115%);
+}
+
+.vv-pricing-glass-featured {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    150deg,
+    rgba(18, 76, 60, 0.92) 0%,
+    rgba(12, 41, 34, 0.95) 55%,
+    rgba(8, 29, 24, 0.96) 100%
+  );
+  border: 1px solid rgba(203, 232, 139, 0.42);
+  color: #faf9f6;
+  box-shadow:
+    0 28px 68px -18px rgba(6, 20, 16, 0.52),
+    0 0 40px -12px rgba(203, 232, 139, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(203, 232, 139, 0.14);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vv-pricing-glass-featured {
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+  }
+}
+
+.vv-pricing-glass-featured::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.16) 40%,
+    rgba(203, 232, 139, 0.24) 50%,
+    transparent 68%
+  );
+  transform: translateX(-115%);
+  animation: vv-glass-sheen 6.5s ease-in-out infinite;
+}
+
+.vv-pricing-glass-featured::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(203, 232, 139, 0.85), transparent);
+}
+
+.vv-pricing-glass-featured:hover {
+  transform: translateY(-6px);
+  border-color: rgba(203, 232, 139, 0.72);
+  box-shadow:
+    0 34px 76px -18px rgba(6, 20, 16, 0.62),
+    0 0 54px -10px rgba(203, 232, 139, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+@keyframes vv-glass-sheen {
+  0%, 35% { transform: translateX(-120%); }
+  65%, 100% { transform: translateX(120%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vv-pricing-glass::before,
+  .vv-pricing-glass-featured::before {
+    animation: none;
+    transition: none;
+  }
+  .vv-pricing-glass:hover,
+  .vv-pricing-glass-featured:hover {
+    transform: none;
+  }
+}
+
 /* Expressive Marketing Surfaces ONLY (never on operational tables/POS) */
 .vv-mesh-sage {
   background-color: var(--color-ivory);

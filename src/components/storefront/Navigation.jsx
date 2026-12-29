@@ -254,18 +254,121 @@ export function Introduction() {
   );
 }
 
-export function PricingAndFaq({ publicPlans }) {
+export function PricingAndFaq({
+  publicPlans = [],
+  trialPlans = [],
+  paidMonthlyPlans = [],
+  paidYearlyPlans = [],
+  gstInfo = {},
+}) {
   const { t, formatNumber } = useTranslation();
   const [billing, setBilling] = useState("MONTHLY");
   const [openTopic, setOpenTopic] = useState("branch");
 
+  // Select strictly 3 curated plans for the landing page (never overwhelm with QA/extra rows)
+  const isQaTestPlan = (p) =>
+    /^(QA_|NEG_|FREE_\d+|UPG_\d+|UNLIM_\d+|TR12|CST70|TRAIL$)/i.test(String(p?.code || p?.id || "")) ||
+    /\b(qa|neg|test)\b/i.test(String(p?.name || ""));
+
+  const pickThreePlans = (candidates, fallbackPool) => {
+    const clean = candidates.filter((p) => !isQaTestPlan(p));
+    const pool = clean.length > 0 ? clean : candidates;
+    const merged = [...pool];
+    if (merged.length < 3) {
+      const seen = new Set(merged.map((p) => String(p.code || p.id).toUpperCase()));
+      for (const item of fallbackPool) {
+        if (merged.length >= 3) break;
+        const key = String(item.code || item.id).toUpperCase();
+        if (!seen.has(key) && !isQaTestPlan(item)) {
+          seen.add(key);
+          merged.push(item);
+        }
+      }
+      if (merged.length < 3) {
+        for (const item of fallbackPool) {
+          if (merged.length >= 3) break;
+          const key = String(item.code || item.id).toUpperCase();
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(item);
+          }
+        }
+      }
+    }
+    // Sort so featured plan lands in the middle when there are 3 plans
+    const top3 = merged.slice(0, 3);
+    const featuredIdx = top3.findIndex((p) => Boolean(p.isFeatured || p.featured));
+    if (top3.length === 3 && featuredIdx === 0) {
+      return [top3[1], top3[0], top3[2]];
+    }
+    if (top3.length === 3 && featuredIdx === 2) {
+      return [top3[0], top3[2], top3[1]];
+    }
+    return top3;
+  };
+
+  const monthlySource =
+    paidMonthlyPlans.length > 0
+      ? paidMonthlyPlans
+      : publicPlans.filter((p) => p.category !== "TRIAL" && !p.isTrial && p.billingCycle !== "YEARLY");
+  const yearlySource =
+    paidYearlyPlans.length > 0
+      ? paidYearlyPlans
+      : publicPlans.filter((p) => p.category !== "TRIAL" && !p.isTrial && p.billingCycle === "YEARLY");
+
+  const visiblePlans =
+    billing === "YEARLY"
+      ? pickThreePlans(yearlySource, [...monthlySource, ...trialPlans, ...publicPlans])
+      : pickThreePlans(monthlySource, [...yearlySource, ...trialPlans, ...publicPlans]);
+
+  const hasFeatured = visiblePlans.some((p) => Boolean(p.isFeatured || p.featured));
+
+  const renderPlanPriceInfo = (plan) => {
+    const isTrial = plan.category === "TRIAL" || plan.isTrial;
+    if (isTrial) {
+      const days = plan.trialConfig?.durationDays ?? plan.validityDays ?? 7;
+      return { isTrial: true, days, rawPrice: 0, suffix: "", gstLabel: `${days}-day free trial · No card needed` };
+    }
+    const cycleIsYearly = billing === "YEARLY" || plan.billingCycle === "YEARLY";
+    const annualAmt = Number(plan.annualPrice || 0);
+    const monthlyAmt = Number(plan.monthlyPrice ?? plan.price ?? 0);
+    const rawPrice =
+      cycleIsYearly && annualAmt > 0
+        ? annualAmt
+        : cycleIsYearly && monthlyAmt > 0
+        ? monthlyAmt * 12
+        : monthlyAmt;
+    const gstRate = Number(plan.gstRate ?? gstInfo?.gstRate ?? 0);
+    const isInclusive = Boolean(plan.gstInclusive);
+    const suffix = cycleIsYearly ? t("operations.year", "year") : t("operations.month", "month");
+    const gstLabel =
+      rawPrice <= 0
+        ? "Free forever"
+        : gstRate > 0
+        ? isInclusive
+          ? `Incl. ${gstRate}% GST`
+          : `+ ${gstRate}% GST applicable`
+        : "GST applicable as configured";
+    return { isTrial: false, rawPrice, suffix, gstLabel };
+  };
+
   return (
     <>
-      <section className="py-24 lg:py-32" id="pricing" aria-labelledby="pricing-heading">
-        <div className="mx-auto w-(--content-width)">
+      <section
+        className="relative overflow-hidden py-24 lg:py-32"
+        id="pricing"
+        aria-labelledby="pricing-heading"
+      >
+        {/* Subtle ambient emerald glow behind shining glass cards */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-12 mx-auto h-[520px] max-w-6xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(35,107,80,0.12)_0%,rgba(203,232,139,0.16)_38%,transparent_72%)] blur-3xl"
+        />
+
+        <div className="relative mx-auto w-(--content-width)">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200/80 bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+              <span className="vv-glass-light inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-semibold text-brand-700">
                 Transparent Plans
               </span>
               <h2
@@ -275,19 +378,22 @@ export function PricingAndFaq({ publicPlans }) {
                 {t("operations.pricingPlans", "Predictable plans built to scale")}
               </h2>
               <p className="mt-3 text-base text-ink-muted sm:text-lg">
-                Begin with a single store counter and expand seamlessly to multi-branch operations and a live online storefront.
+                Start simple with one counter and expand seamlessly to multiple branches and your branded online storefront.
               </p>
             </div>
 
-            <div className="inline-flex shrink-0 items-center self-start rounded-xl border border-border bg-porcelain p-1 shadow-xs">
-              {["MONTHLY", "ANNUAL"].map((cycle) => {
-                const active = billing === cycle;
+            <div className="vv-glass-light inline-flex shrink-0 items-center self-start rounded-xl p-1">
+              {[
+                { id: "MONTHLY", label: t("landing.feedback.monthly", "Monthly") },
+                { id: "YEARLY", label: `${t("landing.feedback.yearly", "Yearly")} · Save` },
+              ].map((cycle) => {
+                const active = billing === cycle.id;
                 return (
                   <button
-                    key={cycle}
+                    key={cycle.id}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setBilling(cycle)}
+                    onClick={() => setBilling(cycle.id)}
                     className={`relative rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
                       active ? "text-on-primary" : "text-ink-muted hover:text-ink"
                     }`}
@@ -299,113 +405,147 @@ export function PricingAndFaq({ publicPlans }) {
                         className="absolute inset-0 rounded-lg bg-primary shadow-xs"
                       />
                     ) : null}
-                    <span className="relative z-10">
-                      {cycle === "MONTHLY"
-                        ? t("landing.feedback.monthly", "Monthly")
-                        : `${t("landing.feedback.yearly", "Annual")} · Save 20%`}
-                    </span>
+                    <span className="relative z-10">{cycle.label}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="mt-12 grid gap-6 lg:grid-cols-3">
-            {publicPlans.map((plan) => {
-              const price = billing === "ANNUAL" ? plan.annualPrice : plan.monthlyPrice;
-              const isFeatured = Boolean(plan.featured);
-              return (
-                <article
-                  key={plan.id}
-                  data-featured={isFeatured}
-                  className={`relative flex flex-col rounded-[24px] border p-7 sm:p-8 transition-all duration-200 ${
-                    isFeatured
-                      ? "border-[#124C3C] bg-[#0C2922] text-[#FAF9F6] shadow-prompt"
-                      : "border-border bg-surface text-ink shadow-card hover:border-border-strong hover:shadow-elevated"
-                  }`}
-                >
-                  {isFeatured ? (
-                    <span className="absolute -top-3 right-7 rounded-full bg-[#CBE88B] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#0C2922] shadow-xs">
-                      Most Popular
-                    </span>
-                  ) : null}
+          {visiblePlans.length > 0 ? (
+            <div className="mt-14 grid items-stretch gap-7 lg:grid-cols-3">
+              {visiblePlans.map((plan, idx) => {
+                const { isTrial, days, rawPrice, suffix, gstLabel } = renderPlanPriceInfo(plan);
+                const isFeatured =
+                  Boolean(plan.isFeatured || plan.featured) ||
+                  (!hasFeatured && visiblePlans.length === 3 && idx === 1);
+                const code = String(plan.code || plan.id).toUpperCase();
+                const features = plan.featureLabels?.length ? plan.featureLabels : (plan.features || []);
 
-                  <div>
-                    <h3
-                      className={`font-display text-xl font-bold ${
-                        isFeatured ? "text-[#FAF9F6]" : "text-ink"
-                      }`}
-                    >
-                      {plan.name}
-                    </h3>
-                    <p
-                      className={`mt-1.5 min-h-10 text-sm ${
-                        isFeatured ? "text-[#A7BDAA]" : "text-ink-muted"
-                      }`}
-                    >
-                      {plan.tagline}
-                    </p>
-                  </div>
-
-                  <div className="mt-6 flex items-baseline gap-1.5">
-                    <span
-                      className={`font-display text-4xl font-extrabold tracking-tight tabular-nums ${
-                        isFeatured ? "text-[#FAF9F6]" : "text-ink"
-                      }`}
-                    >
-                      ₹{formatNumber(price)}
-                    </span>
-                    <span
-                      className={`text-sm font-medium ${
-                        isFeatured ? "text-[#A7BDAA]" : "text-ink-muted"
-                      }`}
-                    >
-                      / {t("operations.month", "month")}
-                    </span>
-                  </div>
-
-                  <p
-                    className={`mt-2 text-xs font-semibold ${
-                      isFeatured ? "text-[#CBE88B]" : "text-primary"
-                    }`}
-                  >
-                    {plan.limits}
-                  </p>
-
-                  <ul
-                    className={`mt-6 flex-1 space-y-3 border-t pt-6 text-sm ${
+                return (
+                  <article
+                    key={`${billing}-${plan.id || code}`}
+                    data-featured={isFeatured}
+                    className={`flex flex-col rounded-[28px] p-7 sm:p-8 ${
                       isFeatured
-                        ? "border-white/15 text-[#E4EDE3]"
-                        : "border-border text-ink-muted"
+                        ? "vv-pricing-glass-featured lg:-my-3 lg:py-10"
+                        : "vv-pricing-glass text-ink"
                     }`}
                   >
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-2.5">
-                        <Check
-                          className={`mt-0.5 size-4 shrink-0 ${
-                            isFeatured ? "text-[#CBE88B]" : "text-success"
-                          }`}
-                          aria-hidden="true"
-                        />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
+                    {isFeatured ? (
+                      <span className="absolute right-6 top-5 rounded-full bg-[#CBE88B] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#0C2922] shadow-sm">
+                        Most Popular
+                      </span>
+                    ) : null}
 
-                  <div className="mt-8">
-                    <Button
-                      href={`/register?plan=${plan.id}`}
-                      variant={isFeatured ? "lime" : "outline"}
-                      size="lg"
-                      className="w-full"
+                    <div className="relative z-10">
+                      <h3
+                        className={`font-display text-2xl font-bold tracking-tight ${
+                          isFeatured ? "pr-24 text-[#FAF9F6]" : "text-ink"
+                        }`}
+                      >
+                        {plan.name}
+                      </h3>
+                      {plan.headline && plan.headline !== plan.name ? (
+                        <p className={`mt-1 text-xs font-semibold ${isFeatured ? "text-[#CBE88B]" : "text-primary"}`}>
+                          {plan.headline}
+                        </p>
+                      ) : null}
+                      <p
+                        className={`mt-2 min-h-10 text-sm leading-relaxed ${
+                          isFeatured ? "text-[#BBD0BE]" : "text-ink-muted"
+                        }`}
+                      >
+                        {plan.tagline || plan.shortDescription || "Complete retail workspace for your business."}
+                      </p>
+                    </div>
+
+                    <div className="relative z-10 mt-6">
+                      {isTrial ? (
+                        <div className="flex items-baseline gap-2">
+                          <span
+                            className={`font-display text-4xl font-extrabold tracking-tight ${
+                              isFeatured ? "text-[#FAF9F6]" : "text-ink"
+                            }`}
+                          >
+                            {days} Days
+                          </span>
+                          <span className={`text-sm font-semibold ${isFeatured ? "text-[#CBE88B]" : "text-primary"}`}>
+                            Free Trial
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-baseline gap-1.5">
+                          <span
+                            className={`font-display text-4xl font-extrabold tracking-tight tabular-nums ${
+                              isFeatured ? "text-[#FAF9F6]" : "text-ink"
+                            }`}
+                          >
+                            ₹{formatNumber(rawPrice)}
+                          </span>
+                          <span
+                            className={`text-sm font-medium ${
+                              isFeatured ? "text-[#A7BDAA]" : "text-ink-muted"
+                            }`}
+                          >
+                            / {suffix}
+                          </span>
+                        </div>
+                      )}
+                      <p className={`mt-1.5 text-[11px] font-medium ${isFeatured ? "text-[#CBE88B]/90" : "text-ink-subtle"}`}>
+                        {gstLabel}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`relative z-10 mt-4 inline-flex w-fit items-center rounded-full border px-3 py-1 text-xs font-semibold ${
+                        isFeatured
+                          ? "border-white/15 bg-white/10 text-[#CBE88B]"
+                          : "border-brand-200/80 bg-white/70 text-primary"
+                      }`}
                     >
-                      {t("landing.planGuide." + plan.id, plan.ctaLabel)}
-                    </Button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                      {plan.limits}
+                    </div>
+
+                    <ul
+                      className={`relative z-10 mt-6 flex-1 space-y-3 border-t pt-6 text-sm ${
+                        isFeatured
+                          ? "border-white/15 text-[#E4EDE3]"
+                          : "border-border/70 text-ink-muted"
+                      }`}
+                    >
+                      {features.slice(0, 6).map((feature) => (
+                        <li key={feature} className="flex items-start gap-2.5">
+                          <Check
+                            className={`mt-0.5 size-4 shrink-0 ${
+                              isFeatured ? "text-[#CBE88B]" : "text-success"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="relative z-10 mt-8">
+                      <Button
+                        href={`/register?plan=${encodeURIComponent(code)}&cycle=${isTrial ? "TRIAL" : billing}`}
+                        variant={isFeatured ? "lime" : "outline"}
+                        size="lg"
+                        className="w-full"
+                      >
+                        {isTrial ? `Start ${days}-Day Trial` : `Choose ${plan.name}`}
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="vv-pricing-glass mt-10 rounded-3xl p-10 text-center text-sm text-ink-muted">
+              No active plans are published yet. Please check back soon.
+            </div>
+          )}
         </div>
       </section>
 

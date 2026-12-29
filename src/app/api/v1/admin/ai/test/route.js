@@ -1,4 +1,4 @@
-import { USER_ROLES } from "@/lib/auth/rbac";
+import { assertSuperAdminSession } from "@/lib/admin/service";
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import {
   DEFAULT_GEMINI_MODEL,
@@ -11,12 +11,8 @@ const TEST_PROMPT = "Reply with exactly: Gemini API connection successful.";
 
 export async function GET() {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (session.user.role !== USER_ROLES.SUPER_ADMIN) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   return apiSuccess({
     configured: isGeminiEnvKeyConfigured(),
@@ -26,12 +22,8 @@ export async function GET() {
 
 export async function POST(request) {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (session.user.role !== USER_ROLES.SUPER_ADMIN) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   if (!isGeminiEnvKeyConfigured()) {
     return apiError(

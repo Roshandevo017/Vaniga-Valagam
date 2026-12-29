@@ -1,4 +1,4 @@
-import { USER_ROLES } from "@/lib/auth/rbac";
+import { assertSuperAdminSession } from "@/lib/admin/service";
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { getSanitizedEmailStatus } from "@/lib/email/config";
 import { getEmailLogs, sendTransactionalEmail } from "@/lib/email/service";
@@ -6,12 +6,8 @@ import { EMAIL_TEMPLATE_NAMES } from "@/lib/email/templates";
 
 export async function GET() {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (session.user.role !== USER_ROLES.SUPER_ADMIN) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   return apiSuccess({
     status: getSanitizedEmailStatus(),
@@ -22,12 +18,8 @@ export async function GET() {
 
 export async function POST(request) {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (session.user.role !== USER_ROLES.SUPER_ADMIN) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   let body;
   try {

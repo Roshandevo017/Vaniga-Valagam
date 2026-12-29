@@ -26,13 +26,20 @@ import {
   QrCode,
   Search,
   ShoppingCart,
+  SlidersHorizontal,
   Smartphone,
   Trash2,
   Wallet,
+  X,
 } from "lucide-react";
 
 const PosReservationVerifyModal = dynamic(
   () => import("@/components/pos/PosReservationVerifyModal").then((m) => m.PosReservationVerifyModal),
+  { ssr: false }
+);
+
+const PosQrScannerModal = dynamic(
+  () => import("@/components/pos/PosQrScannerModal").then((m) => m.PosQrScannerModal),
   { ssr: false }
 );
 
@@ -87,6 +94,7 @@ export function PosTerminalClient() {
   const { session: authSession } = useAuth();
   const [activeTab, setActiveTab] = useState("pos"); // "pos" | "sales"
   const [verifyResvOpen, setVerifyResvOpen] = useState(false);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
 
   const [branches, setBranches] = useState([]);
   const [business, setBusiness] = useState(null);
@@ -103,7 +111,14 @@ export function PosTerminalClient() {
 
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [selectedProductType, setSelectedProductType] = useState("ALL");
+  const [availabilityFilter, setAvailabilityFilter] = useState("ALL"); // "ALL" | "IN_STOCK" | "OUT_OF_STOCK"
+  const [priceMin, setPriceMin] = useState("");
+  const [priceMax, setPriceMax] = useState("");
   const [productQuery, setProductQuery] = useState("");
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
+  const searchContainerRef = useRef(null);
   const [salesQuery, setSalesQuery] = useState("");
   const [failedReceipt, setFailedReceipt] = useState(null);
   const [salesStatusFilter, setSalesStatusFilter] = useState("ALL");
@@ -258,6 +273,78 @@ export function PosTerminalClient() {
         },
       ];
     });
+  }
+
+  function handleQrProductResolved(product, stock) {
+    const avail = Number(stock?.available ?? 0);
+    setStockMap((prev) => ({
+      ...prev,
+      [`${selectedBranchId}:${product.id}`]: avail,
+    }));
+    // Keep authoritative price/tax in products state so liveQuote uses fresh DB values
+    setProducts((prev) => {
+      const idx = prev.findIndex((p) => p.id === product.id);
+      if (idx === -1) return [...prev, product];
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...product };
+      return next;
+    });
+
+    let added = false;
+    let rejectionMessage = "";
+
+    // Perform duplicate-product and stock-limit checks atomically inside setCart(prev => ...)
+    // so rapid consecutive QR scans cannot create duplicate lines or bypass branch stock.
+    setCart((prev) => {
+      const existing = prev.find((c) => c.productId === product.id);
+      if (existing) {
+        if (existing.quantity + 1 > avail) {
+          rejectionMessage = `Only ${avail} unit(s) available for ${product.name}.`;
+          return prev;
+        }
+        added = true;
+        return prev.map((c) =>
+          c.productId === product.id
+            ? {
+                ...c,
+                name: product.name,
+                sku: product.sku,
+                unitPrice: Number(product.sellingPrice || 0),
+                taxRate: Number(product.taxRate || 0),
+                taxInclusive: Boolean(product.taxInclusive),
+                quantity: c.quantity + 1,
+              }
+            : c
+        );
+      }
+
+      if (avail < 1) {
+        rejectionMessage = `${product.name} is out of stock in the selected branch.`;
+        return prev;
+      }
+
+      added = true;
+      return [
+        ...prev,
+        {
+          productId: product.id,
+          name: product.name,
+          sku: product.sku,
+          unitPrice: Number(product.sellingPrice || 0),
+          taxRate: Number(product.taxRate || 0),
+          taxInclusive: Boolean(product.taxInclusive),
+          quantity: 1,
+          discountAmount: 0,
+        },
+      ];
+    });
+
+    if (rejectionMessage) {
+      setError(rejectionMessage);
+    } else {
+      setError("");
+    }
+    return added;
   }
 
   function updateCartQty(productId, nextQty) {
@@ -718,11 +805,55 @@ export function PosTerminalClient() {
   const categoryOptions = useMemo(() => {
     const map = new Map();
     for (const p of products) {
+      if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) continue;
       const catName = p.categoryName || p.category?.name;
       if (catName) map.set(catName, catName);
     }
-    return ["ALL", ...Array.from(map.values())];
-  }, [products]);
+    return ["ALL", ...Array.from(map.values()).sort((a, b) => a.localeCompare(b))];
+  }, [products, selectedBranchId]);
+
+  const productTypeOptions = useMemo(() => {
+    const map = new Map();
+    for (const p of products) {
+      if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) continue;
+      const pt = String(p.productType || "").trim();
+      if (pt) map.set(pt, pt);
+    }
+    return ["ALL", ...Array.from(map.values()).sort((a, b) => a.localeCompare(b))];
+  }, [products, selectedBranchId]);
+
+  const hasActiveFilters =
+    selectedCategory !== "ALL" ||
+    selectedProductType !== "ALL" ||
+    availabilityFilter !== "ALL" ||
+    priceMin !== "" ||
+    priceMax !== "" ||
+    productQuery.trim() !== "";
+
+  function clearProductFilters() {
+    setSelectedCategory("ALL");
+    setSelectedProductType("ALL");
+    setAvailabilityFilter("ALL");
+    setPriceMin("");
+    setPriceMax("");
+    setProductQuery("");
+    setSearchDropdownOpen(false);
+    setActiveSuggestionIdx(-1);
+  }
+
+  useEffect(() => {
+    function handleOutsideClick(event) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target)
+      ) {
+        setSearchDropdownOpen(false);
+        setActiveSuggestionIdx(-1);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
 
   const cartQtyMap = useMemo(() => {
     const m = new Map();
@@ -730,18 +861,94 @@ export function PosTerminalClient() {
     return m;
   }, [cart]);
 
-  const filteredProducts = products.filter((p) => {
-    if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) return false;
-    if (selectedCategory !== "ALL") {
-      const catName = p.categoryName || p.category?.name || "";
-      if (catName !== selectedCategory) return false;
-    }
+  const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
-    if (!q) return true;
-    return [p.name, p.sku, p.barcode]
-      .filter(Boolean)
-      .some((v) => String(v).toLowerCase().includes(q));
-  });
+    const minVal = priceMin === "" ? null : Number(priceMin);
+    const maxVal = priceMax === "" ? null : Number(priceMax);
+
+    return products.filter((p) => {
+      if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) return false;
+      if (selectedCategory !== "ALL") {
+        const catName = p.categoryName || p.category?.name || "";
+        if (catName !== selectedCategory) return false;
+      }
+      if (selectedProductType !== "ALL") {
+        const pt = String(p.productType || "").trim();
+        if (pt !== selectedProductType) return false;
+      }
+      const avail = stockMap[`${selectedBranchId}:${p.id}`] ?? 0;
+      if (availabilityFilter === "IN_STOCK" && avail <= 0) return false;
+      if (availabilityFilter === "OUT_OF_STOCK" && avail > 0) return false;
+
+      const price = Number(p.sellingPrice || 0);
+      if (minVal !== null && Number.isFinite(minVal) && price < minVal) return false;
+      if (maxVal !== null && Number.isFinite(maxVal) && price > maxVal) return false;
+
+      if (!q) return true;
+      return [p.name, p.sku, p.barcode]
+        .filter(Boolean)
+        .some((v) => String(v).toLowerCase().includes(q));
+    });
+  }, [
+    products,
+    selectedBranchId,
+    selectedCategory,
+    selectedProductType,
+    availabilityFilter,
+    priceMin,
+    priceMax,
+    productQuery,
+    stockMap,
+  ]);
+
+  const searchSuggestions = useMemo(() => {
+    const q = productQuery.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter((p) => {
+        if (p.branchId && selectedBranchId && p.branchId !== selectedBranchId) return false;
+        return [p.name, p.sku, p.barcode]
+          .filter(Boolean)
+          .some((v) => String(v).toLowerCase().includes(q));
+      })
+      .slice(0, 8);
+  }, [products, selectedBranchId, productQuery]);
+
+  function handleSelectSuggestion(product) {
+    addToCart(product);
+    setSearchDropdownOpen(false);
+    setActiveSuggestionIdx(-1);
+  }
+
+  function handleSearchKeyDown(e) {
+    if (e.key === "Escape") {
+      setSearchDropdownOpen(false);
+      setActiveSuggestionIdx(-1);
+      return;
+    }
+    if (!searchDropdownOpen && productQuery.trim() && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      setSearchDropdownOpen(true);
+      setActiveSuggestionIdx(0);
+      e.preventDefault();
+      return;
+    }
+    if (!searchDropdownOpen || searchSuggestions.length === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveSuggestionIdx((prev) =>
+        prev < searchSuggestions.length - 1 ? prev + 1 : 0
+      );
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveSuggestionIdx((prev) =>
+        prev > 0 ? prev - 1 : searchSuggestions.length - 1
+      );
+    } else if (e.key === "Enter" && activeSuggestionIdx >= 0 && activeSuggestionIdx < searchSuggestions.length) {
+      e.preventDefault();
+      handleSelectSuggestion(searchSuggestions[activeSuggestionIdx]);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -802,9 +1009,13 @@ export function PosTerminalClient() {
       </div>
 
       {activeTab === "pos" ? (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,65fr)_minmax(23rem,35fr)]">
-          {/* Product Catalog */}
-          <div id="pos-products" tabIndex={-1} className="scroll-mt-28 space-y-4">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(22rem,42fr)_minmax(0,58fr)]">
+          {/* POS Counter & Product Catalog (RIGHT SIDE on desktop) */}
+          <div
+            id="pos-products"
+            tabIndex={-1}
+            className="scroll-mt-28 space-y-3 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto xl:pr-0.5"
+          >
             <a
               href="#pos-bill"
               className="sticky top-[calc(var(--bar)+0.5rem)] z-10 inline-flex min-h-11 items-center gap-2 rounded-control bg-primary px-4 text-sm font-semibold text-on-primary shadow-elevated xl:hidden"
@@ -813,54 +1024,244 @@ export function PosTerminalClient() {
               {ui("operations.currentBill")} ({cart.length})
             </a>
 
-            <div className="rounded-card border border-border bg-surface p-3.5 shadow-card space-y-3">
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted"
-                  aria-hidden="true"
-                />
-                <input
-                  aria-label={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
-                  type="search"
-                  value={productQuery}
-                  onChange={(e) => setProductQuery(e.target.value)}
-                  placeholder={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
-                  className="min-h-11 w-full rounded-xl border border-border bg-porcelain py-2.5 pr-4 pl-10 text-sm text-ink placeholder:text-ink-subtle"
-                />
+            <div className="rounded-card border border-border bg-surface p-3 shadow-card space-y-2.5">
+              {/* Search Bar + Autocomplete Dropdown + QR Scanner */}
+              <div className="flex items-center gap-2">
+                <div ref={searchContainerRef} className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <input
+                    aria-label={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
+                    aria-expanded={searchDropdownOpen && Boolean(productQuery.trim())}
+                    aria-controls="pos-search-suggestions"
+                    aria-autocomplete="list"
+                    role="combobox"
+                    type="search"
+                    value={productQuery}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setProductQuery(val);
+                      setSearchDropdownOpen(Boolean(val.trim()));
+                      setActiveSuggestionIdx(-1);
+                    }}
+                    onFocus={() => {
+                      if (productQuery.trim()) setSearchDropdownOpen(true);
+                    }}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder={ui("operations.scanBarcodeOrSearchProductByNameSKU")}
+                    className="min-h-10 w-full rounded-xl border border-border bg-porcelain py-2 pr-3 pl-9 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  />
+
+                  {searchDropdownOpen && productQuery.trim() ? (
+                    <div
+                      id="pos-search-suggestions"
+                      role="listbox"
+                      className="absolute top-full right-0 left-0 z-30 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-elevated"
+                    >
+                      {searchSuggestions.length === 0 ? (
+                        <div className="px-3 py-4 text-center text-xs text-ink-muted">
+                          No products match &ldquo;{productQuery.trim()}&rdquo;.
+                        </div>
+                      ) : (
+                        searchSuggestions.map((p, idx) => {
+                          const avail = stockMap[`${selectedBranchId}:${p.id}`] ?? 0;
+                          const isHighlighted = idx === activeSuggestionIdx;
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isHighlighted}
+                              onMouseEnter={() => setActiveSuggestionIdx(idx)}
+                              onClick={() => handleSelectSuggestion(p)}
+                              className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition ${
+                                isHighlighted
+                                  ? "bg-brand-50 text-ink"
+                                  : "hover:bg-surface-muted/70 text-ink"
+                              }`}
+                            >
+                              <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-surface-muted/70 text-ink-muted">
+                                {p.imageUrl ? (
+                                  <img
+                                    src={p.imageUrl}
+                                    alt=""
+                                    width={32}
+                                    height={32}
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <Package className="size-3.5" aria-hidden="true" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-xs font-semibold text-ink">
+                                  {p.name}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[10px] text-ink-muted">
+                                  <span className="font-mono">{p.sku}</span>
+                                  {p.category?.name ? (
+                                    <span>· {p.category.name}</span>
+                                  ) : null}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 flex-col items-end gap-0.5">
+                                <span className="text-xs font-bold text-primary tabular-nums">
+                                  {formatDecimal(Number(p.sellingPrice || 0))}
+                                </span>
+                                <Badge
+                                  tone={avail > 0 ? "success" : "danger"}
+                                  className="px-1.5 py-0 text-[9px]"
+                                >
+                                  {avail > 0 ? `${avail} in stock` : "Out"}
+                                </Badge>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQrScannerOpen(true)}
+                  disabled={!selectedBranchId}
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-700 disabled:opacity-50"
+                  title="Scan Product QR Code"
+                >
+                  <QrCode className="size-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Scan QR</span>
+                </button>
               </div>
 
-              {categoryOptions.length > 1 ? (
-                <div className="flex gap-1.5 overflow-x-auto pb-1">
-                  {categoryOptions.map((cat) => (
+              {/* Compact Filters */}
+              <div className="space-y-2 border-t border-border/60 pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted">
+                    <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                    <span>Filters</span>
+                    <span className="rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-bold text-ink tabular-nums">
+                      {filteredProducts.length}
+                    </span>
+                  </div>
+                  {hasActiveFilters ? (
                     <button
-                      key={cat}
                       type="button"
-                      onClick={() => setSelectedCategory(cat)}
-                      className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        selectedCategory === cat
-                          ? "bg-primary text-on-primary shadow-xs"
-                          : "border border-border bg-surface text-ink-muted hover:border-border-strong hover:text-ink"
-                      }`}
+                      onClick={clearProductFilters}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-danger transition hover:bg-danger-50"
                     >
-                      {cat === "ALL" ? ui("operations.allCategories", "All Categories") : cat}
+                      <X className="size-3" aria-hidden="true" />
+                      Clear Filters
                     </button>
-                  ))}
+                  ) : null}
                 </div>
-              ) : null}
+
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2 2xl:grid-cols-4">
+                  <select
+                    aria-label="Product Category"
+                    value={selectedCategory}
+                    onChange={(e) => setSelectedCategory(e.target.value)}
+                    className="min-w-0 rounded-lg border border-border bg-porcelain px-2 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {categoryOptions
+                      .filter((c) => c !== "ALL")
+                      .map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                  </select>
+
+                  <select
+                    aria-label="Product Type"
+                    value={selectedProductType}
+                    onChange={(e) => setSelectedProductType(e.target.value)}
+                    className="min-w-0 rounded-lg border border-border bg-porcelain px-2 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  >
+                    <option value="ALL">All Types</option>
+                    {productTypeOptions
+                      .filter((pt) => pt !== "ALL")
+                      .map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt}
+                        </option>
+                      ))}
+                  </select>
+
+                  <select
+                    aria-label="Availability"
+                    value={availabilityFilter}
+                    onChange={(e) => setAvailabilityFilter(e.target.value)}
+                    className="min-w-0 rounded-lg border border-border bg-porcelain px-2 py-1.5 text-xs text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                  >
+                    <option value="ALL">All Stock</option>
+                    <option value="IN_STOCK">In Stock</option>
+                    <option value="OUT_OF_STOCK">Out of Stock</option>
+                  </select>
+
+                  <div className="flex min-w-0 items-center gap-1">
+                    <input
+                      aria-label="Minimum Price"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="decimal"
+                      value={priceMin}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v.startsWith("-")) return;
+                        setPriceMin(v);
+                      }}
+                      placeholder="Min ₹"
+                      className="w-full min-w-0 rounded-lg border border-border bg-porcelain px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                    />
+                    <span className="text-[10px] text-ink-muted">-</span>
+                    <input
+                      aria-label="Maximum Price"
+                      type="number"
+                      min="0"
+                      step="1"
+                      inputMode="decimal"
+                      value={priceMax}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v.startsWith("-")) return;
+                        setPriceMax(v);
+                      }}
+                      placeholder="Max ₹"
+                      className="w-full min-w-0 rounded-lg border border-border bg-porcelain px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
 
             {loading && products.length === 0 ? (
               <CardSkeleton
                 count={6}
-                columnsClass="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-                heightClass="h-36"
+                columnsClass="grid grid-cols-2 gap-2.5 sm:gap-3"
+                heightClass="h-28"
               />
             ) : filteredProducts.length === 0 ? (
-              <div className="rounded-card border border-dashed border-border bg-surface p-10 text-center text-sm text-ink-muted">
-                {ui("operations.noMatchingActiveProductsFound")}
+              <div className="rounded-card border border-dashed border-border bg-surface p-8 text-center text-sm text-ink-muted">
+                <div>{ui("operations.noMatchingActiveProductsFound")}</div>
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={clearProductFilters}
+                    className="mt-2 text-xs font-semibold text-primary underline hover:text-primary-hover"
+                  >
+                    Clear Filters
+                  </button>
+                ) : null}
               </div>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                 {filteredProducts.map((p) => {
                   const avail = stockMap[`${selectedBranchId}:${p.id}`] ?? 0;
                   const inCartQty = cartQtyMap.get(p.id) || 0;
@@ -869,56 +1270,63 @@ export function PosTerminalClient() {
                       key={p.id}
                       type="button"
                       onClick={() => addToCart(p)}
-                      className={`group relative flex min-h-36 min-w-0 flex-col justify-between rounded-card border p-3.5 text-left shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:shadow-elevated active:scale-[0.99] ${
+                      className={`group relative flex min-h-28 min-w-0 flex-col justify-between rounded-card border p-2.5 text-left shadow-card transition-all duration-150 hover:-translate-y-0.5 hover:shadow-elevated active:scale-[0.99] sm:p-3 ${
                         inCartQty > 0
                           ? "border-primary bg-brand-50/40 ring-1 ring-primary/25"
                           : "border-border bg-surface hover:border-border-strong"
                       }`}
                     >
-                      <div className="flex items-start gap-3">
-                        <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-surface-muted/70 text-ink-muted">
+                      <div className="flex items-start gap-2.5">
+                        <div className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-surface-muted/70 text-ink-muted">
                           {p.imageUrl ? (
                             <img
                               src={p.imageUrl}
                               alt=""
-                              width={48}
-                              height={48}
+                              width={44}
+                              height={44}
                               loading="lazy"
                               decoding="async"
                               className="size-full object-cover"
                             />
                           ) : (
-                            <Package className="size-5" aria-hidden="true" />
+                            <Package className="size-4" aria-hidden="true" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center justify-between gap-1">
                             <span className="truncate font-mono text-[10px] font-semibold text-ink-muted">
                               {p.sku}
                             </span>
-                            <Badge tone={avail > 0 ? "success" : "danger"} className="px-2 py-0 text-[10px]">
+                            <Badge tone={avail > 0 ? "success" : "danger"} className="px-1.5 py-0 text-[10px]">
                               {avail}
                             </Badge>
                           </div>
-                          <div className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-ink">
+                          <div className="mt-0.5 line-clamp-2 text-xs font-bold leading-snug text-ink sm:text-[13px]">
                             {p.name}
                           </div>
                         </div>
                       </div>
 
-                      <div className="mt-3 flex w-full items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
-                        <span className="text-sm font-extrabold text-primary tabular-nums">
-                          {formatDecimal(Number(p.sellingPrice || 0))}
-                        </span>
-                        <div className="flex items-center gap-1.5">
+                      <div className="mt-2.5 flex w-full items-center justify-between gap-1.5 border-t border-border/60 pt-2 text-xs">
+                        <div className="min-w-0">
+                          <span className="text-sm font-extrabold text-primary tabular-nums">
+                            {formatDecimal(Number(p.sellingPrice || 0))}
+                          </span>
+                          <span className="ml-1.5 hidden text-[10px] text-ink-muted sm:inline">
+                            {p.taxRate ? `GST ${p.taxRate}%` : "No Tax"}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
                           {inCartQty > 0 ? (
                             <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-on-primary">
                               ×{inCartQty}
                             </span>
-                          ) : null}
-                          <span className="text-[11px] text-ink-muted">
-                            {p.taxRate ? `GST ${p.taxRate}%` : "No Tax"}
-                          </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-0.5 rounded-full border border-primary/30 bg-brand-50/70 px-2 py-0.5 text-[10px] font-semibold text-primary transition group-hover:bg-primary group-hover:text-on-primary">
+                              <Plus className="size-2.5" aria-hidden="true" />
+                              Add
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -928,8 +1336,8 @@ export function PosTerminalClient() {
             )}
           </div>
 
-          {/* Cart & Billing */}
-          <div id="pos-bill" tabIndex={-1} className="scroll-mt-28 space-y-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto">
+          {/* Cart & Billing (CENTER column on desktop) */}
+          <div id="pos-bill" tabIndex={-1} className="scroll-mt-28 space-y-4 rounded-card border border-border bg-surface p-4 shadow-card sm:p-5 xl:col-start-1 xl:row-start-1 xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)] xl:overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold text-ink">{ui("operations.currentBill")}</h2>
               <a className="inline-flex min-h-11 items-center text-accent xl:hidden" href="#pos-products">{ui("navigation.items.products")}</a>
@@ -1646,6 +2054,15 @@ export function PosTerminalClient() {
           loadPosData?.("", "ALL");
         }}
       />
+      {qrScannerOpen ? (
+        <PosQrScannerModal
+          open={qrScannerOpen}
+          onClose={() => setQrScannerOpen(false)}
+          branchId={selectedBranchId}
+          branchName={selectedBranch?.name || ""}
+          onProductResolved={handleQrProductResolved}
+        />
+      ) : null}
     </div>
   );
 }

@@ -3,16 +3,18 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ALLOWED_BUSINESS_TYPES } from "@/lib/auth/register";
+import { invalidateAuthContextCache } from "@/lib/auth/store";
 import { isValidUuid } from "@/lib/branch/service";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
 import {
   getPlatformBusinessDetail,
   recordPlatformAudit,
 } from "@/lib/admin/service";
+import { dispatchBusinessGovernanceNotifications } from "@/lib/admin/governanceNotifications";
 
 const Q_PLATFORM_MANAGEMENT_BASE = `
   query GetPlatformManagementBase {
-    businesses {
+    businesses(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       name
       slug
@@ -37,7 +39,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
       createdAt
       updatedAt
     }
-    branches {
+    branches(limit: 500) {
       id
       businessId
       name
@@ -70,7 +72,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
         registrationType
       }
     }
-    businessMemberships {
+    businessMemberships(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       userId
@@ -87,7 +89,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
         lastLoginAt
       }
     }
-    userRoles {
+    userRoles(limit: 500) {
       membershipId
       businessId
       userId
@@ -97,7 +99,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
         name
       }
     }
-    businessSubscriptions {
+    businessSubscriptions(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       planCode
@@ -112,7 +114,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
       createdAt
       updatedAt
     }
-    subscriptionPlans {
+    subscriptionPlans(limit: 200) {
       id
       code
       name
@@ -121,7 +123,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
       maxCustomers
       isActive
     }
-    gstRegistrations {
+    gstRegistrations(limit: 500) {
       id
       businessId
       gstin
@@ -132,7 +134,7 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
       isDefault
       isActive
     }
-    onlineShops {
+    onlineShops(limit: 500) {
       id
       businessId
       slug
@@ -146,24 +148,24 @@ const Q_PLATFORM_MANAGEMENT_BASE = `
 
 const Q_PLATFORM_ACTIVITY_AND_CATALOG = `
   query GetPlatformActivityAndCatalog {
-    products {
+    products(limit: 500) {
       id
       businessId
       isActive
       isPublished
       createdAt
     }
-    productCategories {
+    productCategories(limit: 500) {
       id
       businessId
       isActive
     }
-    customers {
+    customers(limit: 500) {
       id
       businessId
       isActive
     }
-    saleOrders {
+    saleOrders(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       branchId
@@ -172,14 +174,14 @@ const Q_PLATFORM_ACTIVITY_AND_CATALOG = `
       soldAt
       createdAt
     }
-    supportTickets {
+    supportTickets(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       businessId
       status
       priority
       createdAt
     }
-    platformAuditLogs {
+    platformAuditLogs(limit: 500, orderBy: [{ createdAt: DESC }]) {
       id
       actorUserId
       action
@@ -226,13 +228,130 @@ function normalizeLimit(val) {
   return n;
 }
 
-function computeVerificationBucket(biz) {
+export function computeVerificationBucket(biz) {
   const st = String(biz?.status || (biz?.isActive ? "ACTIVE" : "SUSPENDED")).toUpperCase();
   if (st === "PENDING") return "PENDING";
   if (st === "REJECTED") return "REJECTED";
-  if (st === "SUSPENDED" || st === "BLOCKED") return "SUSPENDED";
+  if (st === "SUSPENDED") return "SUSPENDED";
+  if (st === "BLOCKED") return "BLOCKED";
   if (st === "ARCHIVED") return "ARCHIVED";
   return "APPROVED";
+}
+
+export const VERIFICATION_ACTION_MAP = {
+  APPROVE: { status: "ACTIVE", isActive: true, auditAction: "BUSINESS_APPROVED", requireReason: false },
+  REACTIVATE: { status: "ACTIVE", isActive: true, auditAction: "BUSINESS_REACTIVATED", requireReason: false },
+  REJECT: { status: "REJECTED", isActive: false, auditAction: "BUSINESS_REJECTED", requireReason: true },
+  SUSPEND: { status: "SUSPENDED", isActive: false, auditAction: "BUSINESS_SUSPENDED", requireReason: true },
+  BLOCK: { status: "BLOCKED", isActive: false, auditAction: "BUSINESS_BLOCKED", requireReason: true },
+  MARK_PENDING: { status: "PENDING", isActive: false, auditAction: "BUSINESS_MARKED_PENDING", requireReason: false },
+};
+
+export const ALLOWED_VERIFICATION_TRANSITIONS = {
+  PENDING: ["APPROVE", "REJECT", "SUSPEND", "BLOCK"],
+  ACTIVE: ["SUSPEND", "BLOCK"],
+  REJECTED: ["APPROVE", "MARK_PENDING", "BLOCK"],
+  SUSPENDED: ["REACTIVATE", "BLOCK", "MARK_PENDING"],
+  BLOCKED: ["REACTIVATE"],
+  ARCHIVED: [],
+};
+
+export function validateVerificationTransition(currentStatusRaw, actionTypeRaw, expectedStatusRaw = null) {
+  const currentStatus = String(currentStatusRaw || "ACTIVE").trim().toUpperCase();
+  const actionType = String(actionTypeRaw || "").trim().toUpperCase();
+  const rule = VERIFICATION_ACTION_MAP[actionType];
+
+  if (!rule) {
+    return {
+      ok: false,
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "Action must be one of APPROVE, REJECT, SUSPEND, BLOCK, REACTIVATE, or MARK_PENDING.",
+    };
+  }
+
+  if (expectedStatusRaw !== null && expectedStatusRaw !== undefined && String(expectedStatusRaw).trim() !== "") {
+    const expectedStatus = String(expectedStatusRaw).trim().toUpperCase();
+    const expectedBucket = computeVerificationBucket({ status: expectedStatus, isActive: expectedStatus === "ACTIVE" });
+    const currentBucket = computeVerificationBucket({ status: currentStatus, isActive: currentStatus === "ACTIVE" });
+    if (expectedStatus !== currentStatus && expectedBucket !== currentBucket) {
+      return {
+        ok: false,
+        status: 409,
+        code: "STALE_STATUS_CONFLICT",
+        message: `Business status changed from ${expectedStatus} to ${currentStatus}. Refresh and review again.`,
+      };
+    }
+  }
+
+  if (currentStatus === rule.status) {
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_ACTION",
+      message: `Business is already ${currentStatus}.`,
+    };
+  }
+
+  const allowed = ALLOWED_VERIFICATION_TRANSITIONS[currentStatus] || [];
+  if (!allowed.includes(actionType)) {
+    return {
+      ok: false,
+      status: 409,
+      code: "INVALID_TRANSITION",
+      message: `Cannot perform ${actionType} when business status is ${currentStatus}.`,
+    };
+  }
+
+  return { ok: true, rule, currentStatus, actionType };
+}
+
+function escapeCsvCell(value) {
+  let str = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+export function formatVerificationsCsv(items = []) {
+  const headers = [
+    "Business Name",
+    "Slug",
+    "Owner Name",
+    "Owner Email",
+    "Status",
+    "City",
+    "State",
+    "Business Type",
+    "Plan",
+    "Branches",
+    "Has GSTIN",
+    "Application Date",
+  ];
+  const rows = items.map((item) => [
+    item.name,
+    item.slug,
+    item.ownerName,
+    item.ownerEmail,
+    item.verificationStatus,
+    item.city || "",
+    item.state || "",
+    item.businessType || "",
+    item.planCode || "FREE",
+    item.branchCount ?? 0,
+    item.hasGstin ? "Yes" : "No",
+    item.createdAt ? String(item.createdAt).slice(0, 10) : "",
+  ]);
+  return [
+    headers.map(escapeCsvCell).join(","),
+    ...rows.map((r) => r.map(escapeCsvCell).join(",")),
+  ].join("\n");
+}
+
+const globalForVerifyLock = globalThis;
+if (!globalForVerifyLock.__vvVerifyInFlight) {
+  globalForVerifyLock.__vvVerifyInFlight = new Set();
 }
 
 function buildOwnerLookup(memberships = [], userRoles = []) {
@@ -290,30 +409,21 @@ function buildLatestSubMap(subscriptions = []) {
 export async function listBusinessVerifications({
   search = "",
   status = "ALL",
+  city = "ALL",
+  businessType = "ALL",
+  planCode = "ALL",
+  fromDate = "",
+  toDate = "",
   page = 1,
   pageSize = 20,
+  exportAll = false,
 } = {}) {
-  const [base, activityData] = await Promise.all([
-    executeAdminGraphql(Q_PLATFORM_MANAGEMENT_BASE, {}),
-    executeAdminGraphql(
-      `query GetVerificationAudits {
-        platformAuditLogs {
-          id
-          action
-          targetType
-          targetId
-          businessName
-          reason
-          result
-          summary
-          metadataJson
-          createdAt
-          actor { id fullName email }
-        }
-      }`,
-      {}
-    ),
-  ]);
+  const fromIso = fromDate && /^\d{4}-\d{2}-\d{2}$/.test(fromDate) ? `${fromDate}T00:00:00.000Z` : null;
+  const toIso = toDate && /^\d{4}-\d{2}-\d{2}$/.test(toDate) ? `${toDate}T23:59:59.999Z` : null;
+  const fromMs = fromIso ? new Date(fromIso).getTime() : null;
+  const toMs = toIso ? new Date(toIso).getTime() : null;
+
+  const base = await executeAdminGraphql(Q_PLATFORM_MANAGEMENT_BASE, {});
 
   const rawBusinesses = (base?.businesses || []).filter(
     (b) => String(b.status || "").toUpperCase() !== "ARCHIVED"
@@ -333,23 +443,12 @@ export async function listBusinessVerifications({
     gstByBiz.get(g.businessId).push(g);
   }
 
-  const auditsByBiz = new Map();
-  for (const log of activityData?.platformAuditLogs || []) {
-    if (!log.targetId) continue;
-    if (!["BUSINESS", "BUSINESS_VERIFICATION"].includes(log.targetType)) continue;
-    if (!auditsByBiz.has(log.targetId)) auditsByBiz.set(log.targetId, []);
-    auditsByBiz.get(log.targetId).push(log);
-  }
-
   const allItems = rawBusinesses
     .map((b) => {
       const owner = ownerByBiz.get(b.id);
       const sub = subByBiz.get(b.id);
       const branches = branchesByBiz.get(b.id) || [];
       const gstRegs = gstByBiz.get(b.id) || [];
-      const history = (auditsByBiz.get(b.id) || []).sort((x, y) =>
-        String(y.createdAt || "").localeCompare(String(x.createdAt || ""))
-      );
       const verificationBucket = computeVerificationBucket(b);
 
       return {
@@ -371,6 +470,7 @@ export async function listBusinessVerifications({
         verificationStatus: verificationBucket,
         statusReason: b.statusReason || null,
         isActive: Boolean(b.isActive),
+        ownerId: owner?.id || null,
         ownerName: owner?.fullName || "-",
         ownerEmail: owner?.email || b.email,
         ownerPhone: owner?.phone || b.phone || "-",
@@ -381,8 +481,6 @@ export async function listBusinessVerifications({
         gstRegistrations: gstRegs,
         hasGstin: Boolean(b.taxIdentifier || gstRegs.length > 0),
         hasCompleteAddress: Boolean(b.addressLine1 && b.city && b.state),
-        verificationHistoryCount: history.length,
-        lastReviewedAt: history[0]?.createdAt || null,
         createdAt: b.createdAt,
         updatedAt: b.updatedAt,
       };
@@ -395,12 +493,37 @@ export async function listBusinessVerifications({
     approved: allItems.filter((i) => i.verificationStatus === "APPROVED").length,
     rejected: allItems.filter((i) => i.verificationStatus === "REJECTED").length,
     suspended: allItems.filter((i) => i.verificationStatus === "SUSPENDED").length,
+    blocked: allItems.filter((i) => i.verificationStatus === "BLOCKED").length,
+  };
+
+  const filters = {
+    cities: Array.from(new Set(allItems.map((i) => i.city).filter(Boolean))).sort(),
+    businessTypes: Array.from(new Set(allItems.map((i) => i.businessType).filter(Boolean))).sort(),
+    planCodes: Array.from(new Set(allItems.map((i) => i.planCode).filter(Boolean))).sort(),
   };
 
   let filtered = allItems;
   if (status && status !== "ALL") {
     const target = String(status).toUpperCase();
     filtered = filtered.filter((i) => i.verificationStatus === target);
+  }
+  if (city && city !== "ALL") {
+    const targetCity = String(city).trim().toLowerCase();
+    filtered = filtered.filter((i) => i.city.toLowerCase() === targetCity);
+  }
+  if (businessType && businessType !== "ALL") {
+    const targetType = String(businessType).trim().toLowerCase();
+    filtered = filtered.filter((i) => i.businessType.toLowerCase() === targetType);
+  }
+  if (planCode && planCode !== "ALL") {
+    const targetPlan = String(planCode).trim().toUpperCase();
+    filtered = filtered.filter((i) => String(i.planCode || "").toUpperCase() === targetPlan);
+  }
+  if (fromMs !== null) {
+    filtered = filtered.filter((i) => i.createdAt && new Date(i.createdAt).getTime() >= fromMs);
+  }
+  if (toMs !== null) {
+    filtered = filtered.filter((i) => i.createdAt && new Date(i.createdAt).getTime() <= toMs);
   }
   if (search.trim()) {
     const q = search.trim().toLowerCase();
@@ -410,9 +533,19 @@ export async function listBusinessVerifications({
         i.slug.toLowerCase().includes(q) ||
         i.email.toLowerCase().includes(q) ||
         i.ownerName.toLowerCase().includes(q) ||
+        i.ownerEmail.toLowerCase().includes(q) ||
         (i.taxIdentifier && i.taxIdentifier.toLowerCase().includes(q)) ||
         (i.city && i.city.toLowerCase().includes(q))
     );
+  }
+
+  if (exportAll) {
+    return {
+      items: filtered,
+      total: filtered.length,
+      counts,
+      filters,
+    };
   }
 
   const safePage = Math.max(1, Number(page) || 1);
@@ -425,6 +558,7 @@ export async function listBusinessVerifications({
     page: safePage,
     pageSize: safeSize,
     counts,
+    filters,
   };
 }
 
@@ -461,9 +595,13 @@ export async function getBusinessVerificationDetail(businessId) {
         "BUSINESS_APPROVED",
         "BUSINESS_REJECTED",
         "BUSINESS_SUSPENDED",
+        "BUSINESS_REACTIVATED",
         "BUSINESS_ACTIVATED",
+        "BUSINESS_BLOCKED",
+        "BUSINESS_ARCHIVED",
         "BUSINESS_MARKED_PENDING",
         "BUSINESS_CREATED",
+        "BUSINESS_UPDATED",
         "BUSINESS_EDITED",
       ].includes(a.action)
     )
@@ -472,6 +610,79 @@ export async function getBusinessVerificationDetail(businessId) {
       ...a,
       metadata: parseJsonSafe(a.metadataJson),
     }));
+
+  const ownerMember = (detail.employees || []).find((m) =>
+    (m.roles || []).includes("BUSINESS_OWNER")
+  );
+  let ownerSummary = null;
+  if (ownerMember?.user?.id) {
+    try {
+      const ownerData = await executeAdminGraphql(
+        `query GetOwnerBusinessesForReview($userId: UUID!) {
+          businessMemberships(where: { userId: { eq: $userId } }) {
+            id
+            businessId
+            isActive
+            business {
+              id
+              name
+              slug
+              status
+              isActive
+              createdAt
+            }
+          }
+          userRoles(where: { userId: { eq: $userId } }) {
+            membershipId
+            role { code }
+          }
+        }`,
+        { userId: ownerMember.user.id }
+      );
+      const roleByMem = new Map();
+      for (const ur of ownerData?.userRoles || []) {
+        if (!roleByMem.has(ur.membershipId)) roleByMem.set(ur.membershipId, []);
+        if (ur.role?.code) roleByMem.get(ur.membershipId).push(ur.role.code);
+      }
+      const ownerBizMemberships = (ownerData?.businessMemberships || []).filter(
+        (m) => m.business && (roleByMem.get(m.id) || []).includes("BUSINESS_OWNER")
+      );
+      const branchCounts = new Map();
+      await Promise.all(
+        ownerBizMemberships.map(async (m) => {
+          const brData = await executeAdminGraphql(
+            `query CountOwnerBizBranches($businessId: UUID!) {
+              branches(where: { businessId: { eq: $businessId } }) { id }
+            }`,
+            { businessId: m.business.id }
+          ).catch(() => null);
+          branchCounts.set(m.business.id, brData?.branches?.length ?? 0);
+        })
+      );
+      ownerSummary = {
+        id: ownerMember.user.id,
+        fullName: ownerMember.user.fullName || "-",
+        email: ownerMember.user.email || "-",
+        phone: ownerMember.user.phone || null,
+        isActive: Boolean(ownerMember.user.isActive),
+        businesses: ownerBizMemberships
+          .map((m) => ({
+            id: m.business.id,
+            name: m.business.name,
+            slug: m.business.slug,
+            status: m.business.status || (m.business.isActive ? "ACTIVE" : "SUSPENDED"),
+            verificationStatus: computeVerificationBucket(m.business),
+            isActive: Boolean(m.business.isActive),
+            branchCount: branchCounts.get(m.business.id) ?? 0,
+            isCurrent: m.business.id === businessId,
+            createdAt: m.business.createdAt,
+          }))
+          .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent) || String(b.createdAt || "").localeCompare(String(a.createdAt || ""))),
+      };
+    } catch (ownerErr) {
+      console.error("getBusinessVerificationDetail ownerSummary error:", ownerErr?.message || ownerErr);
+    }
+  }
 
   return {
     ...detail,
@@ -482,6 +693,7 @@ export async function getBusinessVerificationDetail(businessId) {
     gstRegistrations: extraData?.gstRegistrations || [],
     onlineShop: extraData?.onlineShops?.[0] || null,
     verificationHistory,
+    ownerSummary,
   };
 }
 
@@ -490,85 +702,117 @@ export async function reviewBusinessVerification(session, businessId, body) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid businessId." };
   }
 
-  const existing = await getPlatformBusinessDetail(businessId);
-  if (!existing) {
-    return { ok: false, status: 404, code: "NOT_FOUND", message: "Business not found." };
-  }
-
-  const actionType = String(body?.action || "").trim().toUpperCase();
-  const reason = body?.reason ? String(body.reason).trim().slice(0, 255) : "";
-  const notes = body?.notes ? String(body.notes).trim().slice(0, 500) : "";
-
-  const ACTION_MAP = {
-    APPROVE: { status: "ACTIVE", isActive: true, auditAction: "BUSINESS_APPROVED", requireReason: false },
-    REACTIVATE: { status: "ACTIVE", isActive: true, auditAction: "BUSINESS_ACTIVATED", requireReason: false },
-    REJECT: { status: "REJECTED", isActive: false, auditAction: "BUSINESS_REJECTED", requireReason: true },
-    SUSPEND: { status: "SUSPENDED", isActive: false, auditAction: "BUSINESS_SUSPENDED", requireReason: true },
-    MARK_PENDING: { status: "PENDING", isActive: false, auditAction: "BUSINESS_MARKED_PENDING", requireReason: false },
-  };
-
-  const rule = ACTION_MAP[actionType];
-  if (!rule) {
+  if (globalForVerifyLock.__vvVerifyInFlight.has(businessId)) {
     return {
       ok: false,
-      status: 422,
-      code: "VALIDATION_ERROR",
-      message: "Action must be one of APPROVE, REJECT, SUSPEND, REACTIVATE, or MARK_PENDING.",
+      status: 409,
+      code: "CONCURRENT_REVIEW",
+      message: "Another review action is already in progress for this business. Please try again.",
     };
   }
 
-  if (rule.requireReason && !reason) {
-    return {
-      ok: false,
-      status: 422,
-      code: "VALIDATION_ERROR",
-      message: `A reason is required to ${actionType.toLowerCase()} a business.`,
-    };
-  }
-
-  await executeAdminGraphql(
-    `mutation UpdateBusinessVerificationStatus(
-      $id: UUID!
-      $status: String!
-      $statusReason: String
-      $isActive: Boolean!
-      $updatedAt: Timestamp!
-    ) {
-      business_update(
-        id: $id
-        data: {
-          status: $status
-          statusReason: $statusReason
-          isActive: $isActive
-          updatedAt: $updatedAt
-        }
-      )
-    }`,
-    {
-      id: businessId,
-      status: rule.status,
-      statusReason: reason || null,
-      isActive: rule.isActive,
-      updatedAt: new Date().toISOString(),
+  globalForVerifyLock.__vvVerifyInFlight.add(businessId);
+  try {
+    const existing = await getPlatformBusinessDetail(businessId);
+    if (!existing) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Business not found." };
     }
-  );
 
-  await recordPlatformAudit({
-    actorUserId: session.user.id,
-    action: rule.auditAction,
-    targetType: "BUSINESS_VERIFICATION",
-    targetId: businessId,
-    businessName: existing.business.name,
-    reason: reason || null,
-    summary: `${rule.auditAction.replace(/_/g, " ")} for "${existing.business.name}"`,
-    metadata: {
-      previousStatus: existing.business.status,
-      newStatus: rule.status,
-      notes: notes || null,
-    },
-  });
+    const actionType = String(body?.action || "").trim().toUpperCase();
+    const expectedStatus = body?.expectedStatus !== undefined ? body.expectedStatus : null;
+    const reason = body?.reason ? String(body.reason).trim().slice(0, 255) : "";
+    const notes = body?.notes ? String(body.notes).trim().slice(0, 500) : "";
 
-  return { ok: true, detail: await getBusinessVerificationDetail(businessId) };
+    const transition = validateVerificationTransition(
+      existing.business.status,
+      actionType,
+      expectedStatus
+    );
+    if (!transition.ok) {
+      return transition;
+    }
+
+    const { rule } = transition;
+    if (rule.requireReason && !reason) {
+      return {
+        ok: false,
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: `A reason is required to ${actionType.toLowerCase()} a business.`,
+      };
+    }
+
+    const updatedAt = new Date().toISOString();
+    await executeAdminGraphql(
+      `mutation UpdateBusinessVerificationStatus(
+        $id: UUID!
+        $status: String!
+        $statusReason: String
+        $isActive: Boolean!
+        $updatedAt: Timestamp!
+      ) {
+        business_update(
+          id: $id
+          data: {
+            status: $status
+            statusReason: $statusReason
+            isActive: $isActive
+            updatedAt: $updatedAt
+          }
+        )
+      }`,
+      {
+        id: businessId,
+        status: rule.status,
+        statusReason: reason || null,
+        isActive: rule.isActive,
+        updatedAt,
+      }
+    );
+
+    const changedFields = ["status", "isActive"];
+    if (reason) changedFields.push("statusReason");
+
+    await recordPlatformAudit({
+      actorUserId: session.user.id,
+      action: rule.auditAction,
+      targetType: "BUSINESS_VERIFICATION",
+      targetId: businessId,
+      businessName: existing.business.name,
+      reason: reason || null,
+      result: "SUCCESS",
+      summary: `${rule.auditAction.replace(/_/g, " ")} for "${existing.business.name}"`,
+      metadata: {
+        businessId,
+        previousStatus: existing.business.status,
+        newStatus: rule.status,
+        changedFields,
+        timestamp: updatedAt,
+        notes: notes || null,
+      },
+      required: true,
+    });
+
+    // Dispatch independent IN_APP + EMAIL governance notifications with durable delivery tracking.
+    // Delivery errors are durably logged and never silently swallowed; they do not roll back the DB decision.
+    try {
+      await dispatchBusinessGovernanceNotifications({
+        businessId,
+        businessName: existing.business.name,
+        eventType: rule.auditAction,
+        reason: reason || null,
+        actorUserId: session.user.id,
+        eventKeySuffix: updatedAt,
+        invalidateAuth: true,
+      });
+    } catch (notifErr) {
+      console.error("reviewBusinessVerification notification dispatch error:", notifErr?.message || notifErr);
+    }
+
+    return { ok: true, detail: await getBusinessVerificationDetail(businessId) };
+  } finally {
+    globalForVerifyLock.__vvVerifyInFlight.delete(businessId);
+  }
 }
 
 // ---------------------------------------------------------------------------

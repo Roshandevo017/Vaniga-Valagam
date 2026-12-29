@@ -24,7 +24,7 @@ export default function ForgotPasswordPage() {
       const response = await fetch("/api/v1/auth/forgot-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier }),
+        body: JSON.stringify({ email: identifier }),
       });
 
       const result = await response.json();
@@ -53,23 +53,11 @@ export default function ForgotPasswordPage() {
     >
       {successData ? (
         <div className="space-y-4">
-
           <p role="status">{t("landing.access.sent")}</p>
-          {successData.devPreviewResetToken ? (
-            <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-xs">
-              <p className="font-bold text-brand-900">
-                Development Mode Reset Link:
-              </p>
-              <Link
-                href={`/reset-password?token=${encodeURIComponent(
-                  successData.devPreviewResetToken
-                )}`}
-                className="mt-1.5 inline-block font-semibold text-primary underline"
-              >
-                Continue to Reset Password &rarr;
-              </Link>
-            </div>
-          ) : null}
+          <p className="text-xs text-ink-muted">
+            Resetting your password updates your single owner login across all
+            your businesses without disconnecting any business data.
+          </p>
 
           <div className="pt-2 text-center">
             <Link
@@ -87,18 +75,22 @@ export default function ForgotPasswordPage() {
               htmlFor="forgot-identifier"
               className="block text-sm font-medium text-ink"
             >
-              {t("authentication.emailOrPhone")}
+              Registered Email Address
             </label>
             <input
               id="forgot-identifier"
-              name="identifier"
-              autoComplete="username"
-              type="text"
+              name="email"
+              autoComplete="email"
+              type="email"
               required
+              placeholder="owner@example.com"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               className="mt-1.5 min-h-11 w-full px-3.5 py-2.5 text-sm"
             />
+            <p className="mt-1.5 text-xs text-ink-muted">
+              A password reset link will be sent to your registered email address.
+            </p>
           </div>
 
           <Button
@@ -117,6 +109,17 @@ export default function ForgotPasswordPage() {
               {t("authentication.signIn")}
             </Link>
           </p>
+
+          <div className="rounded-xl border border-border bg-surface-subtle p-3 text-center text-xs text-ink-muted">
+            Lost access to your registered email?{" "}
+            <Link
+              href="/contact?topic=account-recovery"
+              className="font-semibold text-primary underline"
+            >
+              Request manual owner recovery
+            </Link>
+            .
+          </div>
         </form>
       )}
     </AuthShell>

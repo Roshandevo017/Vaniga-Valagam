@@ -15,9 +15,13 @@ export async function GET(request) {
     const result = await listPlatformUsers({
       search: searchParams.get("q") || "",
       businessId: searchParams.get("businessId") || "ALL",
+      businessStatus: searchParams.get("businessStatus") || "ALL",
       roleCode: searchParams.get("roleCode") || "ALL",
       status: searchParams.get("status") || "ALL",
       accountType: searchParams.get("accountType") || "ALL",
+      fromDate: searchParams.get("fromDate") || "",
+      toDate: searchParams.get("toDate") || "",
+      sortBy: searchParams.get("sortBy") || "createdAt_desc",
       page: Number(searchParams.get("page") || 1),
       pageSize: Number(searchParams.get("pageSize") || 20),
     });

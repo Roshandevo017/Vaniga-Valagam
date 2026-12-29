@@ -14,6 +14,7 @@ const ANNOUNCEMENT_DURATION_MS = 3000;
 const ANNOUNCEMENT_DEDUPE_WINDOW_MS = 60_000;
 const recentAnnouncementFetch = new Map();
 const inFlightAnnouncementFetch = new Map();
+const sentDismissKeys = new Set();
 
 function fetchActiveAnnouncementsOnce(businessId) {
   const lastAt = recentAnnouncementFetch.get(businessId) || 0;
@@ -80,9 +81,15 @@ export function DashboardAnnouncementBanners({ businessId }) {
           });
 
           if (a.isDismissible !== false) {
-            fetch(`/api/v1/announcements/${a.id}/dismiss`, {
-              method: "POST",
-            }).catch(() => null);
+            const dismissKey = `${businessId}:${a.id}`;
+            if (!sentDismissKeys.has(dismissKey)) {
+              sentDismissKeys.add(dismissKey);
+              fetch(`/api/v1/announcements/${a.id}/dismiss`, {
+                method: "POST",
+              }).catch(() => {
+                sentDismissKeys.delete(dismissKey);
+              });
+            }
           }
         }
       } catch {

@@ -165,11 +165,34 @@ export function AdminOverviewClient() {
                 {formatMoney(s.totalRevenue)}
               </div>
               <div className="mt-1 text-xs text-[#A7BDAA]">
-                {s.activeSubscriptions ?? 0} {ui("statuses.ACTIVE")} {ui("operations.plans")} · {s.failedPayments ?? 0} {ui("billing.failedPayments")}
+                {s.activeSubscriptions ?? 0} Paid · {s.trialBusinesses ?? 0} Trial · {s.failedPayments ?? 0} {ui("billing.failedPayments")}
               </div>
+              {Number(s.totalRevenue || 0) === 0 && (Number(s.simulatedCount || 0) > 0 || Number(s.pendingPayments || 0) > 0) ? (
+                <p className="mt-2 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] leading-snug text-[#CBE88B]">
+                  No live verified payments yet. {s.simulatedCount ? `${s.simulatedCount} sandbox (${formatMoney(s.simulatedAmount)})` : ""}{s.simulatedCount && s.pendingPayments ? " & " : ""}{s.pendingPayments ? `${s.pendingPayments} pending (${formatMoney(s.pendingAmount)})` : ""} excluded from real revenue.
+                </p>
+              ) : null}
             </div>
 
-            <dl className="mt-6 space-y-2.5 border-t border-white/12 pt-4 text-xs tabular-nums">
+            <dl className="mt-5 space-y-2 border-t border-white/12 pt-4 text-xs tabular-nums">
+              <div className="flex items-center justify-between">
+                <dt className="text-[#A7BDAA]">Excl. GST / GST Collected</dt>
+                <dd className="font-semibold text-[#FAF9F6]">
+                  {formatMoney(s.revenueExcludingGst ?? 0)} / {formatMoney(s.gstCollected ?? 0)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#A7BDAA]">MRR / ARR (Run-rate)</dt>
+                <dd className="font-semibold text-[#CBE88B]">
+                  {formatMoney(s.mrr ?? 0)} / {formatMoney(s.arr ?? 0)}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#A7BDAA]">Refunds / Renewals</dt>
+                <dd className="font-semibold text-[#FAF9F6]">
+                  {formatMoney(s.refundedTotal ?? 0)} / {s.renewalsCount ?? 0}
+                </dd>
+              </div>
               <div className="flex items-center justify-between">
                 <dt className="flex items-center gap-2 text-[#A7BDAA]">
                   <Building2 className="size-3.5 text-[#CBE88B]" aria-hidden="true" />

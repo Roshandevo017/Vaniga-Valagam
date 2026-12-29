@@ -7,6 +7,7 @@ import {
   validateProductCreatePayload,
   validateProductRelations,
 } from "@/lib/product/service";
+import { createOrReplaceProductQr } from "@/lib/product/qrService";
 
 export async function GET(request) {
   const session = await getServerSession();
@@ -111,7 +112,23 @@ export async function POST(request) {
       return apiError("DATA_CONNECT_ERROR", "Unable to create product.", 503);
     }
 
-    return apiSuccess({ product: created, permissions: perms }, 201);
+    // Automatically generate a unique, stable QR code only AFTER the product is saved.
+    let qr = null;
+    try {
+      const qrResult = await createOrReplaceProductQr({
+        businessId: session.business.id,
+        businessName: session.business.name || null,
+        productId: created.id,
+        actorUserId: session.user?.id || null,
+        source: "AUTO",
+        allowReplace: false,
+      });
+      if (qrResult.ok) qr = qrResult.qr;
+    } catch (qrErr) {
+      console.error("Auto QR generation failed after product creation:", qrErr?.message || qrErr);
+    }
+
+    return apiSuccess({ product: created, qr, permissions: perms }, 201);
   } catch (err) {
     console.error("POST /api/v1/products failed:", err);
     return apiError("DATA_CONNECT_ERROR", "Unable to create product.", 503);

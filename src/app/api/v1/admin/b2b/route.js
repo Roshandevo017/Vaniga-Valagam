@@ -1,11 +1,11 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
-import { USER_ROLES } from "@/lib/auth/rbac";
+import { assertSuperAdminSession } from "@/lib/admin/service";
 import { getSuperAdminB2bOverview } from "@/lib/b2b/service";
 
 export async function GET() {
   const session = await getServerSession();
-  if (!session.authenticated) return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  if (session.user?.role !== USER_ROLES.SUPER_ADMIN) return apiError("FORBIDDEN", "Super Admin access required.", 403);
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
   try {
     return apiSuccess(await getSuperAdminB2bOverview());
   } catch (err) {

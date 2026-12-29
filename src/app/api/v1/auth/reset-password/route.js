@@ -1,6 +1,8 @@
 import { apiError, apiSuccess } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { findUserProfileByEmail, revokeAllUserSessions } from "@/lib/auth/store";
+import { getEmailConfig } from "@/lib/email/config";
+import { sendTransactionalEmail } from "@/lib/email/service";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { confirmFirebasePasswordReset } from "@/lib/firebase/authRest";
 
@@ -54,10 +56,26 @@ export async function POST(request) {
       await revokeAllUserSessions(profile.id, {
         authUid: profile.authUid || null,
       });
+
+      // Dispatch a non-blocking security notice when transactional email is configured.
+      if (getEmailConfig().configured) {
+        sendTransactionalEmail({
+          toEmail: resetEmail,
+          toName: profile.fullName || "Owner",
+          template: "password_reset_success",
+          variables: {
+            ownerName: profile.fullName || "Owner",
+            resetAt: new Date().toISOString(),
+          },
+          dedupeKey: `pwreset:${profile.id}:${Math.floor(Date.now() / 60_000)}`,
+          actorUserId: profile.id,
+        }).catch(() => null);
+      }
     }
   }
 
   return apiSuccess({
-    message: "Your password has been updated. You can now sign in.",
+    message:
+      "Your password has been updated and active sessions have been signed out. You can now sign in.",
   });
 }

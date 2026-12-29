@@ -1,20 +1,12 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
-import { USER_ROLES } from "@/lib/auth/rbac";
+import { assertSuperAdminSession } from "@/lib/admin/service";
 import { updateGlobalMessagingConfig } from "@/lib/messaging/configStore";
 import { getSuperAdminMessagingOverview } from "@/lib/messaging/engine";
 
-function isSuperAdmin(session) {
-  return session.user?.role === USER_ROLES.SUPER_ADMIN;
-}
-
 export async function GET() {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (!isSuperAdmin(session)) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   try {
     const data = await getSuperAdminMessagingOverview();
@@ -27,12 +19,8 @@ export async function GET() {
 
 export async function PATCH(request) {
   const session = await getServerSession();
-  if (!session.authenticated) {
-    return apiError("UNAUTHORIZED", "Authentication required.", 401);
-  }
-  if (!isSuperAdmin(session)) {
-    return apiError("FORBIDDEN", "Super Admin access required.", 403);
-  }
+  const guard = assertSuperAdminSession(session);
+  if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   let body;
   try {

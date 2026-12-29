@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { canAccessPath, getDefaultRouteForRole } from "@/lib/auth/rbac";
 import { getServerSession } from "@/lib/auth/session";
 import { ProtectedShell } from "@/components/auth/ProtectedShell";
-import { AdminPlanBuilderClient } from "@/components/admin/config/SaasConfigClients";
+import { AdminPlanBuilderClient } from "@/components/admin/config/AdminPlanBuilderClient";
 
 export default async function Page() {
   const session = await getServerSession();
