@@ -2,6 +2,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { executeAdminGraphql } from "@/lib/firebase/dataconnectAdmin";
+import { isTrustedProxyEnabled } from "@/lib/auth/rateLimit";
 import { resolveStorefrontHost } from "@/lib/shop/domain";
 import ShopPage, { generateMetadata as shopMetadata } from "../shop/[businessSlug]/page";
 import HomePage, { metadata as landingMetadata } from "../page";
@@ -10,7 +11,10 @@ export const dynamic = "force-dynamic";
 
 const resolveShop = cache(async () => {
   const request = await headers();
-  const domain = resolveStorefrontHost(request.get("x-forwarded-host") || request.get("host"));
+  const rawHost = isTrustedProxyEnabled()
+    ? request.get("x-forwarded-host") || request.get("host")
+    : request.get("host");
+  const domain = resolveStorefrontHost(rawHost);
   if (domain.type !== "custom") notFound();
   const data = await executeAdminGraphql(`query ActiveStoreHost($host: String!) {
     storeDomains(where: { hostname: {eq: $host} }, limit: 1) {

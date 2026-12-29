@@ -1,5 +1,5 @@
 import { apiError, apiSuccess, getCustomerServerSession, getServerSession } from "@/lib/auth/session";
-import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
+import { checkRateLimit, getClientIp, isTrustedProxyEnabled, rateLimitExceededResponse } from "@/lib/auth/rateLimit";
 import { isValidUuid } from "@/lib/branch/service";
 import {
   ASSISTANT_TYPES,
@@ -23,7 +23,9 @@ function isSameOriginRequest(request) {
   if (!origin) return true; // non-browser / same-origin fetch without Origin header
   try {
     const originHost = new URL(origin).host;
-    const reqHost = request.headers.get("x-forwarded-host") || request.headers.get("host");
+    const reqHost = isTrustedProxyEnabled()
+      ? request.headers.get("x-forwarded-host") || request.headers.get("host")
+      : request.headers.get("host");
     return Boolean(reqHost) && originHost === reqHost;
   } catch {
     return false;
