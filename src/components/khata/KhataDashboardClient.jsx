@@ -231,7 +231,7 @@ export function KhataDashboardClient() {
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to send reminder.");
       const st = json.data?.results?.[0]?.status;
-      flash.info(st === "CONFIG_REQUIRED" ? "Reminder logged as CONFIG_REQUIRED (configure WhatsApp/SMS)." : `Reminder status: ${st || "PROCESSED"}`);
+      flash.info(st === "CONFIG_REQUIRED" ? "Reminder logged as CONFIG_REQUIRED (configure WhatsApp)." : `Reminder status: ${st || "PROCESSED"}`);
     } catch (err) {
       flash.error(err.message);
     } finally {
@@ -528,7 +528,7 @@ export function KhataDashboardClient() {
                   }))
                 }
               />
-              Send WhatsApp/SMS payment confirmation when Khata repayment is recorded
+              Send WhatsApp payment confirmation when Khata repayment is recorded
             </label>
           </div>
           {perms.isOwnerOrAdmin && (

@@ -118,7 +118,6 @@ export const SUPER_ADMIN_TOOLS = {
       {
         stats: msg?.stats || msg?.totals || null,
         whatsappConfigured: Boolean(msg?.config?.whatsapp?.configured ?? msg?.status?.whatsappConfigured),
-        smsConfigured: Boolean(msg?.config?.sms?.configured ?? msg?.status?.smsConfigured),
       },
       { extraBlockedKeys: EXTRA_BLOCKED_KEYS }
     );

@@ -869,7 +869,7 @@ export async function recordKhataPayment(session, body) {
   });
   if (!out.ok) return out;
 
-  // Non-blocking WhatsApp/SMS payment confirmation via Prompt 01 engine
+  // Non-blocking WhatsApp payment confirmation via centralized messaging engine
   const settings = await getKhataSettings(businessId);
   if (settings.reminderSchedule?.sendOnPaymentReceived && customer.phone) {
     import("@/lib/messaging/engine")

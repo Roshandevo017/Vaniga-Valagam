@@ -30,6 +30,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.1.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.29",

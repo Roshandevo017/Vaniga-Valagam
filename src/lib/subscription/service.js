@@ -1184,7 +1184,7 @@ export async function verifySubscriptionPayment(session, body) {
     invoiceNumber = null;
   }
 
-  // Send Mailtrap sandbox confirmation + activation emails (non-blocking)
+  // Send transactional confirmation + activation emails via Brevo (non-blocking)
   if (session?.user?.email) {
     const validUntilDisplay = activatedEndsAt
       ? activatedEndsAt.slice(0, 10)

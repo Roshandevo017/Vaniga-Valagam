@@ -33,7 +33,7 @@ export function AdminMessagingClient() {
   const [error, setError] = useState("");
   const [data, setData] = useState(null);
   const [cfg, setCfg] = useState(null);
-  const [secrets, setSecrets] = useState({ waAccessToken: "", waAppSecret: "", waVerifyToken: "", smsApiKey: "" });
+  const [secrets, setSecrets] = useState({ waAccessToken: "", waAppSecret: "", waVerifyToken: "" });
   const [saving, setSaving] = useState(false);
   const [busyAction, setBusyAction] = useState("");
 
@@ -70,10 +70,6 @@ export function AdminMessagingClient() {
           ...(secrets.waAppSecret ? { appSecret: secrets.waAppSecret } : {}),
           ...(secrets.waVerifyToken ? { webhookVerifyToken: secrets.waVerifyToken } : {}),
         },
-        sms: {
-          ...cfg.sms,
-          ...(secrets.smsApiKey ? { apiKey: secrets.smsApiKey } : {}),
-        },
       };
       const res = await fetch("/api/v1/admin/messaging", {
         method: "PATCH",
@@ -82,8 +78,8 @@ export function AdminMessagingClient() {
       });
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || "Failed to save global config.");
-      setSecrets({ waAccessToken: "", waAppSecret: "", waVerifyToken: "", smsApiKey: "" });
-      flash.success("Global WhatsApp & SMS provider settings saved securely.");
+      setSecrets({ waAccessToken: "", waAppSecret: "", waVerifyToken: "" });
+      flash.success("Global WhatsApp Cloud API settings saved securely.");
       await load();
     } catch (err) {
       flash.error(err.message || "Save failed.");
@@ -103,7 +99,7 @@ export function AdminMessagingClient() {
       const json = await res.json();
       if (!res.ok || !json?.success) throw new Error(json?.error?.message || `Action ${action} failed.`);
       if (action === "HEALTH_CHECK") {
-        flash.info(`Health — WA: ${json.data.whatsapp.status} | SMS: ${json.data.sms.status}`);
+        flash.info(`WhatsApp Health: ${json.data.whatsapp.status}`);
       } else if (action === "SYNC_META_TEMPLATES") {
         flash.success(`Synced ${json.data.syncedCount} WhatsApp template(s).`);
       } else if (action === "PROCESS_RETRY_QUEUE") {
@@ -140,9 +136,6 @@ export function AdminMessagingClient() {
           <Badge tone={TONE[data?.providerHealth?.whatsapp?.status] || "neutral"}>
             WhatsApp: {data?.providerHealth?.whatsapp?.status || "CONFIG_REQUIRED"}
           </Badge>
-          <Badge tone={TONE[data?.providerHealth?.sms?.status] || "neutral"}>
-            SMS: {data?.providerHealth?.sms?.status || "CONFIG_REQUIRED"}
-          </Badge>
         </div>
         <div className="flex flex-wrap gap-2">
           <button
@@ -173,7 +166,7 @@ export function AdminMessagingClient() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <AdminKpiCard label="Total Platform Messages" value={stats.total ?? 0} helper={`${stats.whatsappCount ?? 0} WA • ${stats.smsCount ?? 0} SMS`} />
+        <AdminKpiCard label="Total Platform Messages" value={stats.total ?? 0} helper={`${stats.whatsappCount ?? 0} WhatsApp`} />
         <AdminKpiCard label="Delivery Rate" value={`${stats.deliveryRatePercent ?? 0}%`} helper={`${(stats.sent ?? 0) + (stats.delivered ?? 0) + (stats.read ?? 0)} delivered/sent`} />
         <AdminKpiCard label="Failures & Unconfigured" value={(stats.failed ?? 0) + (stats.configRequired ?? 0)} helper={`${stats.failed ?? 0} failed • ${stats.configRequired ?? 0} config req.`} />
         <AdminKpiCard label="Templates Approved" value={`${tplSummary.approved ?? 0}/${tplSummary.total ?? 0}`} helper={`${tplSummary.pending ?? 0} pending • ${tplSummary.rejected ?? 0} rejected`} />
@@ -232,38 +225,6 @@ export function AdminMessagingClient() {
               onChange={(e) => setSecrets((p) => ({ ...p, waVerifyToken: e.target.value }))}
               className="rounded-control border border-border bg-porcelain px-3 py-2"
             />
-
-            <label className="inline-flex items-center gap-2 font-semibold sm:col-span-2 lg:col-span-3 pt-2 border-t border-border">
-              <input
-                type="checkbox"
-                checked={Boolean(cfg.sms?.enabled)}
-                onChange={(e) => setCfg((p) => ({ ...p, sms: { ...p.sms, enabled: e.target.checked } }))}
-              />
-              Enable Global SMS Provider
-            </label>
-            <select
-              value={cfg.sms?.provider || "NONE"}
-              onChange={(e) => setCfg((p) => ({ ...p, sms: { ...p.sms, provider: e.target.value } }))}
-              className="rounded-control border border-border bg-porcelain px-3 py-2"
-            >
-              <option value="NONE">NONE</option>
-              <option value="TWILIO">Twilio</option>
-              <option value="MSG91">MSG91</option>
-              <option value="GENERIC_HTTP">Generic HTTPS</option>
-            </select>
-            <input
-              placeholder="Sender ID / From Number"
-              value={cfg.sms?.senderId || cfg.sms?.fromNumber || ""}
-              onChange={(e) => setCfg((p) => ({ ...p, sms: { ...p.sms, senderId: e.target.value, fromNumber: e.target.value } }))}
-              className="rounded-control border border-border bg-porcelain px-3 py-2"
-            />
-            <input
-              type="password"
-              placeholder={cfg.sms?.hasApiKey ? `API Key (${cfg.sms.apiKeyMasked})` : "SMS API Key / Auth Token"}
-              value={secrets.smsApiKey}
-              onChange={(e) => setSecrets((p) => ({ ...p, smsApiKey: e.target.value }))}
-              className="rounded-control border border-border bg-porcelain px-3 py-2"
-            />
           </div>
           <button
             type="submit"
@@ -282,7 +243,6 @@ export function AdminMessagingClient() {
               <th className="px-4 py-2.5">Business</th>
               <th className="px-4 py-2.5">Plan</th>
               <th className="px-4 py-2.5">WhatsApp</th>
-              <th className="px-4 py-2.5">SMS</th>
               <th className="px-4 py-2.5">Volume</th>
               <th className="px-4 py-2.5">Failed / Config Req.</th>
             </tr>
@@ -293,7 +253,6 @@ export function AdminMessagingClient() {
                 <td className="px-4 py-2.5 font-semibold">{b.businessName}</td>
                 <td className="px-4 py-2.5 font-mono text-[11px]">{b.planCode}</td>
                 <td className="px-4 py-2.5"><Badge tone={b.whatsappEnabled ? "success" : "neutral"}>{b.whatsappEnabled ? `ON (${b.whatsappMode})` : "OFF"}</Badge></td>
-                <td className="px-4 py-2.5"><Badge tone={b.smsEnabled ? "success" : "neutral"}>{b.smsEnabled ? `ON (${b.smsMode})` : "OFF"}</Badge></td>
                 <td className="px-4 py-2.5">{b.totalMessages}</td>
                 <td className="px-4 py-2.5">{b.failed} / {b.configRequired}</td>
               </tr>

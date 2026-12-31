@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getServerSession, resolveEffectiveBranchScope } from "@/lib/auth/session";
+import { invalidateBusinessIntelligenceCache } from "@/lib/ai/intelligence";
 import {
   createSaleOrder,
   getPosPermissionsForSession,
@@ -80,6 +81,7 @@ export async function POST(request) {
     if (!result.ok) {
       return apiError(result.code, result.message, result.status);
     }
+    invalidateBusinessIntelligenceCache(session.business.id);
     return apiSuccess({ ...result.detail, permissions: perms }, 201);
   } catch (err) {
     console.error("POST /api/v1/sales failed:", err);

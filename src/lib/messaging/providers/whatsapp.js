@@ -41,6 +41,7 @@ export async function sendWhatsAppCloudMessage({
   documentUrl = null,
   documentFilename = null,
   documentCaption = null,
+  fetchImpl = fetch,
 }) {
   if (!isWhatsAppConfigured(config)) {
     return {
@@ -112,7 +113,7 @@ export async function sendWhatsAppCloudMessage({
 
   const startedAt = Date.now();
   try {
-    const res = await fetch(url, {
+    const res = await fetchImpl(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -144,6 +145,7 @@ export async function sendWhatsAppCloudMessage({
     return {
       ok: true,
       status: "SENT",
+      acceptedByProvider: true,
       retryable: false,
       statusCode: res.status,
       latencyMs,

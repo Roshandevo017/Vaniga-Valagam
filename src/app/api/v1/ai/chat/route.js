@@ -5,6 +5,7 @@ import {
   ASSISTANT_TYPES,
   resolveAuthorizedAssistantContext,
   runAssistantChat,
+  streamAssistantChat,
 } from "@/lib/ai/assistant";
 import {
   appendMessage,
@@ -208,6 +209,112 @@ export async function POST(request) {
         conversationId = created.conversation.id;
         conversationTitle = created.conversation.title;
       }
+    }
+
+    const wantsStream =
+      body?.stream === true ||
+      String(request.headers.get("accept") || "").includes("text/event-stream");
+
+    if (wantsStream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (payload) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+            } catch {
+              // client closed stream
+            }
+          };
+
+          let fullReply = "";
+          let lastModel = null;
+          let streamErrored = false;
+
+          send({
+            type: "session",
+            conversationId,
+            persisted: Boolean(isAuthenticatedOwner && conversationId),
+            title: conversationTitle,
+          });
+
+          try {
+            for await (const ev of streamAssistantChat({
+              requestedContext: ctx.assistantType,
+              staffSession,
+              customerSession,
+              storefrontSlug: ctx.storefrontSlug || storefrontSlug,
+              message,
+              history: boundedHistory,
+              clientKey: ip,
+            })) {
+              if (ev.type === "meta") {
+                lastModel = ev.model || lastModel;
+                send(ev);
+              } else if (ev.type === "chunk") {
+                if (ev.text) fullReply += ev.text;
+                if (ev.model) lastModel = ev.model;
+                send(ev);
+              } else if (ev.type === "done") {
+                if (ev.model) lastModel = ev.model;
+                send({ ...ev, conversationId });
+              } else if (ev.type === "error") {
+                streamErrored = true;
+                send(ev);
+              }
+            }
+          } catch (streamErr) {
+            streamErrored = true;
+            send({
+              type: "error",
+              code: "STREAM_ERROR",
+              error: "Unable to complete response right now.",
+            });
+            console.error("POST /api/v1/ai/chat stream failed:", streamErr?.message || "unknown error");
+          } finally {
+            try {
+              controller.close();
+            } catch {
+              // already closed
+            }
+          }
+
+          // Persist completed user + assistant turns after stream finishes (non-blocking for TTFT)
+          if (!streamErrored && isAuthenticatedOwner && conversationId && fullReply.trim()) {
+            await Promise.all([
+              appendMessage({
+                conversationId,
+                ownerUserId: ctx.actorId,
+                assistantType: ctx.assistantType,
+                businessId: ctx.businessId,
+                storefrontSlug: ctx.storefrontSlug || null,
+                role: "user",
+                content: message,
+              }),
+              appendMessage({
+                conversationId,
+                ownerUserId: ctx.actorId,
+                assistantType: ctx.assistantType,
+                businessId: ctx.businessId,
+                storefrontSlug: ctx.storefrontSlug || null,
+                role: "model",
+                content: fullReply,
+                model: lastModel,
+              }),
+            ]).catch(() => null);
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
     }
 
     const aiRes = await runAssistantChat({

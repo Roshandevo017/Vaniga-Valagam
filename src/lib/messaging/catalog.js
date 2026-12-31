@@ -1,8 +1,7 @@
-export const MESSAGING_CHANNELS = ["WHATSAPP", "SMS"];
+export const MESSAGING_CHANNELS = ["WHATSAPP"];
 
 export const MESSAGING_FEATURE_KEYS = {
   WHATSAPP: "WHATSAPP_NOTIFICATIONS",
-  SMS: "SMS_NOTIFICATIONS",
   AUTOMATION: "MESSAGING_AUTOMATION",
 };
 
@@ -17,6 +16,8 @@ export const DELIVERY_STATUSES = [
   "SKIPPED_DISABLED",
   "CONFIG_REQUIRED",
   "PLAN_RESTRICTED",
+  "TEMPLATE_NOT_APPROVED",
+  "WINDOW_EXPIRED",
 ];
 
 export const TEMPLATE_APPROVAL_STATUSES = [
@@ -34,7 +35,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Sent when a POS or online order is confirmed.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_order_confirmation",
     defaultBody:
@@ -48,7 +49,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Sent when a payment is received and verified.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_payment_confirmation",
     defaultBody:
@@ -57,12 +58,26 @@ export const MESSAGING_EVENTS = [
     requiresMarketingConsent: false,
   },
   {
+    key: "PAYMENT_FAILED",
+    label: "Payment Failure Notification",
+    audience: "CUSTOMER",
+    category: "UTILITY",
+    description: "Sent when a payment attempt fails.",
+    defaultChannels: { WHATSAPP: true },
+    defaultEnabled: true,
+    defaultTemplateName: "vv_payment_failed",
+    defaultBody:
+      "Hi {{customerName}}, your payment of {{amount}} for {{orderNumber}} at {{businessName}} could not be completed. Reason: {{reason}}.",
+    variables: ["customerName", "amount", "orderNumber", "businessName", "reason"],
+    requiresMarketingConsent: false,
+  },
+  {
     key: "INVOICE_PDF",
     label: "Invoice PDF Sharing",
     audience: "CUSTOMER",
     category: "UTILITY",
-    description: "Share tax invoice PDF link or document over WhatsApp/SMS.",
-    defaultChannels: { WHATSAPP: true, SMS: false },
+    description: "Share tax invoice PDF link or document over WhatsApp.",
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_invoice_pdf",
     defaultBody:
@@ -71,12 +86,26 @@ export const MESSAGING_EVENTS = [
     requiresMarketingConsent: false,
   },
   {
+    key: "PICKUP_OTP",
+    label: "Pickup OTP",
+    audience: "CUSTOMER",
+    category: "AUTHENTICATION",
+    description: "One-time pickup verification code delivered via an approved WhatsApp Authentication template.",
+    defaultChannels: { WHATSAPP: true },
+    defaultEnabled: true,
+    defaultTemplateName: "vv_pickup_otp",
+    defaultBody:
+      "Your pickup verification code for {{orderNumber}} at {{businessName}} is {{otp}}. Do not share this code with anyone.",
+    variables: ["otp", "orderNumber", "businessName"],
+    requiresMarketingConsent: false,
+  },
+  {
     key: "RESERVATION_CONFIRMATION",
     label: "Reservation Confirmation",
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Sent when inventory/order stock is reserved for a customer.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_reservation_confirmation",
     defaultBody:
@@ -90,7 +119,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Reminds customers before a stock reservation expires.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_reservation_expiry",
     defaultBody:
@@ -104,7 +133,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Sent when loyalty points are earned, redeemed, or adjusted.",
-    defaultChannels: { WHATSAPP: true, SMS: false },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_loyalty_reward",
     defaultBody:
@@ -118,7 +147,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "UTILITY",
     description: "Sent to customers with pending credit/Khata balance due.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_credit_reminder",
     defaultBody:
@@ -132,7 +161,7 @@ export const MESSAGING_EVENTS = [
     audience: "CUSTOMER",
     category: "MARKETING",
     description: "Offers & campaigns. Strictly requires explicit customer opt-in consent.",
-    defaultChannels: { WHATSAPP: true, SMS: false },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: false,
     defaultTemplateName: "vv_promotional_offer",
     defaultBody:
@@ -146,7 +175,7 @@ export const MESSAGING_EVENTS = [
     audience: "INTERNAL",
     category: "UTILITY",
     description: "Alerts business/branch managers when stock drops to reorder level.",
-    defaultChannels: { WHATSAPP: true, SMS: true },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_low_stock_alert",
     defaultBody:
@@ -160,7 +189,7 @@ export const MESSAGING_EVENTS = [
     audience: "INTERNAL",
     category: "UTILITY",
     description: "Daily totals of orders, revenue, tax, and top payment mode.",
-    defaultChannels: { WHATSAPP: true, SMS: false },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_daily_sales_summary",
     defaultBody:
@@ -174,7 +203,7 @@ export const MESSAGING_EVENTS = [
     audience: "INTERNAL",
     category: "UTILITY",
     description: "Staff onboarding, branch updates, and operational alerts.",
-    defaultChannels: { WHATSAPP: true, SMS: false },
+    defaultChannels: { WHATSAPP: true },
     defaultEnabled: true,
     defaultTemplateName: "vv_employee_branch_alert",
     defaultBody:
@@ -185,6 +214,35 @@ export const MESSAGING_EVENTS = [
 ];
 
 export const EVENT_MAP = new Map(MESSAGING_EVENTS.map((e) => [e.key, e]));
+
+export const OPT_OUT_KEYWORDS = new Set([
+  "STOP",
+  "UNSUBSCRIBE",
+  "CANCEL",
+  "END",
+  "QUIT",
+  "OPT OUT",
+  "OPTOUT",
+]);
+
+export const OPT_IN_KEYWORDS = new Set([
+  "START",
+  "SUBSCRIBE",
+  "UNSTOP",
+  "OPT IN",
+  "OPTIN",
+]);
+
+export function classifyInboundConsentKeyword(rawText) {
+  const normalized = String(rawText || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+  if (!normalized) return null;
+  if (OPT_OUT_KEYWORDS.has(normalized)) return { action: "OPT_OUT", keyword: normalized };
+  if (OPT_IN_KEYWORDS.has(normalized)) return { action: "OPT_IN", keyword: normalized };
+  return null;
+}
 
 export function renderTemplateString(template, variables = {}) {
   return String(template || "").replace(/\{\{(\w+)\}\}/g, (_match, key) => {
@@ -213,29 +271,52 @@ export function parseCustomerConsent(rawJson) {
   }
   return {
     whatsappOptIn: parsed.whatsappOptIn !== false,
-    smsOptIn: parsed.smsOptIn !== false,
     marketingOptIn: Boolean(parsed.marketingOptIn),
+    marketingOptedOutAt: parsed.marketingOptedOutAt || null,
     optedOutAt: parsed.optedOutAt || null,
     optOutReason: parsed.optOutReason || null,
+    lastInboundMessageAt: parsed.lastInboundMessageAt || null,
     updatedAt: parsed.updatedAt || null,
   };
 }
 
-export function evaluateCustomerConsent(rawJson, channel, { isPromotional = false } = {}) {
+/**
+ * Evaluates WhatsApp consent separately for promotional vs transactional messages.
+ * STOP / UNSUBSCRIBE sets marketingOptIn=false and marketingOptedOutAt, blocking
+ * promotional messages while keeping transactional/legally required notifications allowed
+ * unless whatsappOptIn is explicitly false or optedOutAt is set for full opt-out.
+ */
+export function evaluateCustomerConsent(rawJson, channel = "WHATSAPP", { isPromotional = false } = {}) {
   const consent = parseCustomerConsent(rawJson);
-  if (consent.optedOutAt) {
-    return { allowed: false, reason: "CUSTOMER_OPTED_OUT", consent };
+  if (String(channel || "WHATSAPP").toUpperCase() !== "WHATSAPP") {
+    return { allowed: false, reason: "UNSUPPORTED_CHANNEL", consent };
   }
-  if (channel === "WHATSAPP" && !consent.whatsappOptIn) {
+  if (isPromotional) {
+    if (consent.marketingOptedOutAt || consent.optedOutAt) {
+      return { allowed: false, reason: "MARKETING_OPTED_OUT", consent };
+    }
+    if (!consent.marketingOptIn) {
+      return { allowed: false, reason: "MARKETING_CONSENT_REQUIRED", consent };
+    }
+    if (!consent.whatsappOptIn) {
+      return { allowed: false, reason: "WHATSAPP_OPTED_OUT", consent };
+    }
+    return { allowed: true, reason: null, consent };
+  }
+  // Transactional / utility / authentication messages are separated from promotional opt-out.
+  if (!consent.whatsappOptIn) {
     return { allowed: false, reason: "WHATSAPP_OPTED_OUT", consent };
   }
-  if (channel === "SMS" && !consent.smsOptIn) {
-    return { allowed: false, reason: "SMS_OPTED_OUT", consent };
-  }
-  if (isPromotional && !consent.marketingOptIn) {
-    return { allowed: false, reason: "MARKETING_CONSENT_REQUIRED", consent };
-  }
   return { allowed: true, reason: null, consent };
+}
+
+export function isWithinWhatsAppServiceWindow(lastInboundMessageAt, nowMs = Date.now()) {
+  if (!lastInboundMessageAt) return false;
+  const ts = typeof lastInboundMessageAt === "number"
+    ? lastInboundMessageAt
+    : Date.parse(String(lastInboundMessageAt));
+  if (!Number.isFinite(ts) || ts <= 0) return false;
+  return nowMs - ts >= 0 && nowMs - ts <= 24 * 60 * 60 * 1000;
 }
 
 export function getDefaultEventSettings() {
@@ -245,7 +326,6 @@ export function getDefaultEventSettings() {
       isEnabled: ev.defaultEnabled,
       channels: {
         WHATSAPP: Boolean(ev.defaultChannels.WHATSAPP),
-        SMS: Boolean(ev.defaultChannels.SMS),
       },
     };
   }

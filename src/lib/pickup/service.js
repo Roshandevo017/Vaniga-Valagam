@@ -715,10 +715,10 @@ export async function createStoreReservation({
 
     const created = { id: inserted?.platformAuditLog_insert?.id || reservationId, ...meta };
 
-    // Non-blocking WhatsApp/SMS confirmation via Prompt 01 engine
+    // Non-blocking WhatsApp reservation confirmation & separate Authentication OTP dispatch
     import("@/lib/messaging/engine")
-      .then(({ dispatchNotificationEvent }) =>
-        dispatchNotificationEvent({
+      .then(async ({ dispatchNotificationEvent }) => {
+        await dispatchNotificationEvent({
           businessId,
           branchId: branch.id,
           businessName: businessName || null,
@@ -727,15 +727,31 @@ export async function createStoreReservation({
           recipientName: cleanName,
           customerId: meta.customerId,
           variables: {
-            orderNumber: `${reservationCode} (OTP: ${otp})`,
+            orderNumber: reservationCode,
             itemSummary: `${enrichedItems.map((i) => `${i.productName} x${i.quantity}`).join(", ")} at ${branch.name}`,
             expiresAt: new Date(expiresAt).toLocaleString("en-IN"),
           },
           referenceType: "STORE_RESERVATION",
           referenceId: created.id,
           idempotencyKey: `pickup-confirm:${created.id}`,
-        })
-      )
+        });
+        await dispatchNotificationEvent({
+          businessId,
+          branchId: branch.id,
+          businessName: businessName || null,
+          eventKey: "PICKUP_OTP",
+          recipientPhone: normalizedPhone,
+          recipientName: cleanName,
+          customerId: meta.customerId,
+          variables: {
+            otp: String(otp),
+            orderNumber: reservationCode,
+          },
+          referenceType: "STORE_RESERVATION_OTP",
+          referenceId: created.id,
+          idempotencyKey: `pickup-otp:${created.id}`,
+        });
+      })
       .catch(() => null);
 
     return { ok: true, reservation: created };

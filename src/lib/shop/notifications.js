@@ -1,6 +1,5 @@
 export const NOTIFICATION_CHANNELS = [
   { id: "EMAIL", label: "Email" },
-  { id: "SMS", label: "SMS" },
   { id: "WHATSAPP", label: "WhatsApp" },
 ];
 
@@ -79,7 +78,6 @@ export function normalizeNotificationConfig(rawConfig) {
       isEnabled: ev.isEnabled !== false,
       channels: {
         EMAIL: ch.EMAIL !== false,
-        SMS: Boolean(ch.SMS),
         WHATSAPP: Boolean(ch.WHATSAPP),
       },
       subject: cleanText(ev.subject || def.defaultSubject, 160) || def.defaultSubject,
@@ -92,7 +90,6 @@ export function normalizeNotificationConfig(rawConfig) {
   return {
     preferences: {
       emailEnabled: prefs.emailEnabled !== false,
-      smsEnabled: Boolean(prefs.smsEnabled),
       whatsappEnabled: Boolean(prefs.whatsappEnabled),
       maxRetries,
     },
@@ -112,7 +109,7 @@ export function renderNotificationTemplate(template, vars = {}) {
 }
 
 /**
- * Provider-agnostic channel dispatch interface for Email, SMS, and WhatsApp.
+ * Provider-agnostic channel dispatch interface for Email and WhatsApp.
  * Does not send external messages unless external providers are explicitly configured.
  */
 export function simulateChannelDispatch({ channel, recipient, subject, body }) {

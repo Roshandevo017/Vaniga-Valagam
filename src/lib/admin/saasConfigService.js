@@ -18,7 +18,6 @@ const DEFAULT_FEATURE_CATALOG = [
   { key: "LOYALTY_OFFERS", name: "Loyalty & Promotions", description: "Customer points, segments, and promotional offers.", plans: ["PREMIUM", "GOLD"] },
   { key: "CUSTOM_DOMAINS", name: "Custom Store Domains", description: "Attach verified custom hostnames to online shops.", plans: ["GOLD"] },
   { key: "WHATSAPP_NOTIFICATIONS", name: "WhatsApp Business Notifications", description: "Cloud API templates, order/payment alerts, invoices, and delivery tracking.", plans: ["BASIC", "PREMIUM", "GOLD"] },
-  { key: "SMS_NOTIFICATIONS", name: "SMS Notification Engine", description: "Configurable SMS provider dispatch, reminders, and retry queues.", plans: ["BASIC", "PREMIUM", "GOLD"] },
   { key: "MESSAGING_AUTOMATION", name: "Automated Messaging Workflows", description: "Daily sales summaries, reservation expiry alerts, and Khata reminders.", plans: ["PREMIUM", "GOLD"] },
   { key: "KHATA_LEDGER", name: "Digital Khata & Credit Ledger", description: "Customer credit accounts, Pay Later POS sales, aging reports, and statements.", plans: ["BASIC", "PREMIUM", "GOLD"] },
   { key: "STORE_PICKUP_RESERVATION", name: "Store Pickup & Reservations", description: "In-store product reservations, branch stock hold, OTP/QR pickup, and POS conversion (no home delivery).", plans: ["FREE", "BASIC", "PREMIUM", "GOLD"] },
@@ -28,6 +27,9 @@ const DEFAULT_FEATURE_CATALOG = [
   { key: "HR_PAYROLL_SUITE", name: "HR, Attendance, Shifts & Payroll", description: "Check-in/out, shifts, leaves, salaries, payslip PDFs, and POS cash drawers.", plans: ["PREMIUM", "GOLD"] },
   { key: "B2B_WHOLESALE_PORTAL", name: "B2B Wholesale & Dealer Portal", description: "Wholesale pricing, MOQ, dealer accounts, quotations, and bulk pickup orders.", plans: ["GOLD"] },
   { key: "AI_CONTENT_GENERATOR", name: "AI Multi-Language Content Studio", description: "Product/storefront copy, SEO, and translations in 6 project languages.", plans: ["PREMIUM", "GOLD"] },
+  { key: "MERCHANT_INTEGRATED_PAYMENTS", name: "Merchant Integrated Payments", description: "Connect business-owned payment gateways in Integrated Mode alongside Manual Mode.", plans: ["FREE", "BASIC", "PREMIUM", "GOLD"] },
+  { key: "DYNAMIC_UPI_QR", name: "Dynamic UPI QR Billing", description: "Generate amount-specific dynamic UPI QR codes with automated payment verification.", plans: ["FREE", "BASIC", "PREMIUM", "GOLD"] },
+  { key: "CARD_TERMINAL_INTEGRATION", name: "Card Terminal Integration", description: "Map physical EDC card terminals to billing counters for Debit/Credit Card billing.", plans: ["FREE", "BASIC", "PREMIUM", "GOLD"] },
 ];
 
 // ---------------------------------------------------------------------------

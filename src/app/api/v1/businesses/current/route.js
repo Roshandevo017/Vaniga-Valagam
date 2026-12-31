@@ -78,6 +78,9 @@ export async function PATCH(request) {
 
   const validation = validateBusinessUpdatePayload(body);
   if (!validation.valid) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn("PATCH /api/v1/businesses/current 422:", validation.message);
+    }
     return apiError("VALIDATION_ERROR", validation.message, 422);
   }
 

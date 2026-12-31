@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
-import { isValidEmail, isValidPhone, normalizeEmail, normalizePhone } from "@/lib/auth/config";
+import { isValidEmail, isValidPhone, normalizeEmail } from "@/lib/auth/config";
+import { signSessionToken, verifySessionToken } from "@/lib/auth/crypto";
+import { normalizePhoneToE164 } from "@/lib/phone";
 import {
   DISPOSABLE_EMAIL_ERROR_MESSAGE,
   isDisposableEmail,
@@ -30,7 +32,9 @@ export async function POST(request) {
 
   const fullName = String(body?.fullName || "").trim();
   const email = normalizeEmail(String(body?.email || ""));
-  const phone = body?.phone ? normalizePhone(String(body.phone)) : "";
+  const rawPhone = body?.phone ? String(body.phone).trim() : "";
+  const phone = rawPhone ? normalizePhoneToE164(rawPhone) || "" : "";
+  const pendingRegistrationToken = String(body?.pendingRegistrationToken || "").trim();
   const password = String(body?.password || "");
   const confirmPassword = String(body?.confirmPassword ?? password);
   const acceptTerms = body?.acceptTerms !== false;
@@ -69,9 +73,39 @@ export async function POST(request) {
 
   const adminAuth = getAdminAuth();
   let firebaseUser = null;
-  try {
-    const existing = await adminAuth.getUserByEmail(email).catch(() => null);
-    if (existing) {
+  let isPendingRecovery = false;
+  let existingProfileForRecovery = null;
+
+  // Pending registration recovery: reuse existing unverified Firebase UID and UserProfile
+  // when a customer navigates Back to correct their email address.
+  if (pendingRegistrationToken) {
+    const tokenPayload = verifySessionToken(pendingRegistrationToken);
+    if (
+      !tokenPayload ||
+      tokenPayload.purpose !== "CUSTOMER_PENDING_REGISTRATION" ||
+      !tokenPayload.authUid
+    ) {
+      return apiError(
+        "INVALID_PENDING_TOKEN",
+        "Your pending registration session expired. Please start registration again.",
+        401
+      );
+    }
+
+    const pendingFbUser = await adminAuth.getUser(tokenPayload.authUid).catch(() => null);
+    if (!pendingFbUser) {
+      return apiError("NOT_FOUND", "Pending registration account not found.", 404);
+    }
+    if (pendingFbUser.emailVerified) {
+      return apiError(
+        "ALREADY_VERIFIED",
+        "Your email is already verified. Please sign in instead.",
+        409
+      );
+    }
+
+    const emailOwner = await adminAuth.getUserByEmail(email).catch(() => null);
+    if (emailOwner && emailOwner.uid !== pendingFbUser.uid) {
       return apiError(
         "EMAIL_EXISTS",
         "An account with this email already exists. Please sign in instead.",
@@ -79,30 +113,107 @@ export async function POST(request) {
       );
     }
 
-    firebaseUser = await adminAuth.createUser({
-      email,
-      password,
-      displayName: fullName,
-      emailVerified: false,
-      disabled: false,
-    });
-  } catch (err) {
-    if (err?.code === "auth/email-already-exists") {
-      return apiError(
-        "EMAIL_EXISTS",
-        "An account with this email already exists. Please sign in instead.",
-        409
-      );
+    existingProfileForRecovery = await findUserProfileByAuthUid(pendingFbUser.uid);
+    if (phone) {
+      const phoneLookup = await executeAdminGraphql(
+        `query CheckPhoneOwner($phone: String!) {
+          userProfiles(where: { phone: { eq: $phone } }, limit: 1) { id authUid }
+        }`,
+        { phone }
+      ).catch(() => null);
+      const phoneOwner = phoneLookup?.userProfiles?.[0];
+      if (phoneOwner && phoneOwner.authUid !== pendingFbUser.uid) {
+        return apiError(
+          "PHONE_EXISTS",
+          "This phone number is already registered to another account. Please sign in instead.",
+          409
+        );
+      }
     }
-    console.error("Customer Firebase Auth createUser error:", err?.code || err?.message);
-    return apiError("REGISTRATION_FAILED", "Unable to create account. Please try again.", 500);
+
+    firebaseUser = await adminAuth.updateUser(pendingFbUser.uid, {
+      email,
+      displayName: fullName,
+      password,
+      emailVerified: false,
+    });
+    isPendingRecovery = true;
+  } else {
+    // Pre-check phone uniqueness BEFORE creating a Firebase Auth user
+    // to prevent orphaned accounts and user_profiles_phone_uidx violations.
+    if (phone) {
+      const phoneLookup = await executeAdminGraphql(
+        `query CheckPhoneBeforeRegister($phone: String!) {
+          userProfiles(where: { phone: { eq: $phone } }, limit: 1) { id authUid }
+        }`,
+        { phone }
+      ).catch(() => null);
+      if (phoneLookup?.userProfiles?.[0]) {
+        return apiError(
+          "PHONE_EXISTS",
+          "An account with this phone number already exists. Please sign in instead.",
+          409
+        );
+      }
+    }
+
+    try {
+      const existing = await adminAuth.getUserByEmail(email).catch(() => null);
+      if (existing) {
+        return apiError(
+          "EMAIL_EXISTS",
+          "An account with this email already exists. Please sign in instead.",
+          409
+        );
+      }
+
+      firebaseUser = await adminAuth.createUser({
+        email,
+        password,
+        displayName: fullName,
+        emailVerified: false,
+        disabled: false,
+      });
+    } catch (err) {
+      if (err?.code === "auth/email-already-exists") {
+        return apiError(
+          "EMAIL_EXISTS",
+          "An account with this email already exists. Please sign in instead.",
+          409
+        );
+      }
+      console.error("Customer Firebase Auth createUser error:", err?.code || err?.message);
+      return apiError("REGISTRATION_FAILED", "Unable to create account. Please try again.", 500);
+    }
   }
 
   const userId = crypto.randomUUID();
   try {
-    const existingProfile = await findUserProfileByAuthUid(firebaseUser.uid);
+    const existingProfile =
+      existingProfileForRecovery || (await findUserProfileByAuthUid(firebaseUser.uid));
     const resolvedUserId = existingProfile?.id || userId;
-    if (!existingProfile) {
+    if (existingProfile) {
+      await executeAdminGraphql(
+        `mutation UpdatePendingCustomerProfile(
+          $id: UUID!,
+          $email: String!,
+          $phone: String,
+          $fullName: String!
+        ) {
+          userProfile_update(id: $id, data: {
+            email: $email,
+            phone: $phone,
+            fullName: $fullName
+          })
+        }`,
+        {
+          id: resolvedUserId,
+          email,
+          phone: phone || null,
+          fullName,
+        }
+      );
+    } else {
       await executeAdminGraphql(
         `mutation InsertCustomerUserProfile(
           $id: UUID!,
@@ -163,11 +274,20 @@ export async function POST(request) {
       forceSend: true,
     });
 
+    const nowSec = Math.floor(Date.now() / 1000);
+    const recoveryToken = signSessionToken({
+      purpose: "CUSTOMER_PENDING_REGISTRATION",
+      authUid: firebaseUser.uid,
+      iat: nowSec,
+      exp: nowSec + 3600,
+    });
+
     // Security rule: never issue vv_customer_session before Firebase email verification completes.
     return apiSuccess(
       {
         requiresEmailVerification: true,
         verificationEmailSent: verifyDispatch.sent,
+        pendingRegistrationToken: recoveryToken,
         email,
         businessSlug: businessSlug || null,
         redirectTo: nextPath,
@@ -182,11 +302,20 @@ export async function POST(request) {
           permissions: [],
         },
       },
-      201
+      isPendingRecovery ? 200 : 201
     );
   } catch (err) {
     console.error("Customer registration DB error:", err?.message);
-    await adminAuth.deleteUser(firebaseUser.uid).catch(() => null);
+    if (!isPendingRecovery && firebaseUser?.uid) {
+      await adminAuth.deleteUser(firebaseUser.uid).catch(() => null);
+    }
+    if (String(err?.message || "").includes("user_profiles_phone_uidx")) {
+      return apiError(
+        "PHONE_EXISTS",
+        "An account with this phone number already exists. Please sign in instead.",
+        409
+      );
+    }
     return apiError("REGISTRATION_FAILED", "Unable to complete registration. Please try again.", 500);
   }
 }

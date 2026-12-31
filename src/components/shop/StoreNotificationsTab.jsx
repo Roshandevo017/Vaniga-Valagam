@@ -123,7 +123,7 @@ export default function StoreNotificationsTab({ permissions, onNavigateTab }) {
           <Badge tone="neutral">Simulated Channel Adapters</Badge>
         </div>
         <p className="mt-1 text-xs text-ink-muted">
-          Configure Email, SMS, and WhatsApp templates for all 9 storefront lifecycle events, retry limits, and delivery logs. External messages are simulated unless a provider is configured.
+          Configure Email and WhatsApp templates for all 9 storefront lifecycle events, retry limits, and delivery logs. External messages are simulated unless a provider is configured.
         </p>
       </div>
 
@@ -152,21 +152,6 @@ export default function StoreNotificationsTab({ permissions, onNavigateTab }) {
                 className="h-4 w-4 accent-brand-600"
               />
               <span>Email Channel</span>
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink">
-              <input
-                type="checkbox"
-                disabled={!canManage}
-                checked={config.preferences.smsEnabled}
-                onChange={(e) =>
-                  setConfig((p) => ({
-                    ...p,
-                    preferences: { ...p.preferences, smsEnabled: e.target.checked },
-                  }))
-                }
-                className="h-4 w-4 accent-brand-600"
-              />
-              <span>SMS Channel</span>
             </label>
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink">
               <input

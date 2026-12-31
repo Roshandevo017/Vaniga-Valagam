@@ -4,7 +4,7 @@ import {
   getClientIp,
   rateLimitExceededResponse,
 } from "@/lib/auth/rateLimit";
-import { getGlobalMessagingConfig } from "@/lib/messaging/configStore";
+import { resolveWhatsAppWebhookCredentials } from "@/lib/messaging/configStore";
 import { verifyMetaSignature } from "@/lib/messaging/crypto";
 import { processWhatsAppWebhookPayload } from "@/lib/messaging/engine";
 import { verifyWhatsAppWebhookChallenge } from "@/lib/messaging/providers/whatsapp";
@@ -24,18 +24,27 @@ export async function GET(request) {
   const challenge = searchParams.get("hub.challenge");
 
   try {
-    const { config } = await getGlobalMessagingConfig({ includeSecrets: true });
-    const expectedToken =
-      config.whatsapp?.webhookVerifyToken ||
-      process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN ||
-      "";
+    const { verifyTokens } = await resolveWhatsAppWebhookCredentials();
+    if (!verifyTokens || verifyTokens.length === 0) {
+      return NextResponse.json(
+        { error: "Webhook verification token is not configured." },
+        { status: 503 }
+      );
+    }
 
-    const verified = verifyWhatsAppWebhookChallenge({
-      mode,
-      token,
-      challenge,
-      expectedToken,
-    });
+    let verified = { ok: false, status: 403, error: "Invalid webhook verify token." };
+    for (const expectedToken of verifyTokens) {
+      const attempt = verifyWhatsAppWebhookChallenge({
+        mode,
+        token,
+        challenge,
+        expectedToken,
+      });
+      if (attempt.ok) {
+        verified = attempt;
+        break;
+      }
+    }
 
     if (!verified.ok) {
       return NextResponse.json({ error: verified.error }, { status: verified.status });
@@ -52,7 +61,8 @@ export async function GET(request) {
 
 /**
  * Meta WhatsApp Cloud API Webhook Receiver (POST).
- * Enforces mandatory X-Hub-Signature-256 verification (fail-closed).
+ * Enforces mandatory X-Hub-Signature-256 verification (fail-closed)
+ * across global and custom business WhatsApp credentials.
  */
 export async function POST(request) {
   const clientIp = getClientIp(request);
@@ -71,10 +81,8 @@ export async function POST(request) {
   const signature = request.headers.get("x-hub-signature-256") || "";
 
   try {
-    const { config } = await getGlobalMessagingConfig({ includeSecrets: true });
-    const appSecret = String(
-      config.whatsapp?.appSecret || process.env.WHATSAPP_APP_SECRET || ""
-    ).trim();
+    const { appSecrets, phoneNumberToBusiness } = await resolveWhatsAppWebhookCredentials();
+    const appSecret = appSecrets?.[0]?.secret || "";
 
     if (!appSecret) {
       return NextResponse.json(
@@ -90,8 +98,10 @@ export async function POST(request) {
       );
     }
 
-    const valid = verifyMetaSignature(rawBody, signature, appSecret);
-    if (!valid) {
+    const matchedSecret = appSecrets.find((entry) =>
+      verifyMetaSignature(rawBody, signature, entry.secret)
+    );
+    if (!matchedSecret) {
       return NextResponse.json(
         { error: "Invalid webhook signature." },
         { status: 401 }
@@ -105,7 +115,16 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
     }
 
-    const result = await processWhatsAppWebhookPayload(payload);
+    let scopedBusinessId = matchedSecret.businessId || null;
+    if (!scopedBusinessId) {
+      const firstPhoneNumberId =
+        payload?.entry?.[0]?.changes?.[0]?.value?.metadata?.phone_number_id;
+      if (firstPhoneNumberId && phoneNumberToBusiness.has(String(firstPhoneNumberId).trim())) {
+        scopedBusinessId = phoneNumberToBusiness.get(String(firstPhoneNumberId).trim());
+      }
+    }
+
+    const result = await processWhatsAppWebhookPayload(payload, { scopedBusinessId });
     return NextResponse.json({ received: true, ...result }, { status: 200 });
   } catch (err) {
     console.error("POST /api/v1/webhooks/whatsapp failed:", err);

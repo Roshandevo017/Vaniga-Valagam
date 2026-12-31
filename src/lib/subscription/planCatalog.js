@@ -74,7 +74,6 @@ export const STRUCTURED_FEATURE_CATALOG = [
   { key: "LOYALTY_WALLET_SUITE", name: "Wallet, gift cards & referrals", description: "Monetary/promo wallets, gift cards, and referral tracking.", category: "MARKETING_CRM", sortOrder: 62, defaultPlans: ["PREMIUM", "GOLD"] },
   { key: "OFFERS_COUPONS", name: "Offers and coupons", description: "Promotional discounts, coupon codes, and validity windows.", category: "MARKETING_CRM", sortOrder: 63, defaultPlans: ["BASIC", "PREMIUM", "GOLD"] },
   { key: "WHATSAPP_NOTIFICATIONS", name: "WhatsApp integration", description: "Cloud API templates, order/payment alerts, and invoices.", category: "MARKETING_CRM", sortOrder: 64, defaultPlans: ["BASIC", "PREMIUM", "GOLD"] },
-  { key: "SMS_NOTIFICATIONS", name: "SMS notifications", description: "Configurable SMS alerts, reminders, and retry queues.", category: "MARKETING_CRM", sortOrder: 65, defaultPlans: ["BASIC", "PREMIUM", "GOLD"] },
   { key: "CAMPAIGNS", name: "Campaigns", description: "Targeted promotional campaigns for customer segments.", category: "MARKETING_CRM", sortOrder: 66, defaultPlans: ["PREMIUM", "GOLD"] },
   { key: "MESSAGING_AUTOMATION", name: "Automated messaging workflows", description: "Daily summaries, expiry alerts, and Khata reminders.", category: "MARKETING_CRM", sortOrder: 67, defaultPlans: ["PREMIUM", "GOLD"] },
   { key: "CUSTOMER_ANALYTICS", name: "Customer analytics", description: "VIP segmentation, repeat rate, and cohort insights.", category: "MARKETING_CRM", sortOrder: 68, defaultPlans: ["PREMIUM", "GOLD"] },

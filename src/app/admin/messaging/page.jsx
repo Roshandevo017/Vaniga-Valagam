@@ -15,7 +15,7 @@ export default async function AdminMessagingPage() {
   return (
     <ProtectedShell
       session={session}
-      pageTitle="WhatsApp & SMS Engine"
+      pageTitle="WhatsApp Messaging Engine"
       pageSubtitle="Global provider configuration, business integration status, usage analytics, template approvals, and delivery health."
     >
       <AdminMessagingClient />

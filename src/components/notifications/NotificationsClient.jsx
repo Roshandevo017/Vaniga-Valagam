@@ -247,7 +247,7 @@ export function NotificationsClient() {
                 : "text-ink-muted hover:bg-surface-subtle"
             }`}
           >
-            WhatsApp &amp; SMS Engine
+            WhatsApp Messaging
           </button>
         </div>
 

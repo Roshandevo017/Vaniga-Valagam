@@ -12,6 +12,14 @@ function canManageMessaging(session) {
   );
 }
 
+function canViewTemplates(session) {
+  return [
+    USER_ROLES.BUSINESS_OWNER,
+    USER_ROLES.BUSINESS_ADMIN,
+    USER_ROLES.BRANCH_MANAGER,
+  ].includes(session.user?.role);
+}
+
 export async function GET(request) {
   const session = await getServerSession();
   if (!session.authenticated) {
@@ -20,8 +28,11 @@ export async function GET(request) {
   if (!session.business?.id) {
     return apiError("FORBIDDEN", "Active business context required.", 403);
   }
+  if (!canViewTemplates(session)) {
+    return apiError("FORBIDDEN", "Not authorized to view WhatsApp templates.", 403);
+  }
   const { searchParams } = new URL(request.url);
-  const channel = searchParams.get("channel") || null;
+  const channel = searchParams.get("channel") || "WHATSAPP";
 
   try {
     const data = await listMessagingTemplates({

@@ -7,7 +7,6 @@ import {
 } from "@/lib/messaging/configStore";
 import { processRetryQueue } from "@/lib/messaging/engine";
 import { checkWhatsAppProviderHealth } from "@/lib/messaging/providers/whatsapp";
-import { checkSmsProviderHealth } from "@/lib/messaging/providers/sms";
 
 export async function POST(request) {
   const session = await getServerSession();
@@ -26,11 +25,8 @@ export async function POST(request) {
   try {
     if (action === "HEALTH_CHECK") {
       const { config } = await getGlobalMessagingConfig({ includeSecrets: true });
-      const [whatsapp, sms] = await Promise.all([
-        checkWhatsAppProviderHealth(config.whatsapp),
-        Promise.resolve(checkSmsProviderHealth(config.sms)),
-      ]);
-      return apiSuccess({ whatsapp, sms });
+      const whatsapp = await checkWhatsAppProviderHealth(config.whatsapp);
+      return apiSuccess({ whatsapp });
     }
 
     if (action === "SYNC_META_TEMPLATES") {

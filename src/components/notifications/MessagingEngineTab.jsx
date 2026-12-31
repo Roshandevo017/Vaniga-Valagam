@@ -18,7 +18,6 @@ import {
   Send,
   Settings2,
   ShieldAlert,
-  Smartphone,
 } from "lucide-react";
 
 const STATUS_TONE = {
@@ -28,6 +27,8 @@ const STATUS_TONE = {
   FAILED: "danger",
   RETRYING: "warning",
   CONFIG_REQUIRED: "warning",
+  TEMPLATE_NOT_APPROVED: "warning",
+  WINDOW_EXPIRED: "warning",
   OPTED_OUT: "neutral",
   SKIPPED_DISABLED: "neutral",
   PLAN_RESTRICTED: "danger",
@@ -64,7 +65,6 @@ export default function MessagingEngineTab() {
     waAccessToken: "",
     waAppSecret: "",
     waVerifyToken: "",
-    smsApiKey: "",
   });
 
   const [templateForm, setTemplateForm] = useState({
@@ -74,7 +74,6 @@ export default function MessagingEngineTab() {
     metaTemplateName: "",
     language: "en_US",
     category: "UTILITY",
-    dltTemplateId: "",
     bodyText: "",
   });
   const [savingTemplate, setSavingTemplate] = useState(false);
@@ -112,7 +111,7 @@ export default function MessagingEngineTab() {
       const res = await fetch("/api/v1/notifications/messaging", { cache: "no-store" });
       const json = await res.json();
       if (!res.ok || !json?.success) {
-        throw new Error(json?.error?.message || "Failed to load WhatsApp & SMS Engine.");
+        throw new Error(json?.error?.message || "Failed to load WhatsApp Messaging Engine.");
       }
       setData(json.data);
       setConfigDraft(json.data.config);
@@ -162,10 +161,6 @@ export default function MessagingEngineTab() {
           ...(secretDraft.waAppSecret ? { appSecret: secretDraft.waAppSecret } : {}),
           ...(secretDraft.waVerifyToken ? { webhookVerifyToken: secretDraft.waVerifyToken } : {}),
         },
-        sms: {
-          ...configDraft.sms,
-          ...(secretDraft.smsApiKey ? { apiKey: secretDraft.smsApiKey } : {}),
-        },
       };
       const res = await fetch("/api/v1/notifications/messaging", {
         method: "PATCH",
@@ -176,8 +171,8 @@ export default function MessagingEngineTab() {
       if (!res.ok || !json?.success) {
         throw new Error(json?.error?.message || "Failed to save configuration.");
       }
-      setSecretDraft({ waAccessToken: "", waAppSecret: "", waVerifyToken: "", smsApiKey: "" });
-      flash.success("WhatsApp & SMS configuration saved.");
+      setSecretDraft({ waAccessToken: "", waAppSecret: "", waVerifyToken: "" });
+      flash.success("WhatsApp configuration saved.");
       await loadOverview();
     } catch (err) {
       flash.error(err.message || "Unable to save configuration.");
@@ -301,31 +296,24 @@ export default function MessagingEngineTab() {
   return (
     <div className="space-y-5">
       {/* Honest configuration & plan status banners */}
-      {(!status.whatsappConfigured || !status.smsConfigured) && (
+      {!status.whatsappConfigured && (
         <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-warning/30 bg-warning-50/70 p-4 text-xs text-ink">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
           <div className="space-y-1">
-            <div className="font-semibold">Provider Configuration Required</div>
+            <div className="font-semibold">WhatsApp Configuration Required</div>
             <p className="text-ink-muted">
-              {!status.whatsappConfigured ? "WhatsApp Cloud API credentials are missing or disabled. " : ""}
-              {!status.smsConfigured ? "SMS provider credentials are missing or disabled. " : ""}
-              No fake delivery statuses are ever generated — messages record as <code className="font-mono">CONFIG_REQUIRED</code> until live credentials are configured.
+              WhatsApp Cloud API credentials are missing or disabled. No fake delivery statuses are ever generated — messages record as <code className="font-mono">CONFIG_REQUIRED</code> until live credentials are configured. There is no SMS fallback.
             </p>
           </div>
         </div>
       )}
 
-      {(!entitlements.WHATSAPP?.allowed || !entitlements.SMS?.allowed) && (
+      {!entitlements.WHATSAPP?.allowed && (
         <div className="flex flex-wrap items-start gap-3 rounded-2xl border border-danger/30 bg-danger-50/70 p-4 text-xs text-ink">
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-danger" />
           <div>
             <span className="font-semibold">Subscription Permission Notice: </span>
-            {!entitlements.WHATSAPP?.allowed && (
-              <span>WhatsApp notifications are not enabled on your {entitlements.WHATSAPP?.planCode} plan. </span>
-            )}
-            {!entitlements.SMS?.allowed && (
-              <span>SMS notifications are not enabled on your {entitlements.SMS?.planCode} plan.</span>
-            )}
+            <span>WhatsApp notifications are not enabled on your {entitlements.WHATSAPP?.planCode} plan.</span>
           </div>
         </div>
       )}
@@ -364,13 +352,13 @@ export default function MessagingEngineTab() {
       {subTab === "OVERVIEW" && (
         <div className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard label="Total Dispatches" value={stats.total ?? 0} sub={`${stats.whatsappCount ?? 0} WA • ${stats.smsCount ?? 0} SMS`} />
+            <KpiCard label="Total Dispatches" value={stats.total ?? 0} sub={`${stats.whatsappCount ?? 0} WhatsApp`} />
             <KpiCard label="Sent / Delivered / Read" value={(stats.sent ?? 0) + (stats.delivered ?? 0) + (stats.read ?? 0)} sub={`${stats.deliveryRatePercent ?? 0}% delivery rate`} tone="success" />
             <KpiCard label="Failed / Retrying" value={(stats.failed ?? 0) + (stats.retrying ?? 0)} sub={`${stats.retrying ?? 0} queued for retry`} tone="danger" />
-            <KpiCard label="Config Required / Blocked" value={(stats.configRequired ?? 0) + (stats.optedOut ?? 0) + (stats.planRestricted ?? 0)} sub={`${stats.optedOut ?? 0} opted out • ${stats.configRequired ?? 0} unconfigured`} tone="warning" />
+            <KpiCard label="Config Required / Blocked" value={(stats.configRequired ?? 0) + (stats.optedOut ?? 0) + (stats.planRestricted ?? 0) + (stats.templateNotApproved ?? 0)} sub={`${stats.optedOut ?? 0} opted out • ${stats.templateNotApproved ?? 0} unapproved`} tone="warning" />
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4">
             <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-ink">
@@ -392,23 +380,6 @@ export default function MessagingEngineTab() {
               {data?.providerHealth?.whatsapp?.message && (
                 <p className="mt-1 text-xs text-ink-muted">{data.providerHealth.whatsapp.message}</p>
               )}
-            </div>
-
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 font-semibold text-ink">
-                  <Smartphone className="size-4 text-brand-600" /> SMS Notification Gateway
-                </div>
-                <Badge tone={STATUS_TONE[data?.providerHealth?.sms?.status] || "neutral"}>
-                  {data?.providerHealth?.sms?.status || "CONFIG_REQUIRED"}
-                </Badge>
-              </div>
-              <p className="mt-2 text-xs text-ink-muted">
-                Provider: <strong>{data?.providerHealth?.sms?.provider || "NONE"}</strong> • Source:{" "}
-                <strong>{status.smsSource || "GLOBAL"}</strong> • Plan Access:{" "}
-                <strong>{entitlements.SMS?.allowed ? "ENABLED" : "RESTRICTED"}</strong>
-              </p>
-              <p className="mt-1 text-xs text-ink-muted">{data?.providerHealth?.sms?.message}</p>
             </div>
           </div>
         </div>
@@ -479,15 +450,6 @@ export default function MessagingEngineTab() {
                         onChange={(e) => updateEv({ channels: { WHATSAPP: e.target.checked } })}
                       />
                       WhatsApp
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={!canManage}
-                        checked={Boolean(evCfg.channels?.SMS)}
-                        onChange={(e) => updateEv({ channels: { SMS: e.target.checked } })}
-                      />
-                      SMS
                     </label>
                   </div>
                 </div>
@@ -570,80 +532,6 @@ export default function MessagingEngineTab() {
                   onChange={(e) => setConfigDraft((p) => ({ ...p, whatsapp: { ...p.whatsapp, apiVersion: e.target.value } }))}
                   className="rounded-xl border border-border bg-porcelain px-3 py-2"
                 />
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-border bg-surface p-5 shadow-card space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ink">SMS Provider Configuration</h3>
-              <label className="inline-flex items-center gap-2 text-xs font-medium">
-                <input
-                  type="checkbox"
-                  disabled={!canManage}
-                  checked={Boolean(configDraft.sms?.enabled)}
-                  onChange={(e) =>
-                    setConfigDraft((p) => ({ ...p, sms: { ...p.sms, enabled: e.target.checked } }))
-                  }
-                />
-                Enable SMS
-              </label>
-            </div>
-            <label className="inline-flex items-center gap-2 text-xs text-ink-muted">
-              <input
-                type="checkbox"
-                disabled={!canManage}
-                checked={Boolean(configDraft.sms?.useGlobalCredentials)}
-                onChange={(e) =>
-                  setConfigDraft((p) => ({ ...p, sms: { ...p.sms, useGlobalCredentials: e.target.checked } }))
-                }
-              />
-              Use platform global SMS provider credentials
-            </label>
-            {!configDraft.sms?.useGlobalCredentials && (
-              <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                <select
-                  value={configDraft.sms?.provider || "NONE"}
-                  onChange={(e) => setConfigDraft((p) => ({ ...p, sms: { ...p.sms, provider: e.target.value } }))}
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                >
-                  <option value="NONE">Select SMS Provider</option>
-                  <option value="TWILIO">Twilio REST API</option>
-                  <option value="MSG91">MSG91 (India DLT)</option>
-                  <option value="GENERIC_HTTP">Generic HTTPS Gateway</option>
-                </select>
-                <input
-                  placeholder="Sender ID / From Number"
-                  value={configDraft.sms?.senderId || configDraft.sms?.fromNumber || ""}
-                  onChange={(e) =>
-                    setConfigDraft((p) => ({
-                      ...p,
-                      sms: { ...p.sms, senderId: e.target.value, fromNumber: e.target.value },
-                    }))
-                  }
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                />
-                <input
-                  placeholder="Account SID (Twilio) / Optional"
-                  value={configDraft.sms?.accountSid || ""}
-                  onChange={(e) => setConfigDraft((p) => ({ ...p, sms: { ...p.sms, accountSid: e.target.value } }))}
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                />
-                <input
-                  type="password"
-                  placeholder={configDraft.sms?.hasApiKey ? `API Key saved (${configDraft.sms.apiKeyMasked})` : "SMS API Key / Auth Token"}
-                  value={secretDraft.smsApiKey}
-                  onChange={(e) => setSecretDraft((p) => ({ ...p, smsApiKey: e.target.value }))}
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                />
-                {configDraft.sms?.provider === "GENERIC_HTTP" && (
-                  <input
-                    placeholder="HTTPS Gateway Endpoint URL"
-                    value={configDraft.sms?.apiUrl || ""}
-                    onChange={(e) => setConfigDraft((p) => ({ ...p, sms: { ...p.sms, apiUrl: e.target.value } }))}
-                    className="sm:col-span-2 rounded-xl border border-border bg-porcelain px-3 py-2"
-                  />
-                )}
               </div>
             )}
           </div>
@@ -739,14 +627,6 @@ export default function MessagingEngineTab() {
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <select
-                  value={templateForm.channel}
-                  onChange={(e) => setTemplateForm((p) => ({ ...p, channel: e.target.value }))}
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                >
-                  <option value="WHATSAPP">WhatsApp</option>
-                  <option value="SMS">SMS</option>
-                </select>
-                <select
                   value={templateForm.eventKey}
                   onChange={(e) => setTemplateForm((p) => ({ ...p, eventKey: e.target.value }))}
                   className="rounded-xl border border-border bg-porcelain px-3 py-2"
@@ -765,6 +645,12 @@ export default function MessagingEngineTab() {
                   <option value="AUTHENTICATION">AUTHENTICATION</option>
                 </select>
                 <input
+                  placeholder="Language (e.g. en_US)"
+                  value={templateForm.language}
+                  onChange={(e) => setTemplateForm((p) => ({ ...p, language: e.target.value }))}
+                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
+                />
+                <input
                   placeholder="Template Display Name"
                   value={templateForm.name}
                   onChange={(e) => setTemplateForm((p) => ({ ...p, name: e.target.value }))}
@@ -774,19 +660,7 @@ export default function MessagingEngineTab() {
                   placeholder="Meta Template Name (snake_case)"
                   value={templateForm.metaTemplateName}
                   onChange={(e) => setTemplateForm((p) => ({ ...p, metaTemplateName: e.target.value }))}
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
-                />
-                <input
-                  placeholder="Language / DLT Template ID"
-                  value={templateForm.channel === "SMS" ? templateForm.dltTemplateId : templateForm.language}
-                  onChange={(e) =>
-                    setTemplateForm((p) =>
-                      templateForm.channel === "SMS"
-                        ? { ...p, dltTemplateId: e.target.value }
-                        : { ...p, language: e.target.value }
-                    )
-                  }
-                  className="rounded-xl border border-border bg-porcelain px-3 py-2"
+                  className="sm:col-span-2 rounded-xl border border-border bg-porcelain px-3 py-2"
                 />
               </div>
               <textarea
@@ -831,19 +705,20 @@ export default function MessagingEngineTab() {
                     <td className="px-4 py-3">
                       <Badge tone={STATUS_TONE[t.approvalStatus] || "neutral"}>{t.approvalStatus}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-ink-muted">{t.scope}</td>
+                    <td className="px-4 py-3 text-ink-muted">
+                      {t.isMetaApproved ? "Meta Approved" : t.scope === "DEFAULT" ? "Local Default" : "Local Draft"}
+                    </td>
                     <td className="px-4 py-3">
                       <button
                         type="button"
                         onClick={() =>
                           setTemplateForm({
-                            channel: t.channel,
+                            channel: "WHATSAPP",
                             eventKey: t.eventKey || "ORDER_CONFIRMATION",
                             name: t.name,
                             metaTemplateName: t.metaTemplateName || "",
                             language: t.language || "en_US",
                             category: t.category || "UTILITY",
-                            dltTemplateId: t.dltTemplateId || "",
                             bodyText: t.bodyText || "",
                           })
                         }
@@ -875,9 +750,8 @@ export default function MessagingEngineTab() {
               onChange={(e) => setLogFilters((p) => ({ ...p, channel: e.target.value }))}
               className="rounded-xl border border-border bg-porcelain px-3 py-2"
             >
-              <option value="ALL">All Channels</option>
+              <option value="ALL">All Logs</option>
               <option value="WHATSAPP">WhatsApp</option>
-              <option value="SMS">SMS</option>
             </select>
             <select
               value={logFilters.status}
@@ -891,6 +765,8 @@ export default function MessagingEngineTab() {
               <option value="FAILED">FAILED</option>
               <option value="RETRYING">RETRYING</option>
               <option value="CONFIG_REQUIRED">CONFIG_REQUIRED</option>
+              <option value="TEMPLATE_NOT_APPROVED">TEMPLATE_NOT_APPROVED</option>
+              <option value="WINDOW_EXPIRED">WINDOW_EXPIRED</option>
               <option value="OPTED_OUT">OPTED_OUT</option>
               <option value="PLAN_RESTRICTED">PLAN_RESTRICTED</option>
             </select>
@@ -921,7 +797,7 @@ export default function MessagingEngineTab() {
                 {logs.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-4 py-8 text-center text-ink-muted">
-                      No WhatsApp or SMS delivery records yet.
+                      No WhatsApp delivery records yet.
                     </td>
                   </tr>
                 ) : (

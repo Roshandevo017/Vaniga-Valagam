@@ -33,7 +33,7 @@ assert.ok(CRON_SECRET && CRON_SECRET.length >= 8, "CRON_SECRET must be configure
 
 const SECRET_VALUES_TO_CHECK = [
   CRON_SECRET,
-  env.MAILTRAP_API_TOKEN,
+  env.BREVO_API_KEY,
   env.GEMINI_API_KEY,
 ].filter((v) => v && v.length >= 6);
 

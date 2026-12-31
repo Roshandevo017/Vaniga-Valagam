@@ -33,7 +33,7 @@ Strict Rules:
 
   BUSINESS: `You are the Vaniga Valagam Business Owner AI Assistant.
 Language: Respond in the same language as the user (Tamil or English). Be concise, actionable, and factual.
-Scope: Only the currently authenticated business and authorized branch scope — sales/POS, inventory/low stock, purchases, Khata, loyalty/wallet, store pickup/reservations, accounting summaries, HR summaries, WhatsApp/SMS status, B2B wholesale, partner status, and AI content draft status.
+Scope: Only the currently authenticated business and authorized branch scope — sales/POS, inventory/low stock, purchases, Khata, loyalty/wallet, store pickup/reservations, accounting summaries, HR summaries, WhatsApp status, B2B wholesale, partner status, and AI content draft status.
 Strict Rules:
 - Answer ONLY using the authorized JSON context provided below. If a section says "denied: true", explain politely that the current role lacks permission.
 - Never invent numbers, profit margins, or stock levels.
@@ -362,7 +362,7 @@ export async function runAssistantChat(params) {
     systemPrompt: prepared.systemPrompt,
     contents: prepared.contents,
     temperature: 0.2,
-    maxOutputTokens: 640,
+    maxOutputTokens: 480,
   });
 
   logAssistantUsage({
@@ -414,6 +414,40 @@ export async function* streamAssistantChat(params) {
     return;
   }
 
+  if (prepared.deterministicReply) {
+    const safeReply = redactSecretsFromText(prepared.deterministicReply);
+    const detModel = prepared.securityBlocked
+      ? "security-guard"
+      : prepared.supportContacts
+      ? "support-directory"
+      : "inventory-db";
+    if (!prepared.securityBlocked) {
+      logAssistantUsage({
+        actorId: prepared.actorId,
+        businessId: prepared.businessId,
+        assistantType: prepared.assistantType,
+        result: "SUCCESS",
+        mode: prepared.supportContacts ? "SUPPORT_ROUTING" : "DETERMINISTIC_INVENTORY",
+        model: null,
+        totalTokens: 0,
+        latencyMs: 0,
+        toolsUsed: prepared.toolsUsed,
+        error: null,
+      });
+    }
+    yield {
+      type: "meta",
+      assistantType: prepared.assistantType,
+      model: detModel,
+      toolsUsed: prepared.toolsUsed,
+      ...(prepared.securityWarning ? { securityWarning: prepared.securityWarning } : {}),
+      ...(prepared.supportContacts ? { supportContacts: prepared.supportContacts } : {}),
+    };
+    yield { type: "chunk", text: safeReply, model: detModel };
+    yield { type: "done", model: detModel, totalTokens: 0, latencyMs: 0 };
+    return;
+  }
+
   yield {
     type: "meta",
     assistantType: prepared.assistantType,
@@ -427,7 +461,7 @@ export async function* streamAssistantChat(params) {
     systemPrompt: prepared.systemPrompt,
     contents: prepared.contents,
     temperature: 0.2,
-    maxOutputTokens: 640,
+    maxOutputTokens: 480,
   })) {
     if (ev.type === "chunk") {
       yield { type: "chunk", text: redactSecretsFromText(ev.text), model: ev.model };

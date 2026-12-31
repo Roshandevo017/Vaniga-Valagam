@@ -4,9 +4,12 @@ import { isValidUuid } from "@/lib/branch/service";
 import { normalizePhoneToE164 } from "@/lib/phone";
 import {
   buildOrderedTemplateParams,
+  classifyInboundConsentKeyword,
   evaluateCustomerConsent,
   EVENT_MAP,
+  isWithinWhatsAppServiceWindow,
   MESSAGING_EVENTS,
+  parseCustomerConsent,
   renderTemplateString,
 } from "./catalog.js";
 import {
@@ -24,9 +27,9 @@ import {
   checkWhatsAppProviderHealth,
   sendWhatsAppCloudMessage,
 } from "./providers/whatsapp.js";
-import { checkSmsProviderHealth, sendSmsMessage } from "./providers/sms.js";
 
 export const DISPATCH_TARGET_TYPE = "MESSAGING_DISPATCH";
+export const WEBHOOK_DEDUPE_TARGET_TYPE = "WHATSAPP_WEBHOOK_EVENT";
 
 function parseJsonSafe(raw, fallback = {}) {
   if (!raw || typeof raw !== "string") return fallback;
@@ -56,16 +59,17 @@ async function resolveEffectiveTemplate({ businessId, channel, eventKey }) {
   if (!ev) return null;
   return {
     id: null,
-    channel,
+    channel: "WHATSAPP",
     eventKey,
     name: ev.label,
     metaTemplateName: ev.defaultTemplateName,
     language: "en_US",
     category: ev.category,
-    approvalStatus: channel === "WHATSAPP" ? "NOT_SUBMITTED" : "APPROVED",
+    approvalStatus: "NOT_SUBMITTED",
+    isMetaApproved: false,
+    source: "LOCAL_DEFAULT",
     bodyText: ev.defaultBody,
     variables: ev.variables,
-    dltTemplateId: "",
   };
 }
 
@@ -164,9 +168,10 @@ async function updateDispatchRecord({ id, result, summary, metadata }) {
 }
 
 /**
- * Centralized multi-tenant WhatsApp Business & SMS Notification Dispatcher.
+ * Centralized multi-tenant WhatsApp Business Cloud API Notification Dispatcher.
  * Enforces: tenant isolation, event toggles, subscription permissions,
- * customer consent/opt-out, idempotency, real provider calls, and honest statuses.
+ * customer consent/opt-out, approved Meta template & 24-hour window rules,
+ * idempotency, real provider calls, and honest statuses. No SMS fallback.
  */
 export async function dispatchNotificationEvent({
   businessId,
@@ -233,12 +238,15 @@ export async function dispatchNotificationEvent({
   }
 
   const selectedChannels = Array.isArray(channels)
-    ? channels.map((c) => String(c).toUpperCase()).filter((c) => ["WHATSAPP", "SMS"].includes(c))
-    : ["WHATSAPP", "SMS"].filter((ch) => Boolean(eventCfg.channels?.[ch]));
+    ? channels.map((c) => String(c).toUpperCase()).filter((c) => c === "WHATSAPP")
+    : eventCfg.channels?.WHATSAPP ? ["WHATSAPP"] : [];
 
   if (selectedChannels.length === 0) {
     return { ok: true, skipped: true, reason: "NO_CHANNELS_ENABLED", results: [] };
   }
+
+  const parsedConsent = parseCustomerConsent(resolvedConsentJson);
+  const withinServiceWindow = isWithinWhatsAppServiceWindow(parsedConsent.lastInboundMessageAt);
 
   const mergedVars = {
     businessName: resolvedBizName,
@@ -288,31 +296,31 @@ export async function dispatchNotificationEvent({
       const id = await persistDispatchRecord({
         businessId,
         actorUserId,
-        action: `${channel}_MESSAGE`,
+        action: "WHATSAPP_MESSAGE",
         businessName: resolvedBizName,
         idempotencyKey: channelIdemKey,
         result: "SKIPPED_DISABLED",
-        summary: `${eventDef.label} (${channel}) skipped: event disabled`,
+        summary: `${eventDef.label} (WHATSAPP) skipped: event disabled`,
         metadata: { ...baseMeta, status: "SKIPPED_DISABLED", errorMessage: "Event is disabled in business notification settings." },
       });
       results.push({ channel, status: "SKIPPED_DISABLED", dispatchId: id });
       continue;
     }
 
-    // 2. Customer consent / opt-out check
+    // 2. Customer consent / opt-out check (promotional separated from transactional)
     if (eventDef.audience === "CUSTOMER" || customerId) {
-      const consent = evaluateCustomerConsent(resolvedConsentJson, channel, {
+      const consent = evaluateCustomerConsent(resolvedConsentJson, "WHATSAPP", {
         isPromotional: Boolean(eventDef.requiresMarketingConsent),
       });
       if (!consent.allowed) {
         const id = await persistDispatchRecord({
           businessId,
           actorUserId,
-          action: `${channel}_MESSAGE`,
+          action: "WHATSAPP_MESSAGE",
           businessName: resolvedBizName,
           idempotencyKey: channelIdemKey,
           result: "OPTED_OUT",
-          summary: `${eventDef.label} (${channel}) blocked: ${consent.reason}`,
+          summary: `${eventDef.label} (WHATSAPP) blocked: ${consent.reason}`,
           metadata: { ...baseMeta, status: "OPTED_OUT", errorMessage: consent.reason },
         });
         results.push({ channel, status: "OPTED_OUT", reason: consent.reason, dispatchId: id });
@@ -321,54 +329,90 @@ export async function dispatchNotificationEvent({
     }
 
     // 3. Subscription-based feature permission check
-    const entitlement = await checkBusinessMessagingEntitlement(businessId, channel);
+    const entitlement = await checkBusinessMessagingEntitlement(businessId, "WHATSAPP");
     if (!entitlement.allowed) {
       const id = await persistDispatchRecord({
         businessId,
         actorUserId,
-        action: `${channel}_MESSAGE`,
+        action: "WHATSAPP_MESSAGE",
         businessName: resolvedBizName,
         idempotencyKey: channelIdemKey,
         result: "PLAN_RESTRICTED",
-        summary: `${eventDef.label} (${channel}) blocked: feature not in ${entitlement.planCode} plan`,
+        summary: `${eventDef.label} (WHATSAPP) blocked: feature not in ${entitlement.planCode} plan`,
         metadata: { ...baseMeta, status: "PLAN_RESTRICTED", planCode: entitlement.planCode, featureKey: entitlement.featureKey },
       });
       results.push({ channel, status: "PLAN_RESTRICTED", planCode: entitlement.planCode, dispatchId: id });
       continue;
     }
 
-    // 4. Resolve template & send via real provider
-    const template = await resolveEffectiveTemplate({ businessId, channel, eventKey });
+    // 4. Resolve template & enforce Meta approval / 24-hour customer service window rules
+    const template = await resolveEffectiveTemplate({ businessId, channel: "WHATSAPP", eventKey });
     const renderedBody = renderTemplateString(template?.bodyText || eventDef.defaultBody, mergedVars);
-    let sendRes;
+    const bodyParameters = buildOrderedTemplateParams(template?.variables || eventDef.variables, mergedVars);
+    const isApprovedTemplate = Boolean(
+      template?.metaTemplateName && template?.approvalStatus === "APPROVED"
+    );
+    const isAuthEvent = eventDef.category === "AUTHENTICATION" || template?.category === "AUTHENTICATION";
 
-    if (channel === "WHATSAPP") {
-      const waConfig = bizCfgBundle.effectiveProviders?.whatsapp || {};
-      const useApprovedTemplate =
-        template?.metaTemplateName && template?.approvalStatus === "APPROVED" && !documentUrl;
-
-      sendRes = await sendWhatsAppCloudMessage({
-        config: waConfig,
-        toPhone: normalizedPhone,
-        templateName: useApprovedTemplate ? template.metaTemplateName : null,
-        languageCode: template?.language || "en_US",
-        bodyParameters: useApprovedTemplate
-          ? buildOrderedTemplateParams(template.variables || eventDef.variables, mergedVars)
-          : [],
-        textBody: renderedBody,
-        documentUrl,
-        documentFilename,
-        documentCaption: documentUrl ? renderedBody : null,
+    // Authentication/OTP requires an approved Meta AUTHENTICATION template
+    if (isAuthEvent && !isApprovedTemplate) {
+      const errMsg = `WhatsApp Authentication template '${template?.metaTemplateName || eventDef.defaultTemplateName}' is not approved by Meta (status: ${template?.approvalStatus || "NOT_SUBMITTED"}).`;
+      const id = await persistDispatchRecord({
+        businessId,
+        actorUserId,
+        action: "WHATSAPP_MESSAGE",
+        businessName: resolvedBizName,
+        idempotencyKey: channelIdemKey,
+        result: "TEMPLATE_NOT_APPROVED",
+        summary: `${eventDef.label} (WHATSAPP) blocked: template not approved`,
+        metadata: {
+          ...baseMeta,
+          status: "TEMPLATE_NOT_APPROVED",
+          templateName: template?.metaTemplateName || eventDef.defaultTemplateName,
+          templateApprovalStatus: template?.approvalStatus || "NOT_SUBMITTED",
+          errorMessage: errMsg,
+        },
       });
-    } else {
-      const smsConfig = bizCfgBundle.effectiveProviders?.sms || {};
-      sendRes = await sendSmsMessage({
-        config: smsConfig,
-        toPhone: normalizedPhone,
-        messageBody: renderedBody,
-        dltTemplateId: template?.dltTemplateId || null,
-      });
+      results.push({ channel, ok: false, status: "TEMPLATE_NOT_APPROVED", error: errMsg, dispatchId: id });
+      continue;
     }
+
+    // Business-initiated non-document messages require an approved Meta template unless inside 24h customer service window
+    if (!documentUrl && !isApprovedTemplate && !withinServiceWindow) {
+      const errMsg = `WhatsApp template '${template?.metaTemplateName || eventDef.defaultTemplateName}' is not approved by Meta (status: ${template?.approvalStatus || "NOT_SUBMITTED"}), and no active 24-hour customer service window exists.`;
+      const id = await persistDispatchRecord({
+        businessId,
+        actorUserId,
+        action: "WHATSAPP_MESSAGE",
+        businessName: resolvedBizName,
+        idempotencyKey: channelIdemKey,
+        result: "TEMPLATE_NOT_APPROVED",
+        summary: `${eventDef.label} (WHATSAPP) blocked: template not approved`,
+        metadata: {
+          ...baseMeta,
+          status: "TEMPLATE_NOT_APPROVED",
+          templateName: template?.metaTemplateName || eventDef.defaultTemplateName,
+          templateApprovalStatus: template?.approvalStatus || "NOT_SUBMITTED",
+          errorMessage: errMsg,
+        },
+      });
+      results.push({ channel, ok: false, status: "TEMPLATE_NOT_APPROVED", error: errMsg, dispatchId: id });
+      continue;
+    }
+
+    const useApprovedTemplate = isApprovedTemplate && !documentUrl;
+    const waConfig = bizCfgBundle.effectiveProviders?.whatsapp || {};
+    const sendRes = await sendWhatsAppCloudMessage({
+      config: waConfig,
+      toPhone: normalizedPhone,
+      templateName: useApprovedTemplate ? template.metaTemplateName : null,
+      languageCode: template?.language || "en_US",
+      bodyParameters: useApprovedTemplate ? bodyParameters : [],
+      textBody: renderedBody,
+      documentUrl,
+      documentFilename,
+      documentCaption: documentUrl ? renderedBody : null,
+    });
 
     const nextRetryAt =
       !sendRes.ok && sendRes.retryable && baseMeta.attempts < baseMeta.maxRetries
@@ -390,6 +434,11 @@ export async function dispatchNotificationEvent({
             JSON.stringify({
               recipientPhone: normalizedPhone,
               renderedBody: renderedBody.slice(0, 1000),
+              useApprovedTemplate,
+              templateName: useApprovedTemplate ? template.metaTemplateName : null,
+              languageCode: template?.language || "en_US",
+              bodyParameters: useApprovedTemplate ? bodyParameters : [],
+              lastInboundMessageAt: parsedConsent.lastInboundMessageAt || null,
               documentUrl: documentUrl || null,
               documentFilename: documentFilename || null,
             })
@@ -399,13 +448,13 @@ export async function dispatchNotificationEvent({
     const id = await persistDispatchRecord({
       businessId,
       actorUserId,
-      action: `${channel}_MESSAGE`,
+      action: "WHATSAPP_MESSAGE",
       businessName: resolvedBizName,
       idempotencyKey: channelIdemKey,
       result: finalStatus,
       summary: sendRes.ok
-        ? `Sent ${eventDef.label} via ${channel} to ${baseMeta.recipientMasked}`
-        : `${eventDef.label} via ${channel} [${finalStatus}]: ${sendRes.error || "Delivery failed"}`,
+        ? `Accepted ${eventDef.label} via WHATSAPP to ${baseMeta.recipientMasked} (awaiting delivery webhook)`
+        : `${eventDef.label} via WHATSAPP [${finalStatus}]: ${sendRes.error || "Delivery failed"}`,
       metadata: {
         ...baseMeta,
         status: finalStatus,
@@ -413,7 +462,9 @@ export async function dispatchNotificationEvent({
         providerMessageId: sendRes.providerMessageId || null,
         latencyMs: sendRes.latencyMs || null,
         statusCode: sendRes.statusCode || null,
+        useApprovedTemplate,
         templateName: template?.metaTemplateName || null,
+        languageCode: template?.language || "en_US",
         bodyLength: renderedBody.length,
         ...(encryptedRetryPayload ? { encryptedRetryPayload } : {}),
         errorMessage: sendRes.error || null,
@@ -470,7 +521,7 @@ export async function listDeliveryLogs({
       id: row.id,
       businessId: row.targetId || meta.businessId || null,
       businessName: row.businessName || null,
-      channel: meta.channel || (row.action === "SMS_MESSAGE" ? "SMS" : "WHATSAPP"),
+      channel: meta.channel || "WHATSAPP",
       eventKey: meta.eventKey || "UNKNOWN",
       status: row.result || meta.status || "UNKNOWN",
       recipientMasked: meta.recipientMasked || "",
@@ -520,14 +571,14 @@ export function computeDeliveryStats(logs = []) {
     configRequired: 0,
     optedOut: 0,
     planRestricted: 0,
+    templateNotApproved: 0,
+    windowExpired: 0,
     whatsappCount: 0,
-    smsCount: 0,
     byEvent: {},
   };
 
   for (const l of logs) {
     if (l.channel === "WHATSAPP") stats.whatsappCount += 1;
-    else if (l.channel === "SMS") stats.smsCount += 1;
 
     if (l.status === "SENT") stats.sent += 1;
     else if (l.status === "DELIVERED") stats.delivered += 1;
@@ -537,6 +588,8 @@ export function computeDeliveryStats(logs = []) {
     else if (l.status === "CONFIG_REQUIRED") stats.configRequired += 1;
     else if (l.status === "OPTED_OUT") stats.optedOut += 1;
     else if (l.status === "PLAN_RESTRICTED") stats.planRestricted += 1;
+    else if (l.status === "TEMPLATE_NOT_APPROVED") stats.templateNotApproved += 1;
+    else if (l.status === "WINDOW_EXPIRED") stats.windowExpired += 1;
 
     stats.byEvent[l.eventKey] = (stats.byEvent[l.eventKey] || 0) + 1;
   }
@@ -548,11 +601,15 @@ export function computeDeliveryStats(logs = []) {
   return stats;
 }
 
-export async function retryMessageDispatch(session, dispatchId, { allowGlobal = false } = {}) {
+export async function retryMessageDispatch(
+  session,
+  dispatchId,
+  { allowGlobal = false, graphqlExec = executeAdminGraphql, sendWhatsApp = sendWhatsAppCloudMessage, getBusinessConfig = getBusinessMessagingConfig } = {}
+) {
   if (!isValidUuid(dispatchId)) {
     return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Invalid dispatch ID." };
   }
-  const data = await executeAdminGraphql(
+  const data = await graphqlExec(
     `query GetDispatchLog($id: UUID!) {
       platformAuditLog(id: $id) {
         id targetType targetId businessName reason result summary metadataJson
@@ -569,6 +626,16 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
   }
 
   const meta = parseJsonSafe(row.metadataJson, {});
+  const channel = String(meta.channel || "WHATSAPP").toUpperCase();
+  if (channel !== "WHATSAPP") {
+    return {
+      ok: false,
+      status: 422,
+      code: "UNSUPPORTED_CHANNEL",
+      message: "Legacy SMS dispatches cannot be retried. Only WhatsApp is supported.",
+    };
+  }
+
   const decryptedRetry = meta.encryptedRetryPayload
     ? parseJsonSafe(decryptSecret(meta.encryptedRetryPayload), null)
     : null;
@@ -576,6 +643,15 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
   const retryBody = decryptedRetry?.renderedBody || meta.renderedBody || "";
   const retryDocUrl = decryptedRetry?.documentUrl ?? meta.documentUrl ?? null;
   const retryDocFilename = decryptedRetry?.documentFilename ?? meta.documentFilename ?? null;
+  const retryTemplateName = decryptedRetry?.templateName || meta.templateName || null;
+  const retryLanguageCode = decryptedRetry?.languageCode || meta.languageCode || "en_US";
+  const retryBodyParameters = Array.isArray(decryptedRetry?.bodyParameters)
+    ? decryptedRetry.bodyParameters
+    : [];
+  const retryUseApprovedTemplate = Boolean(
+    decryptedRetry?.useApprovedTemplate ?? (meta.useApprovedTemplate && retryTemplateName)
+  );
+  const lastInboundMessageAt = decryptedRetry?.lastInboundMessageAt || null;
 
   if (!retryPhone) {
     return {
@@ -587,29 +663,47 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
   }
 
   const businessId = row.targetId || meta.businessId;
-  const bizCfgBundle = await getBusinessMessagingConfig(businessId, { includeSecrets: true });
-  const channel = meta.channel || "WHATSAPP";
+  const bizCfgBundle = await getBusinessConfig(businessId, { includeSecrets: true });
   const nextAttempt = Number(meta.attempts || 1) + 1;
 
-  let sendRes;
-  if (channel === "WHATSAPP") {
-    const waConfig = bizCfgBundle.effectiveProviders?.whatsapp || {};
-    sendRes = await sendWhatsAppCloudMessage({
-      config: waConfig,
-      toPhone: retryPhone,
-      textBody: retryBody,
-      documentUrl: retryDocUrl,
-      documentFilename: retryDocFilename,
-      documentCaption: retryDocUrl ? retryBody : null,
-    });
-  } else {
-    const smsConfig = bizCfgBundle.effectiveProviders?.sms || {};
-    sendRes = await sendSmsMessage({
-      config: smsConfig,
-      toPhone: retryPhone,
-      messageBody: retryBody,
-    });
+  // Enforce WhatsApp 24-hour customer service window for non-template free-form retries.
+  if (!retryUseApprovedTemplate && !retryDocUrl && !isWithinWhatsAppServiceWindow(lastInboundMessageAt)) {
+    const errMsg = "Cannot retry free-form WhatsApp message outside the 24-hour customer service window.";
+    const nextMeta = {
+      ...meta,
+      bodyRedacted: true,
+      status: "WINDOW_EXPIRED",
+      attempts: nextAttempt,
+      errorMessage: errMsg,
+      nextRetryAt: null,
+      updatedAt: new Date().toISOString(),
+    };
+    await graphqlExec(
+      `mutation UpdateMsgDispatch($id: UUID!, $result: String!, $summary: String!, $metadataJson: String!) {
+        platformAuditLog_update(id: $id, data: { result: $result, summary: $summary, metadataJson: $metadataJson })
+      }`,
+      {
+        id: dispatchId,
+        result: "WINDOW_EXPIRED",
+        summary: `Retry #${nextAttempt} blocked [WINDOW_EXPIRED]: 24h customer service window closed`,
+        metadataJson: JSON.stringify(nextMeta),
+      }
+    );
+    return { ok: false, status: "WINDOW_EXPIRED", error: errMsg, attempts: nextAttempt };
   }
+
+  const waConfig = bizCfgBundle.effectiveProviders?.whatsapp || {};
+  const sendRes = await sendWhatsApp({
+    config: waConfig,
+    toPhone: retryPhone,
+    templateName: retryUseApprovedTemplate ? retryTemplateName : null,
+    languageCode: retryLanguageCode,
+    bodyParameters: retryUseApprovedTemplate ? retryBodyParameters : [],
+    textBody: retryUseApprovedTemplate ? "" : retryBody,
+    documentUrl: retryDocUrl,
+    documentFilename: retryDocFilename,
+    documentCaption: retryDocUrl ? retryBody : null,
+  });
 
   const finalStatus = sendRes.ok
     ? "SENT"
@@ -632,6 +726,9 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
     bodyRedacted: true,
     status: finalStatus,
     attempts: nextAttempt,
+    useApprovedTemplate: retryUseApprovedTemplate,
+    templateName: retryTemplateName,
+    languageCode: retryLanguageCode,
     provider: sendRes.provider || meta.provider,
     providerMessageId: sendRes.providerMessageId || meta.providerMessageId || null,
     errorMessage: sendRes.error || null,
@@ -644,14 +741,26 @@ export async function retryMessageDispatch(session, dispatchId, { allowGlobal = 
       : {}),
   };
 
-  await updateDispatchRecord({
-    id: dispatchId,
-    result: finalStatus,
-    summary: sendRes.ok
-      ? `Retry #${nextAttempt} succeeded via ${channel} to ${meta.recipientMasked || ""}`
-      : `Retry #${nextAttempt} [${finalStatus}]: ${sendRes.error || "Failed"}`,
-    metadata: nextMeta,
-  });
+  await graphqlExec(
+    `mutation UpdateMsgDispatch($id: UUID!, $result: String!, $summary: String!, $metadataJson: String!) {
+      platformAuditLog_update(
+        id: $id
+        data: {
+          result: $result
+          summary: $summary
+          metadataJson: $metadataJson
+        }
+      )
+    }`,
+    {
+      id: dispatchId,
+      result: String(finalStatus).slice(0, 20),
+      summary: (sendRes.ok
+        ? `Retry #${nextAttempt} accepted via WHATSAPP to ${meta.recipientMasked || ""}`
+        : `Retry #${nextAttempt} [${finalStatus}]: ${sendRes.error || "Failed"}`).slice(0, 255),
+      metadataJson: JSON.stringify(nextMeta),
+    }
+  );
 
   return { ok: Boolean(sendRes.ok), status: finalStatus, error: sendRes.error || null, attempts: nextAttempt };
 }
@@ -779,16 +888,86 @@ export function evaluateWhatsAppStatusTransition({
   return { apply: false, reason: "OUT_OF_ORDER" };
 }
 
+async function hasWebhookEventBeenProcessed(graphqlExec, dedupeKey) {
+  if (!dedupeKey) return false;
+  try {
+    const res = await graphqlExec(
+      `query FindWaWebhookDedupe($reason: String!) {
+        platformAuditLogs(
+          where: {
+            _and: [
+              { targetType: { eq: "WHATSAPP_WEBHOOK_EVENT" } },
+              { reason: { eq: $reason } }
+            ]
+          }
+          limit: 1
+        ) {
+          id
+        }
+      }`,
+      { reason: String(dedupeKey).slice(0, 255) }
+    );
+    return Array.isArray(res?.platformAuditLogs) && res.platformAuditLogs.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function recordWebhookEventProcessed(graphqlExec, { dedupeKey, action, summary, metadata }) {
+  if (!dedupeKey) return;
+  try {
+    await graphqlExec(
+      `mutation InsertWaWebhookDedupe($action: String!, $reason: String!, $summary: String!, $metadataJson: String!) {
+        platformAuditLog_insert(
+          data: {
+            action: $action
+            targetType: "WHATSAPP_WEBHOOK_EVENT"
+            reason: $reason
+            result: "PROCESSED"
+            summary: $summary
+            metadataJson: $metadataJson
+          }
+        )
+      }`,
+      {
+        action: String(action || "WHATSAPP_WEBHOOK").slice(0, 60),
+        reason: String(dedupeKey).slice(0, 255),
+        summary: String(summary || "Processed WhatsApp webhook event").slice(0, 255),
+        metadataJson: JSON.stringify(metadata || {}),
+      }
+    );
+  } catch {
+    // Non-fatal; monotonic status checks also guard against duplicate mutations
+  }
+}
+
+function phoneDigitsMatch(a, b) {
+  const da = String(a || "").replace(/[^\d]/g, "");
+  const db = String(b || "").replace(/[^\d]/g, "");
+  if (!da || !db) return false;
+  if (da === db) return true;
+  if (da.length >= 10 && db.length >= 10) {
+    return da.slice(-10) === db.slice(-10);
+  }
+  return false;
+}
+
 /**
- * Processes Meta WhatsApp webhook events (delivery statuses & template approval updates).
+ * Processes Meta WhatsApp webhook events:
+ * - Delivery status updates (SENT -> DELIVERED -> READ / FAILED) with DB deduplication
+ * - Incoming customer messages (STOP/UNSUBSCRIBE promotional opt-out & 24h service window)
+ * - Template approval status updates
  */
 export async function processWhatsAppWebhookPayload(
   payload,
-  { graphqlExec = executeAdminGraphql } = {}
+  { graphqlExec = executeAdminGraphql, scopedBusinessId = null } = {}
 ) {
   const entries = Array.isArray(payload?.entry) ? payload.entry : [];
   let statusUpdates = 0;
   let skippedOutOfOrder = 0;
+  let deduplicatedEvents = 0;
+  let incomingMessages = 0;
+  let optOutUpdates = 0;
   let templateUpdates = 0;
 
   for (const entry of entries) {
@@ -803,8 +982,16 @@ export async function processWhatsAppWebhookPayload(
         if (!providerMsgId || !VALID_WHATSAPP_WEBHOOK_STATUSES.has(rawStatus)) continue;
 
         const nextProviderTimestampMs = parseProviderTimestampMs(st?.timestamp);
+        const dedupeKey = `wa:status:${providerMsgId}:${rawStatus}:${st?.timestamp || ""}`.slice(0, 255);
 
         await withProviderMessageLock(providerMsgId, async () => {
+          const alreadyProcessed = await hasWebhookEventBeenProcessed(graphqlExec, dedupeKey);
+          if (alreadyProcessed) {
+            deduplicatedEvents += 1;
+            skippedOutOfOrder += 1;
+            return;
+          }
+
           const data = await graphqlExec(
             `query FindDispatchForWebhook {
               platformAuditLogs(where: { targetType: { eq: "MESSAGING_DISPATCH" } }, orderBy: [{ createdAt: DESC }], limit: 250) {
@@ -835,6 +1022,12 @@ export async function processWhatsAppWebhookPayload(
 
           if (!decision.apply) {
             skippedOutOfOrder += 1;
+            await recordWebhookEventProcessed(graphqlExec, {
+              dedupeKey,
+              action: "WHATSAPP_STATUS_SKIPPED",
+              summary: `Skipped ${rawStatus} for ${providerMsgId}: ${decision.reason}`,
+              metadata: { providerMsgId, status: rawStatus, reason: decision.reason },
+            });
             return;
           }
 
@@ -881,13 +1074,108 @@ export async function processWhatsAppWebhookPayload(
               metadataJson: JSON.stringify(nextMeta),
             }
           );
+          await recordWebhookEventProcessed(graphqlExec, {
+            dedupeKey,
+            action: "WHATSAPP_STATUS_APPLIED",
+            summary: `Applied ${rawStatus} for ${providerMsgId}`,
+            metadata: { providerMsgId, status: rawStatus, dispatchId: target.id },
+          });
           statusUpdates += 1;
         });
+      }
+
+      // Handle incoming WhatsApp messages (24h customer service window & STOP/UNSUBSCRIBE opt-out)
+      const messages = Array.isArray(value?.messages) ? value.messages : [];
+      for (const msg of messages) {
+        const msgId = msg?.id;
+        const fromPhone = msg?.from;
+        if (!fromPhone) continue;
+
+        const dedupeKey = msgId ? `wa:msg:${msgId}`.slice(0, 255) : null;
+        if (dedupeKey && (await hasWebhookEventBeenProcessed(graphqlExec, dedupeKey))) {
+          deduplicatedEvents += 1;
+          continue;
+        }
+
+        incomingMessages += 1;
+        const inboundMs = parseProviderTimestampMs(msg?.timestamp) || Date.now();
+        const inboundIso = new Date(inboundMs).toISOString();
+        const textBody = msg?.type === "text" ? String(msg?.text?.body || "") : "";
+        const keywordDecision = classifyInboundConsentKeyword(textBody);
+
+        const custRes = await graphqlExec(
+          scopedBusinessId
+            ? `query FindCustomersForWaInbound($businessId: UUID!) {
+                customers(where: { businessId: { eq: $businessId } }, limit: 500) {
+                  id businessId phone communicationPreferencesJson
+                }
+              }`
+            : `query FindCustomersForWaInboundGlobal {
+                customers(limit: 500) {
+                  id businessId phone communicationPreferencesJson
+                }
+              }`,
+          scopedBusinessId ? { businessId: scopedBusinessId } : {}
+        );
+        const matchingCustomers = (custRes?.customers || []).filter((c) =>
+          phoneDigitsMatch(c.phone, fromPhone)
+        );
+
+        for (const cust of matchingCustomers) {
+          const current = parseCustomerConsent(cust.communicationPreferencesJson);
+          const next = {
+            ...current,
+            lastInboundMessageAt: inboundIso,
+            updatedAt: new Date().toISOString(),
+          };
+
+          if (keywordDecision?.action === "OPT_OUT") {
+            // STOP / UNSUBSCRIBE blocks promotional messages only; transactional consent remains separate.
+            next.marketingOptIn = false;
+            next.marketingOptedOutAt = inboundIso;
+            next.optOutReason = `WHATSAPP_INCOMING_${keywordDecision.keyword}`.slice(0, 120);
+            optOutUpdates += 1;
+          } else if (keywordDecision?.action === "OPT_IN") {
+            next.marketingOptedOutAt = null;
+          }
+
+          await graphqlExec(
+            `mutation UpdateCustomerWaInbound($id: UUID!, $json: String!, $updatedAt: Timestamp!) {
+              customer_update(id: $id, data: { communicationPreferencesJson: $json, updatedAt: $updatedAt })
+            }`,
+            {
+              id: cust.id,
+              json: JSON.stringify(next),
+              updatedAt: new Date().toISOString(),
+            }
+          );
+        }
+
+        if (dedupeKey) {
+          await recordWebhookEventProcessed(graphqlExec, {
+            dedupeKey,
+            action: keywordDecision ? `WHATSAPP_CONSENT_${keywordDecision.action}` : "WHATSAPP_INBOUND_MSG",
+            summary: keywordDecision
+              ? `Processed inbound ${keywordDecision.keyword} from ${maskPhoneNumber(fromPhone)}`
+              : `Recorded inbound WhatsApp message from ${maskPhoneNumber(fromPhone)}`,
+            metadata: {
+              messageId: msgId,
+              recipientMasked: maskPhoneNumber(fromPhone),
+              matchedCustomers: matchingCustomers.length,
+              keywordAction: keywordDecision?.action || null,
+            },
+          });
+        }
       }
 
       if (change?.field === "message_template_status_update" && value?.message_template_name) {
         const tplName = String(value.message_template_name).toLowerCase();
         const eventStatus = String(value.event || "PENDING").toUpperCase();
+        const dedupeKey = `wa:tpl:${tplName}:${eventStatus}:${entry?.time || ""}`.slice(0, 255);
+        if (await hasWebhookEventBeenProcessed(graphqlExec, dedupeKey)) {
+          deduplicatedEvents += 1;
+          continue;
+        }
         const data = await graphqlExec(
           `query FindWaTpls { notificationTemplates(where: { channel: { eq: "WHATSAPP" } }) { id variablesJson } }`,
           {}
@@ -914,38 +1202,46 @@ export async function processWhatsAppWebhookPayload(
             templateUpdates += 1;
           }
         }
+        await recordWebhookEventProcessed(graphqlExec, {
+          dedupeKey,
+          action: "WHATSAPP_TEMPLATE_STATUS",
+          summary: `Template ${tplName} status -> ${eventStatus}`,
+          metadata: { templateName: tplName, eventStatus },
+        });
       }
     }
   }
 
-  return { ok: true, statusUpdates, skippedOutOfOrder, templateUpdates };
+  return {
+    ok: true,
+    statusUpdates,
+    skippedOutOfOrder,
+    deduplicatedEvents,
+    incomingMessages,
+    optOutUpdates,
+    templateUpdates,
+  };
 }
 
 export async function getBusinessMessagingOverview(businessId) {
-  const [configBundle, tplData, logs, waHealth] = await Promise.all([
+  const [configBundle, secretBundle, tplData, logs, waEntitlement] = await Promise.all([
     getBusinessMessagingConfig(businessId, { includeSecrets: false }),
+    getBusinessMessagingConfig(businessId, { includeSecrets: true }),
     listMessagingTemplates({ businessId, includeGlobal: true }),
     listDeliveryLogs({ businessId, limit: 150 }),
-    getBusinessMessagingConfig(businessId, { includeSecrets: true }).then((b) =>
-      checkWhatsAppProviderHealth(b.effectiveProviders?.whatsapp || {})
-    ),
-  ]);
-  const [waEntitlement, smsEntitlement] = await Promise.all([
     checkBusinessMessagingEntitlement(businessId, "WHATSAPP"),
-    checkBusinessMessagingEntitlement(businessId, "SMS"),
   ]);
+  const waHealth = await checkWhatsAppProviderHealth(
+    secretBundle.effectiveProviders?.whatsapp || {}
+  );
   return {
     config: configBundle.config,
     status: configBundle.status,
     entitlements: {
       WHATSAPP: waEntitlement,
-      SMS: smsEntitlement,
     },
     providerHealth: {
       whatsapp: waHealth,
-      sms: checkSmsProviderHealth(
-        (await getBusinessMessagingConfig(businessId, { includeSecrets: true })).effectiveProviders?.sms || {}
-      ),
     },
     events: MESSAGING_EVENTS,
     templates: tplData.templates,
@@ -971,10 +1267,7 @@ export async function getSuperAdminMessagingOverview() {
     ),
   ]);
 
-  const [waHealth, smsHealth] = await Promise.all([
-    checkWhatsAppProviderHealth(globalSecrets.config.whatsapp),
-    Promise.resolve(checkSmsProviderHealth(globalSecrets.config.sms)),
-  ]);
+  const waHealth = await checkWhatsAppProviderHealth(globalSecrets.config.whatsapp);
 
   const bizCfgMap = new Map();
   for (const row of bizData?.platformConfigs || []) {
@@ -1008,9 +1301,7 @@ export async function getSuperAdminMessagingOverview() {
         businessName: b.name,
         planCode: sub?.planCode || "FREE",
         whatsappEnabled: Boolean(cfg.whatsapp?.enabled),
-        smsEnabled: Boolean(cfg.sms?.enabled),
         whatsappMode: cfg.whatsapp?.useGlobalCredentials === false ? "CUSTOM" : "GLOBAL",
-        smsMode: cfg.sms?.useGlobalCredentials === false ? "CUSTOM" : "GLOBAL",
         totalMessages: bStats.total,
         sentOrDelivered: bStats.sent + bStats.delivered + bStats.read,
         failed: bStats.failed,
@@ -1032,7 +1323,6 @@ export async function getSuperAdminMessagingOverview() {
     globalStatus: globalCfg.status,
     providerHealth: {
       whatsapp: waHealth,
-      sms: smsHealth,
     },
     stats: computeDeliveryStats(logs),
     businessStatuses,

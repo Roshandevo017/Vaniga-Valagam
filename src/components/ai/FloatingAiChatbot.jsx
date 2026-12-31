@@ -295,20 +295,97 @@ export function FloatingAiChatbot() {
       setMessages((prev) => [...prev, tempUserMsg]);
       setSending(true);
 
+      const tempAiId = `ai-${Date.now()}`;
       try {
         const payload = {
           message: text,
           context: routeCtx.context,
+          stream: true,
           ...(routeCtx.storefrontSlug ? { storefrontSlug: routeCtx.storefrontSlug } : {}),
           ...(conversationId ? { conversationId } : {}),
         };
         const res = await fetch("/api/v1/ai/chat", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "text/event-stream",
+          },
           body: JSON.stringify(payload),
         });
+
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok) {
+          const json = await res.json().catch(() => null);
+          setLastFailedPrompt(text);
+          setError(formatHttpError(res.status, json?.error?.message, isTamil));
+          return;
+        }
+
+        if (contentType.includes("text/event-stream") && res.body) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          let accumulated = "";
+          let msgInserted = false;
+          let metaExtras = {};
+
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const events = buffer.split("\n\n");
+              buffer = events.pop() || "";
+
+              for (const rawEvent of events) {
+                const line = rawEvent
+                  .split("\n")
+                  .find((l) => l.startsWith("data: "));
+                if (!line) continue;
+                let ev;
+                try {
+                  ev = JSON.parse(line.slice(6));
+                } catch {
+                  continue;
+                }
+
+                if (ev.type === "session" && ev.conversationId) {
+                  setConversationId(ev.conversationId);
+                } else if (ev.type === "meta") {
+                  metaExtras = {
+                    ...(ev.securityWarning ? { securityWarning: ev.securityWarning } : {}),
+                    ...(ev.supportContacts ? { supportContacts: ev.supportContacts } : {}),
+                  };
+                } else if (ev.type === "chunk" && ev.text) {
+                  accumulated += ev.text;
+                  if (!msgInserted) {
+                    msgInserted = true;
+                    setMessages((prev) => [
+                      ...prev,
+                      { id: tempAiId, role: "model", content: accumulated, ...metaExtras },
+                    ]);
+                  } else {
+                    setMessages((prev) =>
+                      prev.map((m) => (m.id === tempAiId ? { ...m, content: accumulated } : m))
+                    );
+                  }
+                } else if (ev.type === "done" && ev.conversationId) {
+                  setConversationId(ev.conversationId);
+                } else if (ev.type === "error") {
+                  setLastFailedPrompt(text);
+                  setError(formatHttpError(ev.httpStatus || 502, ev.error, isTamil));
+                }
+              }
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          return;
+        }
+
+        // Backwards-compatible JSON fallback
         const json = await res.json().catch(() => null);
-        if (!res.ok || !json?.success) {
+        if (!json?.success) {
           setLastFailedPrompt(text);
           setError(formatHttpError(res.status, json?.error?.message, isTamil));
           return;
@@ -319,7 +396,7 @@ export function FloatingAiChatbot() {
         setMessages((prev) => [
           ...prev,
           {
-            id: `ai-${Date.now()}`,
+            id: tempAiId,
             role: "model",
             content: String(json.data?.reply || ""),
             ...(json.data?.securityWarning ? { securityWarning: json.data.securityWarning } : {}),

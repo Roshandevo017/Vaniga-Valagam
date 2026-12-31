@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getServerSession, resolveEffectiveBranchScope } from "@/lib/auth/session";
+import { invalidateBusinessIntelligenceCache } from "@/lib/ai/intelligence";
 import {
   createPurchaseOrder,
   getPurchasePermissionsForSession,
@@ -83,6 +84,7 @@ export async function POST(request) {
     if (!created.ok) {
       return apiError(created.code, created.message, created.status);
     }
+    invalidateBusinessIntelligenceCache(session.business.id);
     return apiSuccess({ ...created.detail, permissions: perms }, 201);
   } catch {
     return apiError("DATA_CONNECT_ERROR", "Unable to create purchase order.", 503);

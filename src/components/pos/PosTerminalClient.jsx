@@ -43,6 +43,11 @@ const PosQrScannerModal = dynamic(
   { ssr: false }
 );
 
+const PosPaymentPanel = dynamic(
+  () => import("@/components/pos/PosPaymentPanel").then((m) => m.PosPaymentPanel),
+  { ssr: false }
+);
+
 const INDIAN_STATES = [
   "Andhra Pradesh",
   "Arunachal Pradesh",
@@ -140,6 +145,8 @@ export function PosTerminalClient() {
   const [appliedOffers, setAppliedOffers] = useState([]); // [{ code, title, discountAmount }]
   const [redeemPoints, setRedeemPoints] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [splitPayments, setSplitPayments] = useState([]);
+  const [allowPartial, setAllowPartial] = useState(false);
   const [creditPaidNow, setCreditPaidNow] = useState("0");
   const [managerApproval, setManagerApproval] = useState(false);
   const [managerApprovalReason, setManagerApprovalReason] = useState("");
@@ -662,7 +669,20 @@ export function PosTerminalClient() {
           offerCodes: appliedOffers.map((o) => o.code),
           redeemPoints: customerId ? Number(redeemPoints || 0) : 0,
           paymentMethod,
-          ...(paymentMethod === "CREDIT"
+          ...(splitPayments.length > 0
+            ? {
+                payments: splitPayments
+                  .filter((p) => Number(p.amount) > 0)
+                  .map((p) => ({
+                    method: p.method,
+                    amount: Number(p.amount),
+                    referenceNumber: p.referenceNumber || null,
+                    intentId: p.intentId || null,
+                  })),
+                allowPartial,
+              }
+            : {}),
+          ...(paymentMethod === "CREDIT" && splitPayments.length === 0
             ? {
                 amountPaid: Math.max(0, Number(creditPaidNow || 0)),
                 managerApproval,
@@ -699,6 +719,8 @@ export function PosTerminalClient() {
       setOfferCodeInput("");
       setRedeemPoints(0);
       setCreditPaidNow("0");
+      setSplitPayments([]);
+      setAllowPartial(false);
       setManagerApproval(false);
       setManagerApprovalReason("");
       setReferenceNumber("");
@@ -1445,11 +1467,12 @@ export function PosTerminalClient() {
                 <span className="block text-xs font-semibold text-ink">
                   {ui("operations.paymentMethod")}
                 </span>
-                <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-4">
                   {[
                     { id: "CASH", label: ui("operations.cash"), Icon: Banknote },
                     { id: "UPI", label: "UPI", Icon: Smartphone },
-                    { id: "CARD", label: ui("operations.card"), Icon: CreditCard },
+                    { id: "DEBIT_CARD", label: "Debit Card", Icon: CreditCard },
+                    { id: "CREDIT_CARD", label: "Credit Card", Icon: CreditCard },
                     { id: "BANK_TRANSFER", label: "Bank", Icon: Building },
                     { id: "CREDIT", label: "Khata", Icon: Wallet },
                     { id: "OTHER", label: ui("operations.other"), Icon: Wallet },
@@ -1536,6 +1559,24 @@ export function PosTerminalClient() {
               onChange={(e) => setReferenceNumber(e.target.value)}
               placeholder="Payment Ref # (optional)"
               className="w-full rounded-xl border border-border px-3 py-2 text-xs"
+            />
+
+            <PosPaymentPanel
+              branchId={selectedBranchId}
+              totalAmount={liveQuote?.valid ? Number(liveQuote.totalAmount || 0) : Number(finalTotal || 0)}
+              paymentMethod={paymentMethod}
+              splitPayments={splitPayments}
+              onSplitPaymentsChange={setSplitPayments}
+              allowPartial={allowPartial}
+              onAllowPartialChange={setAllowPartial}
+              onReferenceChange={(ref) => {
+                if (ref) setReferenceNumber(ref);
+              }}
+              onVerifiedIntent={(intent) => {
+                if (intent?.providerPaymentId || intent?.txnRef) {
+                  setReferenceNumber(intent.providerPaymentId || intent.txnRef);
+                }
+              }}
             />
 
             {/* Supply Type & Delivery State for GST Place of Supply */}

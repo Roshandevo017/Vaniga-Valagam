@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
+import { invalidateBusinessIntelligenceCache } from "@/lib/ai/intelligence";
 import {
   getInventoryPermissionsForSession,
   recordStockAdjustment,
@@ -47,6 +48,7 @@ export async function POST(request) {
     if (!result.ok) {
       return apiError(result.code, result.message, result.status);
     }
+    invalidateBusinessIntelligenceCache(session.business.id);
     return apiSuccess({ item: result.item }, 201);
   } catch {
     return apiError("DATA_CONNECT_ERROR", "Unable to record stock adjustment.", 503);

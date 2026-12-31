@@ -19,6 +19,15 @@ const StorePaymentsTab = dynamic(
   }
 );
 
+const PaymentConfigurationPanel = dynamic(
+  () => import("@/components/business/PaymentConfigurationPanel").then((m) => m.PaymentConfigurationPanel),
+  {
+    loading: () => (
+      <div className="h-48 animate-pulse rounded-[var(--radius-xl)] border border-border bg-surface" />
+    ),
+  }
+);
+
 // Client-safe GSTIN validation (avoids importing gstService.js, which pulls in
 // firebase-admin / Node-only `net` module and breaks the browser build).
 export const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -1331,7 +1340,8 @@ export function BusinessManagementClient() {
         </div>
       ) : null}
 
-      <div className="mt-8 pt-8 border-t border-border-strong">
+      <div className="mt-8 pt-8 border-t border-border-strong space-y-8">
+        <PaymentConfigurationPanel />
         <StorePaymentsTab permissions={{ canManageSettings: true, canRead: true }} />
       </div>
     </div>

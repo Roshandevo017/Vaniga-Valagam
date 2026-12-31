@@ -1,7 +1,11 @@
 import { assertSuperAdminSession } from "@/lib/admin/service";
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
 import { getSanitizedEmailStatus } from "@/lib/email/config";
-import { getEmailLogs, sendTransactionalEmail } from "@/lib/email/service";
+import {
+  getEmailLogs,
+  getLastEmailError,
+  sendTransactionalEmail,
+} from "@/lib/email/service";
 import { EMAIL_TEMPLATE_NAMES } from "@/lib/email/templates";
 
 export async function GET() {
@@ -10,7 +14,7 @@ export async function GET() {
   if (!guard.ok) return apiError(guard.code, guard.message, guard.status);
 
   return apiSuccess({
-    status: getSanitizedEmailStatus(),
+    status: getSanitizedEmailStatus({ lastError: getLastEmailError() }),
     supportedTemplates: EMAIL_TEMPLATE_NAMES,
     recentLogs: getEmailLogs(25),
   });
@@ -40,7 +44,7 @@ export async function POST(request) {
   const toEmail = String(body?.toEmail || session.user.email || "").trim();
   const result = await sendTransactionalEmail({
     toEmail,
-    toName: String(body?.toName || session.user.fullName || "Sandbox Tester"),
+    toName: String(body?.toName || session.user.fullName || "Test Recipient"),
     template,
     variables: {
       ownerName: body?.variables?.ownerName || session.user.fullName || "Owner",
@@ -52,17 +56,28 @@ export async function POST(request) {
       amount: body?.variables?.amount ?? 999,
       currency: body?.variables?.currency || "INR",
       billingCycle: body?.variables?.billingCycle || "MONTHLY",
-      paymentReference: body?.variables?.paymentReference || "SANDBOX-REF-001",
+      paymentReference: body?.variables?.paymentReference || "TEST-REF-001",
       validUntil: body?.variables?.validUntil || "2027-01-31",
-      reason: body?.variables?.reason || "Sandbox test failure simulation",
+      reason: body?.variables?.reason || "Test failure simulation",
     },
     dedupeKey: body?.dedupeKey || undefined,
     actorUserId: session.user.id,
   });
 
+  const providerStatus = getSanitizedEmailStatus({
+    lastError: result.ok ? getLastEmailError() : result.error || getLastEmailError(),
+  });
+
   if (!result.ok) {
-    return apiError("EMAIL_SEND_FAILED", result.error || "Failed to send sandbox email.", result.statusCode || 502);
+    return apiError(
+      "EMAIL_SEND_FAILED",
+      providerStatus.lastError || "Failed to send test email.",
+      result.statusCode || 502
+    );
   }
 
-  return apiSuccess(result);
+  return apiSuccess({
+    ...result,
+    providerStatus,
+  });
 }

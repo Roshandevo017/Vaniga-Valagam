@@ -12,7 +12,16 @@ import {
 } from "@/lib/loyalty/service";
 import { emitBusinessNotifications } from "@/lib/notifications/service";
 
-export const SALE_PAYMENT_METHODS = ["CASH", "CARD", "UPI", "BANK_TRANSFER", "CREDIT", "OTHER"];
+export const SALE_PAYMENT_METHODS = [
+  "CASH",
+  "UPI",
+  "DEBIT_CARD",
+  "CREDIT_CARD",
+  "CARD",
+  "BANK_TRANSFER",
+  "CREDIT",
+  "OTHER",
+];
 
 const globalForPos = globalThis;
 if (!globalForPos.__vvPosLocks) {
@@ -761,6 +770,8 @@ export function validateSaleCreatePayload(body) {
     "offerCodes",
     "redeemPoints",
     "paymentMethod",
+    "payments",
+    "allowPartial",
     "amountPaid",
     "managerApproval",
     "managerApprovalReason",
@@ -812,9 +823,26 @@ export function validateSaleCreatePayload(body) {
   }
 
   const paymentMethod = String(body.paymentMethod || "CASH").trim().toUpperCase();
-  if (status === "COMPLETED" && !SALE_PAYMENT_METHODS.includes(paymentMethod)) {
+  const hasSplitPayments = Array.isArray(body.payments) && body.payments.length > 0;
+  let payments = [];
+  if (hasSplitPayments) {
+    for (const p of body.payments) {
+      const m = String(p?.method || p?.paymentMethod || "").trim().toUpperCase();
+      if (!SALE_PAYMENT_METHODS.includes(m) || m === "CREDIT") {
+        return { valid: false, message: "Each split payment requires a valid payment method." };
+      }
+      const amt = round2(Number(p?.amount ?? 0));
+      if (!Number.isFinite(amt) || amt <= 0) {
+        return { valid: false, message: "Each split payment amount must be greater than zero." };
+      }
+      const ref = p?.referenceNumber ? String(p.referenceNumber).trim().slice(0, 80) : null;
+      const intentId = p?.intentId ? String(p.intentId).trim().slice(0, 64) : null;
+      payments.push({ method: m, amount: amt, referenceNumber: ref, intentId });
+    }
+  } else if (status === "COMPLETED" && !SALE_PAYMENT_METHODS.includes(paymentMethod)) {
     return { valid: false, message: "Select a valid payment method." };
   }
+  const allowPartial = Boolean(body.allowPartial);
 
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return { valid: false, message: "Cart must contain at least one item." };
@@ -891,6 +919,8 @@ export function validateSaleCreatePayload(body) {
       offerCodes,
       redeemPoints,
       paymentMethod,
+      payments,
+      allowPartial,
       amountPaid,
       managerApproval: Boolean(body.managerApproval),
       managerApprovalReason: body.managerApprovalReason
@@ -1202,10 +1232,68 @@ export async function createSaleOrder(session, input) {
     netAfterLineDisc: line.taxableValue,
   }));
 
-  const isCreditSale = input.status === "COMPLETED" && input.paymentMethod === "CREDIT";
+  const isCreditSale = input.status === "COMPLETED" && !input.payments?.length && input.paymentMethod === "CREDIT";
+  const hasSplitPayments = input.status === "COMPLETED" && Array.isArray(input.payments) && input.payments.length > 0;
+
+  let resolvedPayments = [];
+  if (hasSplitPayments) {
+    const { getPaymentIntentById } = await import("@/lib/payments/merchant/intentService");
+    for (const p of input.payments) {
+      let refNo = p.referenceNumber || null;
+      if (p.intentId) {
+        const intent = await getPaymentIntentById(p.intentId);
+        if (!intent || intent.businessId !== businessId) {
+          return {
+            ok: false,
+            status: 422,
+            code: "INVALID_PAYMENT_INTENT",
+            message: "Referenced payment intent does not exist for this business.",
+          };
+        }
+        if (intent.state !== "SUCCESS") {
+          return {
+            ok: false,
+            status: 422,
+            code: "PAYMENT_NOT_VERIFIED",
+            message: `Payment intent ${intent.txnRef} is not yet verified (status: ${intent.state}).`,
+          };
+        }
+        if (Math.abs(Number(intent.amount) - Number(p.amount)) > 0.01) {
+          return {
+            ok: false,
+            status: 422,
+            code: "PAYMENT_AMOUNT_MISMATCH",
+            message: `Payment amount (${p.amount}) does not match verified intent amount (${intent.amount}).`,
+          };
+        }
+        refNo = refNo || intent.providerPaymentId || intent.txnRef;
+      }
+      resolvedPayments.push({
+        method: p.method,
+        amount: round2(p.amount),
+        referenceNumber: refNo,
+      });
+    }
+  }
+
+  const splitTotal = hasSplitPayments
+    ? round2(resolvedPayments.reduce((sum, p) => sum + p.amount, 0))
+    : 0;
+
+  if (hasSplitPayments && splitTotal > totalAmount + 0.01) {
+    return {
+      ok: false,
+      status: 422,
+      code: "OVERPAYMENT_NOT_ALLOWED",
+      message: `Split payments (${splitTotal.toFixed(2)}) exceed bill total (${totalAmount.toFixed(2)}).`,
+    };
+  }
+
   const paidAmount =
     input.status === "COMPLETED"
-      ? isCreditSale
+      ? hasSplitPayments
+        ? Math.min(splitTotal, totalAmount)
+        : isCreditSale
         ? Math.min(Math.max(0, Number(input.amountPaid ?? 0)), totalAmount)
         : input.amountPaid !== null
         ? Math.min(input.amountPaid, totalAmount)
@@ -1213,13 +1301,23 @@ export async function createSaleOrder(session, input) {
       : 0;
   const creditAmount = isCreditSale ? round2(Math.max(0, totalAmount - paidAmount)) : 0;
 
-  if (!isCreditSale && input.status === "COMPLETED" && input.amountPaid !== null && input.amountPaid < totalAmount) {
-    return {
-      ok: false,
-      status: 422,
-      code: "INSUFFICIENT_PAYMENT",
-      message: `Amount paid (${input.amountPaid.toFixed(2)}) is less than total (${totalAmount.toFixed(2)}).`,
-    };
+  if (!isCreditSale && !input.allowPartial && input.status === "COMPLETED") {
+    if (hasSplitPayments && splitTotal + 0.01 < totalAmount) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INSUFFICIENT_PAYMENT",
+        message: `Total split payments (${splitTotal.toFixed(2)}) are less than bill total (${totalAmount.toFixed(2)}). Enable Partial Payment to leave a balance.`,
+      };
+    }
+    if (!hasSplitPayments && input.amountPaid !== null && input.amountPaid < totalAmount) {
+      return {
+        ok: false,
+        status: 422,
+        code: "INSUFFICIENT_PAYMENT",
+        message: `Amount paid (${input.amountPaid.toFixed(2)}) is less than total (${totalAmount.toFixed(2)}).`,
+      };
+    }
   }
 
   let creditValidation = null;
@@ -1387,7 +1485,18 @@ export async function createSaleOrder(session, input) {
       }
 
       if (input.status === "COMPLETED") {
-        if (paidAmount > 0) {
+        if (hasSplitPayments && resolvedPayments.length > 0) {
+          for (const rp of resolvedPayments) {
+            await executeAdminGraphql(M_CREATE_SALE_PAYMENT, {
+              businessId,
+              saleOrderId: saleId,
+              recordedByUserId: session.user.id,
+              amount: rp.amount,
+              paymentMethod: rp.method,
+              referenceNumber: rp.referenceNumber,
+            });
+          }
+        } else if (paidAmount > 0) {
           await executeAdminGraphql(M_CREATE_SALE_PAYMENT, {
             businessId,
             saleOrderId: saleId,
@@ -1636,6 +1745,102 @@ export async function updatePendingSaleStatus(session, saleId, body) {
         });
       }
     }
+
+    return { ok: true, detail: await getSaleOrderDetail(sale.id) };
+  });
+}
+
+const M_UPDATE_SALE_PAID_STATUS = `
+  mutation UpdateSalePaidStatus($id: UUID!, $paidAmount: Float!, $paymentStatus: String!, $updatedAt: Timestamp!) {
+    saleOrder_update(
+      id: $id
+      data: {
+        paidAmount: $paidAmount
+        paymentStatus: $paymentStatus
+        updatedAt: $updatedAt
+      }
+    )
+  }
+`;
+
+export async function recordAdditionalSalePayment(session, saleId, body) {
+  return withPosLock(`sale-pay:${saleId}`, async () => {
+    const detail = await getSaleOrderDetail(saleId);
+    if (!detail?.sale) {
+      return { ok: false, status: 404, code: "NOT_FOUND", message: "Sale not found." };
+    }
+    const sale = detail.sale;
+    const businessId = session.business.id;
+    if (sale.businessId !== businessId) {
+      return { ok: false, status: 403, code: "FORBIDDEN", message: "Access denied to this sale." };
+    }
+    if (sale.status === "CANCELLED") {
+      return { ok: false, status: 422, code: "SALE_CANCELLED", message: "Cannot record payment for a cancelled sale." };
+    }
+
+    const method = String(body?.paymentMethod || body?.method || "CASH").trim().toUpperCase();
+    if (!SALE_PAYMENT_METHODS.includes(method) || method === "CREDIT") {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Select a valid payment method." };
+    }
+
+    const amount = round2(Number(body?.amount ?? 0));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { ok: false, status: 422, code: "VALIDATION_ERROR", message: "Payment amount must be greater than zero." };
+    }
+
+    let referenceNumber = body?.referenceNumber ? String(body.referenceNumber).trim().slice(0, 80) : null;
+    if (body?.intentId) {
+      const { getPaymentIntentById } = await import("@/lib/payments/merchant/intentService");
+      const intent = await getPaymentIntentById(String(body.intentId));
+      if (!intent || intent.businessId !== businessId) {
+        return { ok: false, status: 422, code: "INVALID_PAYMENT_INTENT", message: "Payment intent not found." };
+      }
+      if (intent.state !== "SUCCESS") {
+        return { ok: false, status: 422, code: "PAYMENT_NOT_VERIFIED", message: `Payment intent not verified (${intent.state}).` };
+      }
+      referenceNumber = referenceNumber || intent.providerPaymentId || intent.txnRef;
+    }
+
+    // Prevent duplicate payment reference on same sale
+    if (referenceNumber) {
+      const dupRef = (detail.payments || []).find(
+        (p) => p.referenceNumber && String(p.referenceNumber).trim() === referenceNumber
+      );
+      if (dupRef) {
+        return { ok: true, detail, deduplicated: true };
+      }
+    }
+
+    const alreadyPaid = round2(Number(sale.paidAmount || 0));
+    const totalAmount = round2(Number(sale.totalAmount || 0));
+    const remaining = round2(Math.max(0, totalAmount - alreadyPaid));
+
+    if (amount > remaining + 0.01) {
+      return {
+        ok: false,
+        status: 422,
+        code: "OVERPAYMENT_NOT_ALLOWED",
+        message: `Amount (${amount.toFixed(2)}) exceeds remaining balance (${remaining.toFixed(2)}).`,
+      };
+    }
+
+    await executeAdminGraphql(M_CREATE_SALE_PAYMENT, {
+      businessId,
+      saleOrderId: sale.id,
+      recordedByUserId: session.user?.id || null,
+      amount,
+      paymentMethod: method,
+      referenceNumber,
+    });
+
+    const nextPaid = round2(Math.min(totalAmount, alreadyPaid + amount));
+    const nextPaymentStatus = nextPaid >= totalAmount - 0.01 ? "PAID" : nextPaid > 0 ? "PARTIAL" : "UNPAID";
+    await executeAdminGraphql(M_UPDATE_SALE_PAID_STATUS, {
+      id: sale.id,
+      paidAmount: nextPaid,
+      paymentStatus: nextPaymentStatus,
+      updatedAt: new Date().toISOString(),
+    });
 
     return { ok: true, detail: await getSaleOrderDetail(sale.id) };
   });

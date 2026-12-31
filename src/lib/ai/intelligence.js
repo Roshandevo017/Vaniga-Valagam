@@ -10,7 +10,53 @@ const globalForAi = globalThis;
 if (!globalForAi.__vvAiCache) {
   globalForAi.__vvAiCache = new Map();
 }
+if (!globalForAi.__vvAiInflight) {
+  globalForAi.__vvAiInflight = new Map();
+}
+if (!globalForAi.__vvAiCacheStats) {
+  globalForAi.__vvAiCacheStats = { hits: 0, misses: 0, deduplicated: 0, invalidations: 0 };
+}
 const CACHE_TTL_MS = 60_000;
+const MAX_CACHE_ENTRIES = 200;
+
+function pruneAiCache(now = Date.now()) {
+  if (globalForAi.__vvAiCache.size <= MAX_CACHE_ENTRIES) return;
+  for (const [k, v] of globalForAi.__vvAiCache.entries()) {
+    if (v.expiresAt <= now) globalForAi.__vvAiCache.delete(k);
+  }
+  while (globalForAi.__vvAiCache.size > MAX_CACHE_ENTRIES) {
+    const oldestKey = globalForAi.__vvAiCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    globalForAi.__vvAiCache.delete(oldestKey);
+  }
+}
+
+/**
+ * Invalidates cached BI snapshots strictly for the given businessId.
+ * Never affects other businesses' cache entries.
+ */
+export function invalidateBusinessIntelligenceCache(businessId) {
+  if (!businessId) return 0;
+  const prefix = `${businessId}:`;
+  let removed = 0;
+  for (const key of globalForAi.__vvAiCache.keys()) {
+    if (key.startsWith(prefix)) {
+      globalForAi.__vvAiCache.delete(key);
+      removed += 1;
+    }
+  }
+  globalForAi.__vvAiCacheStats.invalidations += removed;
+  return removed;
+}
+
+export function getBusinessIntelligenceCacheStats() {
+  return {
+    ...globalForAi.__vvAiCacheStats,
+    entries: globalForAi.__vvAiCache.size,
+    inflight: globalForAi.__vvAiInflight.size,
+    ttlMs: CACHE_TTL_MS,
+  };
+}
 
 function round2(n) {
   return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
@@ -42,11 +88,29 @@ export async function checkAiEntitlement(businessId) {
  * Never fabricates data — every number comes from actual PostgreSQL records.
  */
 export async function buildBusinessIntelligence(businessId, { authorizedBranchIds = null, forceRefresh = false } = {}) {
-  const scopeKey = `${businessId}:${Array.isArray(authorizedBranchIds) ? authorizedBranchIds.sort().join(",") : "ALL"}`;
+  if (!businessId) {
+    throw new Error("businessId is required for business intelligence.");
+  }
+  const branchKey = Array.isArray(authorizedBranchIds)
+    ? [...authorizedBranchIds].sort().join(",")
+    : "ALL";
+  const scopeKey = `${businessId}:${branchKey}`;
+  const now = Date.now();
   const cached = globalForAi.__vvAiCache.get(scopeKey);
-  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+  if (!forceRefresh && cached && cached.expiresAt > now) {
+    globalForAi.__vvAiCacheStats.hits += 1;
     return { ...cached.data, cached: true };
   }
+
+  // Stampede protection: coalesce concurrent requests for the same business+branch scope
+  if (!forceRefresh && globalForAi.__vvAiInflight.has(scopeKey)) {
+    globalForAi.__vvAiCacheStats.deduplicated += 1;
+    const shared = await globalForAi.__vvAiInflight.get(scopeKey);
+    return { ...shared, cached: true };
+  }
+
+  globalForAi.__vvAiCacheStats.misses += 1;
+  const workPromise = (async () => {
 
   const [entitlement, aiCfg, raw] = await Promise.all([
     checkAiEntitlement(businessId),
@@ -283,8 +347,21 @@ export async function buildBusinessIntelligence(businessId, { authorizedBranchId
     },
   };
 
+  pruneAiCache();
   globalForAi.__vvAiCache.set(scopeKey, { data: result, expiresAt: Date.now() + CACHE_TTL_MS });
   return result;
+  })();
+
+  if (!forceRefresh) {
+    globalForAi.__vvAiInflight.set(scopeKey, workPromise);
+  }
+  try {
+    return await workPromise;
+  } finally {
+    if (globalForAi.__vvAiInflight.get(scopeKey) === workPromise) {
+      globalForAi.__vvAiInflight.delete(scopeKey);
+    }
+  }
 }
 
 function buildDeterministicAnswer(question, intel) {
@@ -348,6 +425,7 @@ export async function answerBusinessQuestion(session, question) {
     systemPrompt:
       "You are the Vaniga Valagam retail analytics assistant. Answer concisely using ONLY the authorized JSON business metrics provided. Never invent numbers.",
     userPrompt: `Question: ${cleanQ}\nAuthorized Business Data: ${factualContext}`,
+    maxOutputTokens: 384,
   });
 
   const answer = llmRes.ok ? llmRes.text : buildDeterministicAnswer(cleanQ, intel);

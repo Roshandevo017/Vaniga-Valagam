@@ -651,7 +651,7 @@ export async function registerBusinessAndOwner(input) {
     verificationEmailQueued = false;
   }
 
-  // 6. Send sandbox registration welcome email when Mailtrap sandbox is configured (non-blocking).
+  // 6. Send transactional registration welcome email when Brevo is configured (non-blocking).
   if (getEmailConfig().configured) {
     sendTransactionalEmail({
       toEmail: input.ownerEmail,

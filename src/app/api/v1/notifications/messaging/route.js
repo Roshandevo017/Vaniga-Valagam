@@ -44,7 +44,7 @@ export async function PATCH(request) {
   if (!canManageMessaging(session)) {
     return apiError(
       "FORBIDDEN",
-      "Only Business Owner or Business Admin can update WhatsApp/SMS configuration.",
+      "Only Business Owner or Business Admin can update WhatsApp configuration.",
       403
     );
   }

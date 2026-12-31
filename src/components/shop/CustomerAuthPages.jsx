@@ -9,6 +9,7 @@ import {
   EmailVerificationPendingPanel,
   GoogleSignInButton,
 } from "@/components/auth/SocialAndVerification";
+import { PhoneVerificationPanel } from "@/components/auth/PhoneVerificationPanel";
 import { BrandWordmark } from "@/components/ui/BrandLogo";
 import { Button } from "@/components/ui/Button";
 import { getCustomerFirebaseAuth } from "@/lib/firebase/auth";
@@ -70,6 +71,36 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
   const [verifyBusy, setVerifyBusy] = useState(false);
   const [verifyStatusMessage, setVerifyStatusMessage] = useState("");
   const [verifyErrorMessage, setVerifyErrorMessage] = useState("");
+  const [showPhoneLogin, setShowPhoneLogin] = useState(false);
+  const [pendingRegistrationToken, setPendingRegistrationToken] = useState("");
+
+  async function handlePhoneLoginVerified(result) {
+    setError("");
+    setMessage("");
+    setBusy(true);
+    try {
+      const res = await fetch("/api/v1/customer-auth/phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login",
+          idToken: result.idToken,
+          businessSlug: businessSlug || undefined,
+          next: nextUrl,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json?.success === false) {
+        setError(json?.error?.message || "Unable to sign in with phone number.");
+        return;
+      }
+      window.location.href = json?.data?.redirectTo || nextUrl;
+    } catch {
+      setError("Network error during phone sign-in. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleGoogleSignIn() {
     setError("");
@@ -197,6 +228,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             businessSlug: businessSlug || undefined,
             branchId: activeBranchId || undefined,
             next: nextUrl,
+            pendingRegistrationToken: pendingRegistrationToken || undefined,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -229,6 +261,7 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
             businessSlug: businessSlug || undefined,
             branchId: activeBranchId || undefined,
             next: nextUrl,
+            pendingRegistrationToken: pendingRegistrationToken || undefined,
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -238,6 +271,9 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
           );
         }
         if (data?.data?.requiresEmailVerification) {
+          if (data?.data?.pendingRegistrationToken) {
+            setPendingRegistrationToken(data.data.pendingRegistrationToken);
+          }
           setPendingVerification({
             email: data.data.email || email.trim(),
             password,
@@ -504,6 +540,46 @@ export function CustomerAuthCard({ mode, basePath = "/customer" }) {
               disabled={busy}
             />
           </div>
+          {mode === "login" && !showPhoneLogin && (
+            <div className="mt-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="md"
+                disabled={busy || googleBusy}
+                onClick={() => {
+                  setError("");
+                  setMessage("");
+                  setShowPhoneLogin(true);
+                }}
+                className="w-full"
+              >
+                Continue with Phone
+              </Button>
+            </div>
+          )}
+          {mode === "login" && showPhoneLogin && (
+            <div className="mt-4 space-y-3 rounded-2xl border border-border bg-surface-muted/40 p-4">
+              <PhoneVerificationPanel
+                auth={getCustomerFirebaseAuth()}
+                mode="login"
+                initialPhone={phone}
+                title="Sign in with Phone OTP"
+                subtitle="Enter your mobile number (+91 default) to receive a 6-digit verification code."
+                onVerified={handlePhoneLoginVerified}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => setShowPhoneLogin(false)}
+                className="w-full"
+              >
+                Back to email login
+              </Button>
+            </div>
+          )}
         </>
       )}
     </>

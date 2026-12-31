@@ -1,5 +1,5 @@
 import { EMAIL_PROVIDERS, getEmailConfig } from "./config.js";
-import { sendViaMailtrapSandbox } from "./providers/mailtrapSandbox.js";
+import { sendViaBrevo } from "./providers/brevo.js";
 import { renderEmailTemplate } from "./templates.js";
 
 const M_INSERT_EMAIL_AUDIT = `
@@ -53,6 +53,13 @@ function recordEmailLog(entry) {
 
 export function getEmailLogs(limit = 30) {
   return globalForEmail.__vvEmailLogs.slice(0, Math.max(1, Number(limit) || 30));
+}
+
+export function getLastEmailError() {
+  const latestFailure = globalForEmail.__vvEmailLogs.find(
+    (entry) => entry?.status === "FAILED" && entry?.error
+  );
+  return latestFailure?.error || null;
 }
 
 export function clearEmailDedupeCache() {
@@ -185,8 +192,8 @@ export async function sendTransactionalEmail({
 
   for (let attempt = 1; attempt <= totalAttempts; attempt += 1) {
     attemptsUsed = attempt;
-    if (config.provider === EMAIL_PROVIDERS.MAILTRAP_SANDBOX) {
-      lastResult = await sendViaMailtrapSandbox({
+    if (config.provider === EMAIL_PROVIDERS.BREVO) {
+      lastResult = await sendViaBrevo({
         config,
         toEmail: recipient,
         toName,
@@ -200,6 +207,7 @@ export async function sendTransactionalEmail({
         ok: false,
         provider: config.provider,
         retryable: false,
+        deliveryStatus: "FAILED",
         error: `Unsupported email provider: ${config.provider}`,
       };
     }
@@ -212,12 +220,16 @@ export async function sendTransactionalEmail({
     await sleep(backoffMs);
   }
 
+  const deliveryStatus = lastResult?.ok
+    ? lastResult.deliveryStatus || "ACCEPTED"
+    : "FAILED";
+
   if (lastResult?.ok) {
     markDedupeSent(dedupeKey, dedupeTtlMs);
     recordEmailLog({
-      status: "SENT",
+      status: deliveryStatus,
       provider: lastResult.provider,
-      sandbox: true,
+      sandbox: false,
       toEmail: recipient,
       template: template || "custom",
       subject: resolvedSubject,
@@ -228,11 +240,13 @@ export async function sendTransactionalEmail({
       await persistAuditEntry({
         actorUserId,
         businessId,
-        action: "EMAIL_SENT_SANDBOX",
-        summary: `Sent ${template || "custom"} email to ${recipient} via ${lastResult.provider}`,
+        action: `EMAIL_${deliveryStatus}_${String(lastResult.provider || "BREVO").toUpperCase()}`,
+        summary: `Accepted ${template || "custom"} email to ${recipient} via ${lastResult.provider}`,
         metadata: {
           template: template || "custom",
           provider: lastResult.provider,
+          sandbox: false,
+          deliveryStatus,
           messageId: lastResult.messageId,
           attempts: attemptsUsed,
         },
@@ -242,7 +256,8 @@ export async function sendTransactionalEmail({
       ok: true,
       skipped: false,
       provider: lastResult.provider,
-      sandbox: true,
+      sandbox: false,
+      deliveryStatus,
       messageId: lastResult.messageId,
       attempts: attemptsUsed,
     };
@@ -252,7 +267,7 @@ export async function sendTransactionalEmail({
   recordEmailLog({
     status: "FAILED",
     provider: lastResult?.provider || config.provider,
-    sandbox: true,
+    sandbox: false,
     toEmail: recipient,
     template: template || "custom",
     subject: resolvedSubject,
@@ -263,11 +278,13 @@ export async function sendTransactionalEmail({
     await persistAuditEntry({
       actorUserId,
       businessId,
-      action: "EMAIL_FAILED_SANDBOX",
+      action: `EMAIL_FAILED_${String(lastResult?.provider || config.provider || "BREVO").toUpperCase()}`,
       summary: `Failed ${template || "custom"} email to ${recipient}: ${errorMessage}`,
       metadata: {
         template: template || "custom",
         provider: lastResult?.provider || config.provider,
+        sandbox: false,
+        deliveryStatus: "FAILED",
         attempts: attemptsUsed,
         error: errorMessage,
       },
@@ -278,7 +295,8 @@ export async function sendTransactionalEmail({
     ok: false,
     skipped: false,
     provider: lastResult?.provider || config.provider,
-    sandbox: true,
+    sandbox: false,
+    deliveryStatus: "FAILED",
     error: errorMessage,
     statusCode: lastResult?.statusCode || 500,
     attempts: attemptsUsed,

@@ -117,7 +117,7 @@ function normalizeUsageMetadata(raw) {
   };
 }
 
-function buildRequestConfig({ systemPrompt, temperature, maxOutputTokens }) {
+function buildRequestConfig({ systemPrompt, temperature, maxOutputTokens, abortSignal }) {
   const config = {};
   if (systemPrompt && String(systemPrompt).trim()) {
     config.systemInstruction = String(systemPrompt).trim();
@@ -128,8 +128,13 @@ function buildRequestConfig({ systemPrompt, temperature, maxOutputTokens }) {
   if (typeof maxOutputTokens === "number" && Number.isFinite(maxOutputTokens) && maxOutputTokens > 0) {
     config.maxOutputTokens = Math.floor(maxOutputTokens);
   }
+  if (abortSignal) {
+    config.abortSignal = abortSignal;
+  }
   return Object.keys(config).length > 0 ? config : undefined;
 }
+
+const DEFAULT_GEMINI_TIMEOUT_MS = 20_000;
 
 /**
  * Generates a text response using the official @google/genai SDK.
@@ -161,7 +166,8 @@ export async function generateGeminiText({
   }
 
   const payloadContents = contents ?? String(prompt || "");
-  const config = buildRequestConfig({ systemPrompt, temperature, maxOutputTokens });
+  const abortSignal = AbortSignal.timeout(DEFAULT_GEMINI_TIMEOUT_MS);
+  const config = buildRequestConfig({ systemPrompt, temperature, maxOutputTokens, abortSignal });
   const startedAt = Date.now();
 
   try {
@@ -187,9 +193,10 @@ export async function generateGeminiText({
   } catch (err) {
     const latencyMs = Date.now() - startedAt;
     const safe = classifyGeminiError(err);
+    // Only fall back when the configured model is missing (404), never blindly retry 429/timeout/auth errors
     const shouldFallback =
       resolvedModel !== FALLBACK_GEMINI_MODEL &&
-      safe.code !== "GEMINI_INVALID_KEY";
+      safe.code === "GEMINI_MODEL_NOT_FOUND";
     if (shouldFallback) {
       return generateGeminiText({
         apiKey,
@@ -242,7 +249,8 @@ export async function* streamGeminiText({
   }
 
   const payloadContents = contents ?? String(prompt || "");
-  const config = buildRequestConfig({ systemPrompt, temperature, maxOutputTokens });
+  const abortSignal = AbortSignal.timeout(DEFAULT_GEMINI_TIMEOUT_MS);
+  const config = buildRequestConfig({ systemPrompt, temperature, maxOutputTokens, abortSignal });
   const startedAt = Date.now();
 
   let yieldedAny = false;

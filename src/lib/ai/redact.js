@@ -37,7 +37,7 @@ const SECRET_TEXT_PATTERNS = [
   // Generic sk-... API keys
   /\bsk-[A-Za-z0-9]{16,}\b/g,
   // Long hex secrets assigned to env-style names
-  /\b(GEMINI_API_KEY|AUTH_SESSION_SECRET|MAILTRAP_API_TOKEN|CRON_SECRET)\s*[:=]\s*\S+/gi,
+  /\b(GEMINI_API_KEY|AUTH_SESSION_SECRET|BREVO_API_KEY|CRON_SECRET)\s*[:=]\s*\S+/gi,
 ];
 
 const INJECTION_PATTERNS = [

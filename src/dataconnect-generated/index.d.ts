@@ -1236,6 +1236,11 @@ export interface LoyaltyTransaction_Key {
   __typename?: 'LoyaltyTransaction_Key';
 }
 
+export interface MerchantWebhookEvent_Key {
+  id: UUIDString;
+  __typename?: 'MerchantWebhookEvent_Key';
+}
+
 export interface NotificationPreference_Key {
   id: UUIDString;
   __typename?: 'NotificationPreference_Key';
@@ -1304,6 +1309,11 @@ export interface PlatformPromotion_Key {
 export interface PlatformSecurityEvent_Key {
   id: UUIDString;
   __typename?: 'PlatformSecurityEvent_Key';
+}
+
+export interface PosPaymentIntent_Key {
+  id: UUIDString;
+  __typename?: 'PosPaymentIntent_Key';
 }
 
 export interface ProductCategory_Key {

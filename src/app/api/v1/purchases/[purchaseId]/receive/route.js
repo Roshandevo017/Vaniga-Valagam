@@ -1,4 +1,5 @@
 import { apiError, apiSuccess, getServerSession } from "@/lib/auth/session";
+import { invalidateBusinessIntelligenceCache } from "@/lib/ai/intelligence";
 import { isValidUuid } from "@/lib/branch/service";
 import {
   canAccessPurchaseForSession,
@@ -46,6 +47,7 @@ export async function POST(request, context) {
     if (!result.ok) {
       return apiError(result.code, result.message, result.status);
     }
+    invalidateBusinessIntelligenceCache(session.business.id);
     return apiSuccess({ ...result.detail, permissions: perms }, 201);
   } catch {
     return apiError("DATA_CONNECT_ERROR", "Unable to receive purchase stock.", 503);

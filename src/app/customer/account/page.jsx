@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCustomerServerSession } from "@/lib/auth/session";
 import { PublicFrame } from "@/components/storefront/PublicFrame";
+import { AccountPhoneVerificationCard } from "@/components/auth/AccountPhoneVerificationCard";
 import { ShoppingBag, KeyRound, UserCheck } from "lucide-react";
 
 export const metadata = {
@@ -49,6 +50,15 @@ export default async function StandaloneCustomerAccountPage() {
             <KeyRound className="size-4" aria-hidden="true" />
             Reset Password
           </Link>
+        </div>
+
+        <div className="mt-6">
+          <AccountPhoneVerificationCard
+            accountType="customer"
+            initialPhone={session.user.phone || ""}
+            title="Link & Verify Mobile Number"
+            subtitle="Link a verified phone number to your existing customer account without creating a duplicate profile."
+          />
         </div>
       </div>
     </PublicFrame>
